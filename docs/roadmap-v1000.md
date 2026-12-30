@@ -36,9 +36,26 @@ Each range completes a reviewed vertical integration and regression run.
 | 0.901–0.950 | Original playable campaign suite | Diverse original adventures, different party sizes, advancement, treasure, exploration, encounters, player/GM evidence, complete playthrough and recovery |
 | 0.951–0.1000 | Production hardening and integration | Independent parity/accuracy review, cross-platform test matrix, migrations from v0.10, accessibility, packaging and security checks, docs, exact artifact verification, final approved PR and deployment |
 
+The first internal integration checkpoint at v0.100 is not a release.
+The character lifecycle next ten acceptance targets are listed in
+[roadmap-v110.md](roadmap-v110.md).
+
 At v0.1000, verify all 990 meaningful increments and their cumulative
 regressions. Complete the exact-head CI review, rebase merge, main CI and Pages
 deployment, verify deployed artifacts and full live rehearsal including the
 actual v0.10 offline migration. No intermediate public release or deployment
 without further user authorization. No claim of proprietary content, accounts,
 purchases, or exact commercial-product parity.
+
+### Verified internal v0.100 checkpoint
+
+First 90 development increments verified locally, without opening a PR or
+deploying. The final checkpoint runs the same native rules and coverage
+gates (rules 4,796/4,796 lines, 1,622/1,622 branches), all 120 browser
+scenarios on both root and Pages paths, 195 JS mutation cases, strict
+native/compact transport parity, three synthetic loopback release smokes
+and the actual live v0.10 offline migration. Root and Pages payload
+checks passed before their regressions, and the original final check
+passed: 860,216 B WASM, 1,494,558 B offline payload. Public main and
+Pages remained v0.10. This is local evidence, not a claim of hosted CI
+completion or human multiplayer testing. Continue through v0.1000.
