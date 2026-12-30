@@ -544,3 +544,33 @@ snapshot parity, coverage gates and actual v0.10 offline migration
 passed. Standard medians 64.80/240.44 ms. Tagged baseline/current
 medians 65.15/65.20 ms roll, 407.45/402.47 ms populated campaign,
 76.36/79.24 ms encoding; identical response digests.
+
+## Transient journey, reward and HP-review records (v0.105)
+
+The browser-only v16 transport now shares the existing strict typed tuple
+visitor for the three remaining request-only records: journey estimates,
+grant reward, and reviewed snapshot HP correction/reversal. Native request
+objects retain their existing Debug/Deserialize API; backup documents and
+responses are unchanged. All three exact native comparisons include
+malformed extra/missing tuple fields and unknown object fields.
+
+Omarchy ARM64, Rust 1.100.1, Node 26.15.1, identical pinned web-release
+and Binaryen settings. Compare the v0.104 v15 engine and v0.105 v16 engine
+serially using `node scripts/benchmark-wasm.mjs --transient old.wasm new.wasm`
+and the existing `--tagged` run. Three warmed trials, median milliseconds;
+commands repeat against the same synthetic input. All five transient
+workload response digests, plus both tagged workload digests, match.
+
+| Workload | Requests | v15 input bytes | v16 input bytes | v15 ms | v16 ms |
+|---|---:|---:|---:|---:|---:|
+| Roll | 50,000 | 72 | 72 | 65.12 | 66.27 |
+| Campaign edit | 1,000 | 16,642 | 16,642 | 240.77 | 238.95 |
+| Journey | 10,000 | 167 | 83 | 23.91 | 21.72 |
+| Reward | 500 | 16,924 | 16,858 | 123.64 | 123.73 |
+| Snapshot HP | 500 | 16,937 | 16,834 | 105.33 | 105.55 |
+| Tagged campaign | 1,000 | 19,938 | 19,938 | 398.93 | 397.76 |
+
+Optimized engine decreases from 851,526 to 845,851 bytes (5,675 bytes).
+Tagged encoding median 79.46 → 78.36 ms. These are local engine timings,
+not a general real-time or device performance claim. The 900,000 B WASM
+and 1,500,000 B offline payload caps remain unchanged.

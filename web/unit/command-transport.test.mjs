@@ -295,3 +295,24 @@ test('v15 typed homebrew details and snapshots preserve exact wire layout and pr
  const malformed={...creature,details:{...details,extra:1}};
  const bad=encodeCommand({action:'collection',collection:raw,change:{operation:'library',change:{operation:'add',data:malformed}}},15).collection.change.library.change.add.data.creature.details;assert.equal(bad.extra,1);assert.deepEqual(bad.actions,expectedCreature[4]);
 });
+test('v16 transient journey, reward and snapshot HP records retain exact typed fields and reject unknown shape',()=>{
+ const journey={pace:'normal',unit:'hour',amount:2,terrain:'forest',road:false,arctic_gear:false,slower_traveler:false,travelers:[0,0,3,0,0,0]};
+ const grant={campaign:1,expected_id:2,title:'Ferry',loot:'Original',recipients:[1],xp:10,coins:[0,0,0,2,0]};
+ const review={campaign:1,encounter:2,participant:3,member:4,character:5,round:1,turn:3,snapshot_hp:4,sheet_hp:5,maximum:8};
+ const fixtures=[
+  [{action:'travel',journey},w=>w.travel.journey,journey,['normal','hour',2,'forest',false,false,false,[0,0,3,0,0,0]]],
+  [{action:'collection',change:{operation:'grant_reward',grant}},w=>w.collection.change.grant_reward.grant,grant,[1,2,'Ferry','Original',[1],10,[0,0,0,2,0]]],
+  [{action:'collection',change:{operation:'reconcile_snapshot_hp',review}},w=>w.collection.change.reconcile_snapshot_hp.review,review,[1,2,3,4,5,1,3,4,5,8,null]],
+ ];
+ for(const [cmd,get,record,expected] of fixtures){
+  const before=structuredClone(cmd);
+  assert.deepEqual(get(encodeCommand(cmd,16)),expected);
+  assert.deepEqual(get(encodeCommand(cmd,15)),record);
+  assert.deepEqual(cmd,before);
+  record.extra=true;
+  assert.deepEqual(get(encodeCommand(cmd,16)),record);
+  delete record.extra;
+ }
+ review.restore_hp=3;review.turn=null;
+ assert.deepEqual(fixtures[2][1](encodeCommand(fixtures[2][0],16)),[1,2,3,4,5,1,null,4,5,8,3]);
+});

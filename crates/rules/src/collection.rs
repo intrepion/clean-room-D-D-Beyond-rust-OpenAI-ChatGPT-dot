@@ -548,8 +548,7 @@ impl Collection {
         }
     }
 }
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_input_record! {
 pub struct SnapshotHpReview {
     pub campaign: u32,
     pub encounter: u32,
@@ -561,11 +560,11 @@ pub struct SnapshotHpReview {
     pub snapshot_hp: u16,
     pub sheet_hp: i16,
     pub maximum: u16,
-    #[serde(default)]
+    #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), serde(default))]
     pub restore_hp: Option<i16>,
 }
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_input_record! {
 pub struct GrantReward {
     pub campaign: u32,
     pub expected_id: u32,
@@ -574,6 +573,7 @@ pub struct GrantReward {
     pub recipients: Vec<u32>,
     pub xp: u32,
     pub coins: [u32; 5],
+}
 }
 #[derive(Debug, Deserialize)]
 #[cfg_attr(

@@ -4,12 +4,12 @@ import {encodeCommand} from '../web/src/lib/command-transport.mjs';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 const enc=new TextEncoder(),dec=new TextDecoder();
-const tagged=process.argv.includes('--tagged'),paths=process.argv.slice(2).filter(x=>x!=='--tagged');
-if(!paths.length)throw Error('Usage: node scripts/benchmark-wasm.mjs [--tagged] engine.wasm [other.wasm ...]');
+const tagged=process.argv.includes('--tagged'),transient=process.argv.includes('--transient'),paths=process.argv.slice(2).filter(x=>x!=='--tagged'&&x!=='--transient');
+if(!paths.length)throw Error('Usage: node scripts/benchmark-wasm.mjs [--tagged] [--transient] engine.wasm [other.wasm ...]');
 async function load(path){
  const bytes=await readFile(path);const {instance:{exports:e}}=await WebAssembly.instantiate(bytes);
  function run(input){const p=e.wl_input(input.length);if(!p)throw Error('Oversized input');new Uint8Array(e.memory.buffer,p,input.length).set(input);const out=e.wl_execute();return new Uint8Array(e.memory.buffer,out,e.wl_output_len());}
- const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11,12,13,14,15].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
+ const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
  function command(x){const result=JSON.parse(dec.decode(run(wire(x))));if(result.kind==='error')throw Error(result.error);return result;}
  const hero=command({action:'create',name:'Mira Thorn',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
  let c=command({action:'collection',collection:{version:1,active:null,next_id:1,characters:[]},change:{operation:'inspect'}}).view.collection;
@@ -74,6 +74,20 @@ async function load(path){
   ['roll',wire({action:'roll',sides:20,count:1,bonus:3,mode:'normal',entropy:[19]}),50000],
   ['campaign',wire({action:'collection',collection:c,change:{operation:'campaign',change:{operation:'toggle_prep_task',campaign:1,id,done:true}}}),1000],
  ];
+ if(transient){
+  campaign({operation:'add_encounter',campaign:1,name:'Transient HP fixture'});
+  const enc=c.campaigns.campaigns[0].encounters.find(e=>e.name==='Transient HP fixture').id;
+  const ch=c.characters[0],member=c.campaigns.campaigns[0].party.find(p=>p.character_id===ch.id);
+  const max=command({action:'inspect',character:ch.character}).sheet.derived.max_hp;
+  campaign({operation:'add_participant',campaign:1,encounter:enc,name:ch.character.name,ac:12,max_hp:max,hp:ch.character.hp-1,initiative:10,source:'Character snapshot'});
+  const encounter=c.campaigns.campaigns[0].encounters.find(e=>e.id===enc),participant=encounter.participants[0];
+  const fixtures=[
+   ['journey',{action:'travel',journey:{pace:'normal',unit:'hour',amount:2,terrain:'forest',road:false,arctic_gear:false,slower_traveler:false,travelers:[0,0,3,0,0,0]}},10000],
+   ['reward',{action:'collection',collection:c,change:{operation:'grant_reward',grant:{campaign:1,expected_id:c.campaigns.next_id,title:'Transient codec reward',loot:'Original fixture',recipients:[ch.id],xp:1,coins:[0,0,0,1,0]}}},500],
+   ['snapshot_hp',{action:'collection',collection:c,change:{operation:'reconcile_snapshot_hp',review:{campaign:1,encounter:enc,participant:participant.id,member:member.id,character:ch.id,round:encounter.round,turn:encounter.turn,snapshot_hp:participant.hp,sheet_hp:ch.character.hp,maximum:max}}},500],
+  ];
+  for(const [name,request,count] of fixtures){command(request);inputs.push([name,wire(request),count]);}
+ }
  const out={path,bytes:bytes.length,workloads:{}};
  if(tagged){
   const request={action:'collection',collection:c,change:{operation:'campaign',change:{operation:'toggle_prep_task',campaign:1,id,done:true}}};

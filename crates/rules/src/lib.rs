@@ -52,13 +52,8 @@ macro_rules! compact_data_enum {
     };
 }
 // Browser wire tuples are transient; the native/saved object schema is unchanged.
-macro_rules! compact_record {
-    ($(#[$outer:meta])* pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
-        #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-        #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), derive(Deserialize))]
-        #[serde(deny_unknown_fields)]
-        $(#[$outer])*
-        pub struct $name { $($(#[$attr])* pub $field: $ty,)* }
+macro_rules! compact_record_deserialize {
+    ($name:ident {$($field:ident: $ty:ty,)*}) => {
         #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
         impl<'de> Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -80,6 +75,26 @@ macro_rules! compact_record {
                 deserializer.deserialize_tuple([$(stringify!($field)),*].len(), RecordVisitor)
             }
         }
+    };
+}
+macro_rules! compact_record {
+    ($(#[$outer:meta])* pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+        #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), derive(Deserialize))]
+        #[serde(deny_unknown_fields)]
+        $(#[$outer])*
+        pub struct $name { $($(#[$attr])* pub $field: $ty,)* }
+        compact_record_deserialize!($name {$($field: $ty,)*});
+    };
+}
+// Request-only records use the same strict visitor, without changing
+// their native traits or the response/persistence schemas.
+macro_rules! compact_input_record {
+    (pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
+        #[derive(Debug)]
+        #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), derive(Deserialize), serde(deny_unknown_fields))]
+        pub struct $name { $($(#[$attr])* pub $field: $ty,)* }
+        compact_record_deserialize!($name {$($field: $ty,)*});
     };
 }
 pub mod campaign;

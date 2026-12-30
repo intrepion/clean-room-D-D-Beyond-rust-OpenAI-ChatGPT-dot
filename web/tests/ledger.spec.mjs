@@ -2430,3 +2430,18 @@ test('guided draft origin reviews native base-to-final changes and commits only 
  const after=await read();expect(after.characters).toHaveLength(2);expect(after.characters[0]).toEqual(saved.characters[0]);expect(after.characters[1].character.scores).toEqual([8,10,14,17,12,14]);expect(after.characters[1].character.origin.languages).toEqual(['dwarvish','orc']);
  await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Neri');expect(await read()).toEqual(after);await context.setOffline(false);
 });
+
+test('draft class skills use the reviewed character and exclude already granted background training',async({page,context})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),original=await read();
+ await page.locator('#name').fill('Draft scholar');await page.locator('#class').selectOption('wizard');await page.locator('#new-character-review summary').click();await page.locator('#draft-review-button').click();
+ const commit=page.locator('#draft-create'),review=page.locator('#draft-training-review'),result=page.locator('#draft-training-status'),skill=name=>page.getByRole('checkbox',{name:'Draft class skill: '+name,exact:true});
+ await expect(skill('Arcana')).toBeVisible();await expect(skill('History')).toBeVisible();await expect(page.locator('#draft-training-hint')).toContainText('Choose 2');
+ await page.locator('#copy-base').click();await page.locator('#origin-background').selectOption('sage');await page.locator('.origin-bonus').nth(2).selectOption('1');await page.locator('.origin-bonus').nth(3).selectOption('2');await page.locator('#draft-origin-review').click();await expect(commit).toBeEnabled();
+ await expect(skill('Arcana')).toHaveCount(0);await expect(skill('History')).toHaveCount(0);await expect(skill('Insight')).toBeVisible();
+ await skill('Insight').check();await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Choose exactly');await expect(commit).toBeDisabled();
+ await skill('Investigation').check();await review.click();await expect(result).toContainText('Insight');await expect(result).toContainText('Investigation');await expect(commit).toBeEnabled();const previous=await result.textContent();await review.click();await expect(result).toHaveText(previous);expect(await read()).toEqual(original);
+ await skill('Investigation').uncheck();await skill('Religion').check();await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Religion');await expect(commit).toBeEnabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Draft scholar');
+ const saved=await read();expect(saved.characters[0]).toEqual(original.characters[0]);expect(saved.characters[1].character.class_training).toEqual([6,14]);expect(saved.characters[1].character.origin.background).toBe('sage');
+ await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Draft scholar');await expect(page.locator('#draft-training-panel')).toBeHidden();expect(await read()).toEqual(saved);await context.setOffline(false);
+});

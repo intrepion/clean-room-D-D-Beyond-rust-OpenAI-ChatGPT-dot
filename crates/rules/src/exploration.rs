@@ -31,8 +31,7 @@ pub enum Terrain {
     Underdark,
     Urban,
 }
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_input_record! {
 pub struct Journey {
     pub pace: Pace,
     pub unit: Unit,
@@ -43,6 +42,7 @@ pub struct Journey {
     pub slower_traveler: bool,
     /// Tiny, Small, Medium, Large, Huge, Gargantuan. Explicit GM input.
     pub travelers: [u8; 6],
+}
 }
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Plan {
