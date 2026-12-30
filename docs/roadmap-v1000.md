@@ -1,0 +1,44 @@
+# Wayfarer Ledger: long-term v0.1000 integration
+
+Oliver extended the development target on December 29, 2026. Keep the original
+[0.11–0.50](roadmap-v50.md) and [0.51–0.100](roadmap-v100.md) milestones as
+internal checkpoints, not release gates. Continue on the same development
+branch through v0.1000. Push verified checkpoint commits, but create exactly
+one integration PR only after v0.1000 passes. The public app remains v0.10 in
+the meantime. The milestone tally is 990 increments (v0.11 through v0.1000).
+
+The next 900 increments are grouped into the following 50-milestone work
+streams. Expand each stream into numbered, independently testable acceptance
+criteria before implementing it; use real play rehearsals and observed
+coverage/UX gaps to choose the next concrete improvements. Never bump a version
+merely to fill the count. Preserve the existing architecture, strict gates,
+privacy, accessible offline workflows and lawful original/SRD 5.2.1 content.
+Each range completes a reviewed vertical integration and regression run.
+
+| Versions | Work stream | Concrete areas |
+|---|---|---|
+| 0.101–0.150 | Character lifecycle | Creation, custom origins, choices, feature interactions, advancement, leveling, equipment, sheet editing, reversible decisions, import |
+| 0.151–0.200 | Campaign and adventure authoring | Prep, scene planning, branching events, templates, factions, quests, NPC relationships, private notes, handouts, export |
+| 0.201–0.250 | Combat rules and DM pacing | Action economy, targeting, typed damage, conditions, reactions, initiative, linked snapshots, temporary effects, reversible adjudication |
+| 0.251–0.300 | Spell and feature automation | Casting prerequisites, concentration, upcast, duration, damage/save previews, charges, resource sharing, subclasses, explicit rule limits |
+| 0.301–0.350 | Compendium and source fidelity | Indexed licensed rules, search, source anchors, cross-links, spell/monster verification, reference navigation, bookmark tools |
+| 0.351–0.400 | Homebrew and extensibility | Original authoring, typed stat blocks, features, custom items, rules presets, schema validation, versioning, import and conflict handling |
+| 0.401–0.450 | Inventory and rewards | Containers, weight, coins, attunement, magic item charges, purchases/sales, party loot, ledger reconciliation, reversible rewards |
+| 0.451–0.500 | Local maps and scene design | Grid/hex, terrain, tokens, layers, movement/elevation, labels, lighting previews, encounter previews, originals/local imports, undo |
+| 0.501–0.550 | Virtual tabletop interaction | Keyboard/touch token moves, selection, area effects, player-visible views, turn cues, optional shared table, accessible alternatives |
+| 0.551–0.600 | Exploration and long campaigns | Calendar, travel, rests, downtime, projects, supply, event clocks, encounter tables, journals, relationships and campaign archive |
+| 0.601–0.650 | Private group play | Local/LAN owner and player roles, invitation lifecycle, per-record permissions, spoiler-safe projection, verified isolation, no public server |
+| 0.651–0.700 | Persistence and recovery | Concurrent edits, offline queues, explicit conflicts, safe merges, schema migration, validated incremental backup, recovery and import rehearsal |
+| 0.701–0.750 | Accessibility and usability | Screen reader order, keyboard-only, focus, contrast, typography, reduced motion, touch, scalable interfaces, print, usability fixtures |
+| 0.751–0.800 | Native workflows | Shared Rust rules, desktop/player and GM workflow parity, native iOS/Android views, lifecycle, local file import, offline testing; no unapproved personal hardware use |
+| 0.801–0.850 | International and customization | Locale-safe UI, Unicode search, number/date handling, opt-in translations, units, rule presets, user-configurable views; no fabricated localization |
+| 0.851–0.900 | Performance and reliability | Profile measured bottlenecks in large campaigns, incremental views, bounded storage, startup, memory, bundle size, mutation/property tests, deterministic workloads |
+| 0.901–0.950 | Original playable campaign suite | Diverse original adventures, different party sizes, advancement, treasure, exploration, encounters, player/GM evidence, complete playthrough and recovery |
+| 0.951–0.1000 | Production hardening and integration | Independent parity/accuracy review, cross-platform test matrix, migrations from v0.10, accessibility, packaging and security checks, docs, exact artifact verification, final approved PR and deployment |
+
+At v0.1000, verify all 990 meaningful increments and their cumulative
+regressions. Complete the exact-head CI review, rebase merge, main CI and Pages
+deployment, verify deployed artifacts and full live rehearsal including the
+actual v0.10 offline migration. No intermediate public release or deployment
+without further user authorization. No claim of proprietary content, accounts,
+purchases, or exact commercial-product parity.

@@ -1,6 +1,6 @@
 # Wayfarer Ledger: v0.51–v0.100
 
-Oliver extended the target to v0.100. Follow the [first forty milestones](roadmap-v50.md) through v0.50 as a local checkpoint, then continue on the same feature branch. No PR, merge, deployment or public downloadable release during intermediate milestones. Only after v0.100 passes exact tests, open one PR and pursue approved merge/deployment. No proprietary reference assets, code, or data. Official CC BY 4.0 SRD 5.2.1 plus original materials only.
+This is the internal v0.100 checkpoint on the [extended v0.1000 roadmap](roadmap-v1000.md). Follow the [first forty milestones](roadmap-v50.md) through v0.50 as a local checkpoint, then continue on the same feature branch. No PR, merge, deployment or public downloadable release during intermediate milestones. Only after v0.1000 passes exact tests, open one PR and pursue approved merge/deployment. No proprietary reference assets, code, or data. Official CC BY 4.0 SRD 5.2.1 plus original materials only.
 
 | Version | Deliverable | Acceptance |
 |---|---|---|
@@ -53,6 +53,6 @@ Oliver extended the target to v0.100. Follow the [first forty milestones](roadma
 | 0.97 | Print and share | Character/party/encounter summaries, spoiler-safe handouts and pagination |
 | 0.98 | Complete original multi-session adventure | Prep, run, reward and resume with distinct routes and no proprietary story |
 | 0.99 | Full rehearsal and quality | Multi-role sessions, offline/network recovery, migration from live v0.10, exact tests and budgets |
-| 0.100 | Release-quality integration | All 90 increments verified, regressions addressed, one PR, exact CI, deploy and live verification |
+| 0.100 | Release-quality integration | All first 90 increments verified, regressions addressed, local integration rehearsal; no PR or deploy |
 
-Each milestone is a proposed functional acceptance, not a promise of exact D&D Beyond parity. Preserve user data, local-first security, original branding, strict coverage and performance gates. Reorder prerequisites if needed; keep all concrete milestones. If an optional capability cannot be supported safely, substitute a tested practical equivalent and document why. The current public v0.10 stays unchanged through v0.99.
+Each milestone is a proposed functional acceptance, not a promise of exact D&D Beyond parity. Preserve user data, local-first security, original branding, strict coverage and performance gates. Reorder prerequisites if needed; keep all concrete milestones. If an optional capability cannot be supported safely, substitute a tested practical equivalent and document why. The current public v0.10 stays unchanged through v0.999.
