@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("spellcasting/mod.rs","bulk preparation rejects duplicates or unavailable spells","next.spellbook.entries[i].prepared || !eligible(&next, lookup(&name)?)","!eligible(&next, lookup(&name)?)"),
+ ("spellcasting/mod.rs","bulk preparation clears previous selection","entry.prepared = false;","entry.prepared = true;"),
+ ("spellcasting/mod.rs","bulk preparation enforces separate cantrip quota","if p > pl || k > kl {\n                return Err(Error::Invalid(\"Prepared spell or cantrip limit exceeded\"));","if p > pl {\n                return Err(Error::Invalid(\"Prepared spell or cantrip limit exceeded\"));"),
  ("combat.rs","Champion superior critical requires Fighter 15","if c.class_level(Class::Fighter) >= 15","if c.class_level(Class::Fighter) >= 14"),
  ("combat.rs","linked attack resource must exist","!c.combat.features.iter().any(|r| &r.name == name)","false"),
  ("combat.rs","edit attack replaces existing slot","*next\n                .combat\n                .attacks\n                .get_mut(index)\n                .ok_or(Error::Invalid(\"Unknown attack\"))? = attack;","let _ = attack;"),

@@ -261,6 +261,9 @@ pub enum Change {
         name: String,
         prepared: bool,
     },
+    SetPrepared {
+        names: Vec<String>,
+    },
     Cast {
         name: String,
         slot: u8,
@@ -315,6 +318,23 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             let (p, k) = counts(&next);
             let (pl, kl) = quotas(next.class, next.primary_level());
             if prepared && (p > pl || k > kl) {
+                return Err(Error::Invalid("Prepared spell or cantrip limit exceeded"));
+            }
+        }
+        Change::SetPrepared { names } => {
+            for entry in &mut next.spellbook.entries {
+                entry.prepared = false;
+            }
+            for name in names {
+                let i = entry_index(&next, &name)?;
+                if next.spellbook.entries[i].prepared || !eligible(&next, lookup(&name)?) {
+                    return Err(Error::Invalid("Duplicate or unavailable prepared spell"));
+                }
+                next.spellbook.entries[i].prepared = true;
+            }
+            let (p, k) = counts(&next);
+            let (pl, kl) = quotas(next.class, next.primary_level());
+            if p > pl || k > kl {
                 return Err(Error::Invalid("Prepared spell or cantrip limit exceeded"));
             }
         }

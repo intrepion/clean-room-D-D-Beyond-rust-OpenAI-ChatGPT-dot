@@ -80,9 +80,44 @@ fn srd_index_and_all_class_slot_profiles() {
             SPELLS.iter().filter(|s| s.classes.contains(&class)).count(),
             count
         );
+        // SRD 5.2.1 class feature tables, base limits only.
+        let prepared = match class {
+            Class::Bard | Class::Cleric | Class::Druid => [
+                4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22,
+            ],
+            Class::Paladin | Class::Ranger => [
+                2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15,
+            ],
+            Class::Sorcerer => [
+                2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22,
+            ],
+            Class::Warlock => [
+                2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15,
+            ],
+            Class::Wizard => [
+                4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25,
+            ],
+            _ => unreachable!(),
+        };
+        let cantrips = match class {
+            Class::Bard | Class::Druid | Class::Warlock => [2, 3, 4],
+            Class::Cleric | Class::Wizard => [3, 4, 5],
+            Class::Sorcerer => [4, 5, 6],
+            Class::Paladin | Class::Ranger => [0, 0, 0],
+            _ => unreachable!(),
+        };
         for level in 1..=20 {
             let c = hero(class, level);
             let view = spellcasting::view(&c).unwrap();
+            assert_eq!(view.prepared_limit, prepared[usize::from(level - 1)]);
+            let band = if level < 4 {
+                0
+            } else if level < 10 {
+                1
+            } else {
+                2
+            };
+            assert_eq!(view.cantrip_limit, cantrips[band]);
             let p = view.casting;
             let ability = match class {
                 Class::Wizard => 3,
@@ -412,4 +447,100 @@ fn preparation_adjustments_and_reconcile_lowers_slots() {
     assert!(invalid.validate().is_err());
     spellcasting::reconcile(&mut invalid, Class::Wizard);
     assert!(invalid.spellbook.concentration.is_none());
+}
+
+#[test]
+fn replace_preparation_atomically_preserves_slots_ledger_and_concentration() {
+    let mut c = hero(Class::Wizard, 1);
+    for name in [
+        "Magic Missile",
+        "Shield",
+        "Mage Armor",
+        "Fog Cloud",
+        "Fire Bolt",
+        "Light",
+        "Mage Hand",
+    ] {
+        add(&mut c, name, true);
+    }
+    for name in ["Grease", "Acid Splash", "Detect Magic"] {
+        add(&mut c, name, false);
+    }
+    cast(&mut c, "Fog Cloud", 1, false, false).unwrap();
+    let before = c.clone();
+    let replace = |names: &[&str]| Change::SetPrepared {
+        names: names.iter().map(|s| (*s).into()).collect(),
+    };
+    for names in [
+        vec!["Missing"],
+        vec!["Shield", "Shield"],
+        vec![
+            "Magic Missile",
+            "Shield",
+            "Mage Armor",
+            "Fog Cloud",
+            "Grease",
+        ],
+        vec!["Fire Bolt", "Light", "Mage Hand", "Acid Splash"],
+    ] {
+        assert!(spellcasting::apply(&mut c, replace(&names)).is_err());
+        assert_eq!(c, before);
+    }
+    apply(
+        &mut c,
+        replace(&[
+            "Magic Missile",
+            "Shield",
+            "Mage Armor",
+            "Grease",
+            "Fire Bolt",
+            "Light",
+            "Acid Splash",
+        ]),
+    );
+    assert_eq!(c.spellbook.entries.len(), before.spellbook.entries.len());
+    assert_eq!(c.spellbook.spent, before.spellbook.spent);
+    assert_eq!(c.spellbook.concentration, before.spellbook.concentration);
+    assert!(
+        !c.spellbook
+            .entries
+            .iter()
+            .find(|e| e.name == "Fog Cloud")
+            .unwrap()
+            .prepared
+    );
+    assert!(
+        c.spellbook
+            .entries
+            .iter()
+            .find(|e| e.name == "Grease")
+            .unwrap()
+            .prepared
+    );
+    let view = spellcasting::view(&c).unwrap();
+    assert_eq!((view.prepared, view.cantrips), (4, 3));
+    c.set_progression(Progression {
+        level: 5,
+        experience: 6500,
+    })
+    .unwrap();
+    add(&mut c, "Fireball", false);
+    c.set_progression(Progression {
+        level: 1,
+        experience: 0,
+    })
+    .unwrap();
+    let before = c.clone();
+    assert!(spellcasting::apply(&mut c, replace(&["Fireball"])).is_err());
+    assert_eq!(c, before);
+    let r = call(
+        json!({"action":"spellbook","character":c,"change":{"operation":"set_prepared","names":[]}}),
+    );
+    assert_eq!(r["sheet"]["derived"]["spellcasting"]["prepared"], 0);
+    assert_eq!(r["sheet"]["derived"]["spellcasting"]["cantrips"], 0);
+    assert_eq!(
+        r["sheet"]["character"]["spellbook"]["concentration"],
+        "Fog Cloud"
+    );
+    assert_eq!(r["sheet"]["character"]["spellbook"]["spent"][0], 1);
 }

@@ -744,3 +744,27 @@ test('weapon actions edit grip, mastery and explicit resource use with Champion 
   await expect(page.locator('#feature-list')).toBeEmpty();await expect(page.locator('#attack-list .attack-row')).toHaveCount(1);
  }finally{await context.setOffline(false)}
 });
+
+test('bulk spell preparation preview, full-limit swap and offline retention',async({page,context})=>{
+ await create(page);await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();
+ for(const name of ['Magic Missile','Shield','Mage Armor','Fog Cloud','Fire Bolt'])await addSpell(page,name);
+ await addSpell(page,'Grease',false);
+ await page.getByRole('button',{name:'Cast Fog Cloud',exact:true}).click();
+ await page.locator('#preparation-panel summary').click();
+ await expect(page.locator('#preparation-count')).toContainText('4/4 level 1+ spells');
+ await page.getByRole('checkbox',{name:'Select Grease for casting',exact:true}).check();
+ await page.getByRole('button',{name:'Review spell selection'}).click();
+ await expect(page.locator('#status')).toContainText('limit exceeded');
+ await page.getByRole('checkbox',{name:'Select Fog Cloud for casting',exact:true}).uncheck();
+ page.once('dialog',d=>{expect(d.message()).toContain('Select: Grease');expect(d.message()).toContain('Unselect: Fog Cloud');return d.dismiss()});
+ await page.getByRole('button',{name:'Review spell selection'}).click();
+ await expect(page.getByRole('button',{name:'Cast Grease',exact:true})).toBeDisabled();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Review spell selection'}).click();
+ await expect(page.getByRole('button',{name:'Cast Grease',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Cast Fog Cloud',exact:true})).toBeDisabled();
+ await expect(page.locator('#slot-1')).toHaveText('1 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');
+ await page.locator('#spell-entry-filter').selectOption('reference');await expect(page.getByRole('button',{name:'Prepare Fog Cloud',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Cast Grease',exact:true})).toBeHidden();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+ await context.setOffline(true);try{await page.reload();await expect(page.getByRole('button',{name:'Cast Grease',exact:true})).toBeEnabled();await expect(page.locator('#slot-1')).toHaveText('1 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');}finally{await context.setOffline(false)}
+});
