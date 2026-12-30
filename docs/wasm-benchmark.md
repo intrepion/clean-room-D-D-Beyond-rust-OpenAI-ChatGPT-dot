@@ -39,3 +39,22 @@ The response digests were identical. Opt-level 3 and 2 exceed the existing 900 K
 | z | 805,616 | 80.40 ms | 346.49 ms |
 
 The same deterministic response digests match. Opt-level s now exceeds the budget, so use z for web only. A representative collection edit remains below 0.35 ms on this host, and native release retains opt-level 3. Further growth requires reducing engine serialization/code duplication; do not increase existing budgets silently.
+
+## v0.22 reference payload representation
+
+Full creature actions expand the canonical creature JSON while retaining all
+330 original core stat prefixes. The two canonical JSON files remain readable
+under `web/reference/`; the build writes deterministic gzip data assets and
+checks byte-for-byte decoding. The browser uses native DecompressionStream,
+without a new package. The service worker caches the actual gzip assets; the
+existing budget still counts every stored distribution file, not HTTP transfer
+compression. No raw duplicate is shipped.
+
+On Omarchy, both expanded reference files total 737,182 B as JSON versus
+165,742 B as gzip assets (77.5% smaller). A 60-run Node median in-memory parse
+of both files was 1.345 ms raw, 2.557 ms with gzip decoding; excludes network
+and rendering. Browser tests exercise actual offline loading of both catalogs.
+For the bounded (12 entries) participant resource counter, a vector of named
+pairs reduced the WASM from 891,361 B (map implementation) to 880,253 B;
+duplicate names and limits are explicitly validated. No dependency or budget
+gate changes.

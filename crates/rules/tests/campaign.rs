@@ -1435,3 +1435,77 @@ fn undo_last_combat_edit_is_durable_isolated_and_exact() {
     );
     reject(&mut c, undo);
 }
+
+#[test]
+fn monster_identity_and_resources_are_bounded_and_independent() {
+    let mut c = setup();
+    let mut monster = participant("Bridge zombie", 10);
+    monster["creature"] = json!("Zombie");
+    let mut bad = monster.clone();
+    bad["creature"] = json!("Not a published creature");
+    reject(&mut c, bad);
+    apply(&mut c, monster.clone());
+    apply(&mut c, monster);
+    assert_eq!(
+        c.campaigns[0].encounters[0].participants[0]
+            .creature
+            .as_deref(),
+        Some("Zombie")
+    );
+    let resource = |id, name: &str, remaining| json!({"operation":"set_resource","campaign":1,"encounter":2,"id":id,"name":name,"remaining":remaining});
+    reject(&mut c, resource(999, "Recharge", json!(0)));
+    reject(&mut c, resource(3, "Recharge", json!(21)));
+    reject(&mut c, resource(3, "", json!(1)));
+    apply(&mut c, resource(3, "Recharge", json!(0)));
+    apply(&mut c, resource(4, "Recharge", json!(1)));
+    apply(&mut c, resource(3, "Recharge", json!(1)));
+    apply(&mut c, resource(3, "Recharge", json!(0)));
+    let e = &c.campaigns[0].encounters[0];
+    assert_eq!(e.participants[0].resources[0].1, 0);
+    assert_eq!(e.participants[1].resources[0].1, 1);
+    let mut duplicate = serde_json::to_value(&c).unwrap();
+    duplicate["campaigns"][0]["encounters"][0]["participants"][0]["resources"] =
+        json!([["Recharge", 1], ["Recharge", 0]]);
+    assert!(
+        serde_json::from_value::<Campaigns>(duplicate)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    let serialized = serde_json::to_string(&c).unwrap();
+    c = serde_json::from_str(&serialized).unwrap();
+    c.validate().unwrap();
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    );
+    let t = &c.campaigns[0].templates[0];
+    assert!(t.participants.iter().all(|p| p.resources.is_empty()));
+    assert_eq!(t.participants[0].creature.as_deref(), Some("Zombie"));
+    let mut malformed = serde_json::to_value(&c).unwrap();
+    malformed["campaigns"][0]["templates"][0]["participants"][0]["resources"] =
+        json!([["Recharge", 0]]);
+    assert!(
+        serde_json::from_value::<Campaigns>(malformed)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(&mut c, resource(3, "Recharge", Value::Null));
+    let e = &c.campaigns[0].encounters[0];
+    assert!(e.participants[0].resources.is_empty());
+    for i in 0..12 {
+        apply(&mut c, resource(3, &format!("Resource {i}"), json!(1)));
+    }
+    reject(&mut c, resource(3, "Overflow", json!(1)));
+    apply(
+        &mut c,
+        json!({"operation":"reset_encounter","campaign":1,"encounter":2}),
+    );
+    assert!(
+        c.campaigns[0].encounters[0]
+            .participants
+            .iter()
+            .all(|p| p.resources.is_empty())
+    );
+}

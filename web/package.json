@@ -1,11 +1,11 @@
 {
   "name": "wayfarer-ledger-web",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "cargo build --manifest-path ../Cargo.toml --locked --profile web-release --target wasm32-unknown-unknown -p wayfarer-wasm && node prepare-wasm.mjs && astro build && node build-sw.mjs",
-    "dev": "astro dev",
+    "build": "cargo build --manifest-path ../Cargo.toml --locked --profile web-release --target wasm32-unknown-unknown -p wayfarer-wasm && node prepare-wasm.mjs && node prepare-reference.mjs && astro build && node build-sw.mjs",
+    "dev": "node prepare-reference.mjs && astro dev",
     "preview": "astro preview",
     "test": "playwright test"
   },

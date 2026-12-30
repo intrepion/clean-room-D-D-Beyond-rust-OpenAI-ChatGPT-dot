@@ -407,3 +407,42 @@ test('DM console reverses initiative and one exact combat edit without affecting
   await page.locator('#encounter-select').selectOption({label:'Other'});await expect(page.locator('#encounter-roster')).toBeEmpty();await expect(undo).toBeDisabled();
  }finally{await context.setOffline(false)}
 });
+
+test('SRD monster actions and independent resource state remain usable offline',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Cave');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#creature-search').fill('Ankheg');await page.locator('#creature-select').selectOption('Ankheg');
+ await page.getByText('Creature stat block (SRD)',{exact:true}).click();await expect(page.locator('#creature-stats')).toContainText('Acid Spray (Recharge 6)');
+ for(const name of ['Ankheg A','Ankheg B']){
+  await page.getByRole('button',{name:'Use creature stats'}).click();await page.locator('#participant-name').fill(name);await page.getByRole('button',{name:'Add participant'}).click();
+ }
+ const a=page.locator('#encounter-roster .encounter-row').filter({hasText:'Ankheg A'}),b=page.locator('#encounter-roster .encounter-row').filter({hasText:'Ankheg B'});
+ await a.getByText('Monster actions · Ankheg',{exact:true}).click();await b.getByText('Monster actions · Ankheg',{exact:true}).click();
+ await page.getByRole('button',{name:'Roll attack Bite Ankheg A',exact:true}).click();
+ await expect(page.locator('#monster-roll-result')).toContainText('Ankheg A · Bite attack:');
+ await page.getByRole('button',{name:'Roll Bite 2d6+3 Ankheg A',exact:true}).click();await expect(page.locator('#monster-roll-result')).toContainText('Bite 2d6+3');
+ const spendA=page.getByRole('button',{name:'Spend Acid Spray (Recharge 6) Ankheg A',exact:true}),spendB=page.getByRole('button',{name:'Spend Acid Spray (Recharge 6) Ankheg B',exact:true});
+ await spendA.click();await expect(spendA).toBeDisabled();await expect(spendB).toBeEnabled();
+ const recharge=page.getByRole('button',{name:'Recharge Acid Spray (Recharge 6) Ankheg A',exact:true});
+ await expect(recharge).toBeEnabled();
+ await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(0);return a}});
+ await recharge.click();await expect(spendA).toBeDisabled();
+ // Deterministic entropy only in this test: uint32 5 rolls a six.
+ await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(5);return a}});
+ await recharge.click();await expect(spendA).toBeEnabled();await spendA.click();
+ await a.getByText('Manual resource counters',{exact:true}).click();
+ await a.getByRole('textbox',{name:'Manual resource name for Ankheg A'}).fill('Spell use');
+ await a.getByRole('spinbutton',{name:'Manual resource remaining for Ankheg A'}).fill('2');
+ await page.getByRole('button',{name:'Set manual resource Ankheg A'}).click();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await a.getByText('Monster actions · Ankheg',{exact:true}).click();await b.getByText('Monster actions · Ankheg',{exact:true}).click();
+  await expect(spendA).toBeDisabled();await expect(spendB).toBeEnabled();
+  await a.getByText('Manual resource counters',{exact:true}).click();await expect(a).toContainText('Spell use: 2');
+  await page.getByText('Copy or reset this encounter',{exact:true}).click();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reset encounter HP and turns'}).click();
+  await expect(spendA).toBeEnabled();await expect(a).not.toContainText('Spell use: 2');
+  await page.locator('#reference-kind').selectOption('creature');await page.locator('#reference-search').fill('Aboleth');await page.getByRole('button',{name:'Open reference Aboleth',exact:true}).click();
+  await expect(page.locator('#reference-body')).toContainText('Legendary Actions');await expect(page.locator('#reference-body')).toContainText('Dominate Mind');
+ }finally{await context.setOffline(false)}
+});

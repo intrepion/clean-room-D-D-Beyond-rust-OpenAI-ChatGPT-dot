@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","resource duplicate prevention","p.resources.retain(|(key, _)| key != &name);","p.resources.retain(|_| true);"),
+ ("campaign.rs","resource capacity","p.resources.len() > 12","p.resources.len() > 13"),
+ ("campaign.rs","fresh template clears spent resources","p.id = next.allocate()?;\n                    p.hp = p.max_hp;\n                    p.resources.clear();","p.id = next.allocate()?;\n                    p.hp = p.max_hp;"),
  ("campaign.rs","previous turn wraps to prior round","self.round -= 1;","self.round += 1;"),
  ("campaign.rs","undo restores exact HP","p.hp = undo.hp;","p.hp = 0;"),
  ("campaign.rs","campaign import preserves insertion ties","e.participants.sort_by_key(|p| p.id);","e.participants.sort_by_key(|p| std::cmp::Reverse(p.id));"),

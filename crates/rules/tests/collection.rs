@@ -458,12 +458,16 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
     for name in ["First", "Second"] {
         source = command(
             source,
-            json!({"operation":"add_participant","campaign":1,"encounter":2,"name":name,"ac":10,"max_hp":10,"hp":10,"initiative":10,"source":"Manual"}),
+            json!({"operation":"add_participant","campaign":1,"encounter":2,"name":name,"ac":10,"max_hp":10,"hp":10,"initiative":10,"source":"SRD creature","creature":"Zombie"}),
         );
     }
     source = command(
         source,
         json!({"operation":"initiative","campaign":1,"encounter":2,"id":4,"initiative":20}),
+    );
+    source = command(
+        source,
+        json!({"operation":"set_resource","campaign":1,"encounter":2,"id":4,"name":"Spell use","remaining":1}),
     );
     let mut target = source
         .clone()
@@ -475,6 +479,15 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
     let c = &target.campaigns.campaigns[1];
     let (campaign, encounter) = (c.id, c.encounters[0].id);
     assert_eq!(c.encounters[0].participants[0].name, "Second");
+    assert_eq!(
+        c.encounters[0].participants[0].creature.as_deref(),
+        Some("Zombie")
+    );
+    assert_eq!(
+        c.encounters[0].participants[0].resources,
+        vec![("Spell use".to_string(), 1)]
+    );
+
     target = command(
         target,
         json!({"operation":"undo_combat_edit","campaign":campaign,"encounter":encounter}),

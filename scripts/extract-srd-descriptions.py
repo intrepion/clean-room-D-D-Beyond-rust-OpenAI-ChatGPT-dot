@@ -17,5 +17,5 @@ for i,(start,name) in enumerate(headers):
  text='\n'.join(raw).strip()
  assert 'Casting Time:' in text and 'Range:' in text and ('Components:' in text or 'Component:' in text) and 'Duration:' in text,name
  result[name]=text
-path=root/'web/public/reference/srd-spells.json';path.parent.mkdir(parents=True,exist_ok=True)
+path=root/'web/reference/srd-spells.json';path.parent.mkdir(parents=True,exist_ok=True)
 path.write_text(json.dumps({'source':'SRD 5.2.1, CC BY 4.0, pp. 107–190','spells':result},ensure_ascii=False,separators=(',',':'))+'\n')

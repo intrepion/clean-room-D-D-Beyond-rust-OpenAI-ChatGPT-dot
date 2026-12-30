@@ -460,6 +460,8 @@ fn maximum_collection_payload_fits_protocol() {
                             hp: 10000,
                             initiative: 100,
                             xp: None,
+                            creature: None,
+                            resources: Default::default(),
                         })
                         .collect(),
                 })

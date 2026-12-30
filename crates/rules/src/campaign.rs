@@ -228,6 +228,10 @@ pub struct Participant {
     pub source: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xp: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creature: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resources: Vec<(String, u8)>,
 }
 fn order(p: &Participant) -> (std::cmp::Reverse<i16>, u32) {
     (std::cmp::Reverse(p.initiative), p.id)
@@ -439,7 +443,9 @@ impl Campaigns {
                     e.round != 1
                         || e.turn.is_some()
                         || e.undo_edit.is_some()
-                        || e.participants.iter().any(|p| p.hp != p.max_hp)
+                        || e.participants
+                            .iter()
+                            .any(|p| p.hp != p.max_hp || !p.resources.is_empty())
                 })
             {
                 return Err(Error::Invalid("Invalid encounter template"));
@@ -473,6 +479,20 @@ impl Campaigns {
                         || p.hp > p.max_hp
                         || !(-100..=100).contains(&p.initiative)
                         || p.xp.is_some_and(|xp| xp > MAX_THREAT_XP)
+                        || p.creature.as_ref().is_some_and(|name| {
+                            crate::creature_names::CREATURE_NAMES
+                                .binary_search(&name.as_str())
+                                .is_err()
+                        })
+                        || p.resources.len() > 12
+                        || p.resources
+                            .iter()
+                            .enumerate()
+                            .any(|(i, (name, remaining))| {
+                                !crate::text_ok(name, 100)
+                                    || *remaining > 20
+                                    || p.resources[..i].iter().any(|(other, _)| name == other)
+                            })
                     {
                         return Err(Error::Invalid("Invalid participant"));
                     }
@@ -927,6 +947,7 @@ impl Campaigns {
                 for p in &mut copy.participants {
                     p.id = next.allocate()?;
                     p.hp = p.max_hp;
+                    p.resources.clear();
                 }
                 let c = next.campaign(campaign)?;
                 if to_template {
@@ -954,6 +975,7 @@ impl Campaigns {
                 e.undo_edit = None;
                 for p in &mut e.participants {
                     p.hp = p.max_hp;
+                    p.resources.clear();
                 }
             }
             Change::AddEncounter { campaign, name } => {
@@ -987,6 +1009,7 @@ impl Campaigns {
                 initiative,
                 source,
                 xp,
+                creature,
             } => {
                 let id = next.allocate()?;
                 let e = next.encounter(campaign, encounter)?;
@@ -1000,8 +1023,28 @@ impl Campaigns {
                     initiative,
                     source,
                     xp,
+                    creature,
+                    resources: Vec::new(),
                 });
                 e.sort();
+            }
+            Change::SetResource {
+                campaign,
+                encounter,
+                id,
+                name,
+                remaining,
+            } => {
+                let p = next
+                    .encounter(campaign, encounter)?
+                    .participants
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .ok_or(Error::Invalid("Unknown participant"))?;
+                p.resources.retain(|(key, _)| key != &name);
+                if let Some(value) = remaining {
+                    p.resources.push((name, value));
+                }
             }
             Change::SetXp {
                 campaign,
@@ -1242,6 +1285,15 @@ pub enum Change {
         source: String,
         #[serde(default)]
         xp: Option<u32>,
+        #[serde(default)]
+        creature: Option<String>,
+    },
+    SetResource {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+        name: String,
+        remaining: Option<u8>,
     },
     SetXp {
         campaign: u32,
