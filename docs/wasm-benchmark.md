@@ -17,3 +17,16 @@ v0.13 development snapshot on Omarchy ARM64, Node 26, three serial warmed trials
 | z | 710,532 | 82.33 ms | 345.53 ms |
 
 These are engine-only times, not browser UI/frame timings. Retain opt-level 3 while the 900 KB WASM / 1.5 MB offline-payload gates pass; prefer measured architecture/encoding improvements before selecting a lower optimization level. Release benchmarks need retesting as the feature set expands.
+
+## v0.15 profile selection
+
+Re-ran the same fixture with the linked locations/factions implementation and included opt-level 2 (add it to the shell loop above).
+
+| opt-level | WASM bytes | 50,000 dice rolls | 1,000 campaign edits |
+|---|---:|---:|---:|
+| 3 | 921,782 | 41.25 ms | 115.27 ms |
+| 2 | 909,673 | 41.41 ms | 113.86 ms |
+| s | 843,020 | 65.83 ms | 203.52 ms |
+| z | 754,388 | 80.84 ms | 348.82 ms |
+
+The response digests were identical. Opt-level 3 and 2 exceed the existing 900 KB gate. Use `web-release` (opt-level s) for web WASM only, with approximately 0.204 ms per representative collection edit rather than 0.115 ms. Native release remains opt-level 3; the 900 KB WASM and 1.5 MB payload limits remain unchanged.

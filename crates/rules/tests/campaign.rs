@@ -670,3 +670,145 @@ fn npc_directory_validates_links_and_keeps_stable_identity() {
         c
     );
 }
+
+#[test]
+fn locations_and_factions_resolve_links_and_preserve_legacy_npc_location() {
+    let mut c = setup();
+    assert!(c.campaigns[0].world.is_empty());
+    let loc = json!({"kind":"location","name":"Lantern Inn","notes":"Meeting place","related":null,"relationship":""});
+    apply(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":loc}),
+    );
+    let location = c.campaigns[0].world[0].id;
+    let faction = json!({"kind":"faction","name":"Keepers","notes":"Local guild","related":location,"relationship":"Meets at the inn"});
+    apply(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":faction}),
+    );
+    let guild = c.campaigns[0].world[1].id;
+    let legacy = json!({"name":"Arin","role":"Guide","location":"Old town","attitude":"neutral","notes":"","party_member":null});
+    apply(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":null,"profile":legacy}),
+    );
+    let npc = c.campaigns[0].npcs[0].id;
+    let mut profile = legacy.clone();
+    profile["location_id"] = json!(location);
+    profile["faction_id"] = json!(guild);
+    apply(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":npc,"profile":profile}),
+    );
+    let mut wrong = profile.clone();
+    wrong["location_id"] = json!(guild);
+    reject(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":npc,"profile":wrong}),
+    );
+    let mut wrong = profile.clone();
+    wrong["faction_id"] = json!(location);
+    reject(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":npc,"profile":wrong}),
+    );
+    let mut wrong = loc.clone();
+    wrong["related"] = json!(location);
+    reject(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":location,"profile":wrong}),
+    );
+    let mut wrong = loc.clone();
+    wrong["related"] = json!(999);
+    reject(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":wrong}),
+    );
+    for (field, value) in [
+        ("name", json!("")),
+        ("notes", json!("x".repeat(4097))),
+        ("relationship", json!("x".repeat(1025))),
+    ] {
+        let mut wrong = loc.clone();
+        wrong[field] = value;
+        reject(
+            &mut c,
+            json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":wrong}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":999,"profile":loc}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"delete_world_entry","campaign":1,"id":999}),
+    );
+    let mut update = loc.clone();
+    update["name"] = json!("Renamed Inn");
+    apply(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":location,"profile":update}),
+    );
+    let mut wrong = loc.clone();
+    wrong["kind"] = json!("faction");
+    reject(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":location,"profile":wrong}),
+    );
+    apply(&mut c, json!({"operation":"add_campaign","name":"Other"}));
+    let other = c.campaigns[1].id;
+    reject(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":other,"id":null,"profile":faction}),
+    );
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["world"][0]["id"] = json!(1);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":loc}),
+    );
+    let unrelated = c.campaigns[0].world[2].id;
+    apply(
+        &mut c,
+        json!({"operation":"delete_world_entry","campaign":1,"id":location}),
+    );
+    assert!(c.campaigns[0].world[0].profile.related.is_none());
+    assert_eq!(
+        c.campaigns[0].world[0].profile.relationship,
+        "Meets at the inn"
+    );
+    assert!(c.campaigns[0].npcs[0].profile.location_id.is_none());
+    assert_eq!(c.campaigns[0].npcs[0].profile.location, "Old town");
+    assert_eq!(c.campaigns[0].npcs[0].profile.faction_id, Some(guild));
+    apply(
+        &mut c,
+        json!({"operation":"delete_world_entry","campaign":1,"id":guild}),
+    );
+    assert!(c.campaigns[0].npcs[0].profile.faction_id.is_none());
+    assert_eq!(c.campaigns[0].world[0].id, unrelated);
+    apply(
+        &mut c,
+        json!({"operation":"delete_world_entry","campaign":1,"id":unrelated}),
+    );
+    for _ in 0..60 {
+        apply(
+            &mut c,
+            json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":loc}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":loc}),
+    );
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+}

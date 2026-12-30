@@ -32,6 +32,8 @@ pub struct Campaign {
     pub prep: Option<Preparation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub npcs: Vec<Npc>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub world: Vec<WorldEntry>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -49,12 +51,37 @@ pub struct NpcProfile {
     pub attitude: Attitude,
     pub notes: String,
     pub party_member: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faction_id: Option<u32>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Npc {
     pub id: u32,
     pub profile: NpcProfile,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorldKind {
+    Location,
+    Faction,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldProfile {
+    pub kind: WorldKind,
+    pub name: String,
+    pub notes: String,
+    pub related: Option<u32>,
+    pub relationship: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldEntry {
+    pub id: u32,
+    pub profile: WorldProfile,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -205,6 +232,22 @@ impl Campaigns {
                     return Err(Error::Invalid("Invalid or duplicate party member"));
                 }
             }
+            if c.world.len() > 60 {
+                return Err(Error::Invalid("World directory is full"));
+            }
+            for w in &c.world {
+                let p = &w.profile;
+                if !id(w.id)
+                    || !crate::text_ok(&p.name, 80)
+                    || !notes_ok(&p.notes, 4096)
+                    || !notes_ok(&p.relationship, 1024)
+                    || p.related.is_some_and(|other| {
+                        other == w.id || !c.world.iter().any(|entry| entry.id == other)
+                    })
+                {
+                    return Err(Error::Invalid("Invalid world entry"));
+                }
+            }
             if c.npcs.len() > 50 {
                 return Err(Error::Invalid("NPC directory is full"));
             }
@@ -217,6 +260,16 @@ impl Campaigns {
                     || !notes_ok(&p.notes, 2048)
                     || p.party_member
                         .is_some_and(|member| !c.party.iter().any(|m| m.id == member))
+                    || p.location_id.is_some_and(|id| {
+                        !c.world
+                            .iter()
+                            .any(|w| w.id == id && w.profile.kind == WorldKind::Location)
+                    })
+                    || p.faction_id.is_some_and(|id| {
+                        !c.world
+                            .iter()
+                            .any(|w| w.id == id && w.profile.kind == WorldKind::Faction)
+                    })
                 {
                     return Err(Error::Invalid("Invalid NPC profile"));
                 }
@@ -297,6 +350,7 @@ impl Campaigns {
                     party: Vec::new(),
                     prep: None,
                     npcs: Vec::new(),
+                    world: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -307,6 +361,47 @@ impl Campaigns {
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
                 next.campaigns.retain(|c| c.id != id);
+            }
+            Change::SetWorldEntry {
+                campaign,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    next.campaign(campaign)?
+                        .world
+                        .iter_mut()
+                        .find(|w| w.id == id)
+                        .ok_or(Error::Invalid("Unknown world entry"))?
+                        .profile = profile;
+                } else {
+                    let id = next.allocate()?;
+                    next.campaign(campaign)?
+                        .world
+                        .push(WorldEntry { id, profile });
+                }
+            }
+            Change::DeleteWorldEntry { campaign, id } => {
+                let c = next.campaign(campaign)?;
+                let index = c
+                    .world
+                    .iter()
+                    .position(|w| w.id == id)
+                    .ok_or(Error::Invalid("Unknown world entry"))?;
+                c.world.remove(index);
+                for w in &mut c.world {
+                    if w.profile.related == Some(id) {
+                        w.profile.related = None;
+                    }
+                }
+                for n in &mut c.npcs {
+                    if n.profile.location_id == Some(id) {
+                        n.profile.location_id = None;
+                    }
+                    if n.profile.faction_id == Some(id) {
+                        n.profile.faction_id = None;
+                    }
+                }
             }
             Change::SetNpc {
                 campaign,
@@ -580,6 +675,15 @@ pub enum Change {
         notes: String,
     },
     DeleteCampaign {
+        id: u32,
+    },
+    SetWorldEntry {
+        campaign: u32,
+        id: Option<u32>,
+        profile: WorldProfile,
+    },
+    DeleteWorldEntry {
+        campaign: u32,
         id: u32,
     },
     SetNpc {

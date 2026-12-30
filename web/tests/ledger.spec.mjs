@@ -261,3 +261,16 @@ test('NPC directory search, edit, party relationship, isolation and offline reca
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#npc-list')).toContainText('hostile');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete NPC Arin'}).click();await expect(page.locator('#npc-list')).toContainText('No NPCs recorded yet')}finally{await context.setOffline(false)}
 });
+
+test('linked locations and factions rename, resolve NPCs and preserve fallback on deletion',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#world-name').fill('Lantern Inn');await page.locator('#world-notes').fill('A roadside refuge');await page.getByRole('button',{name:'Add world entry'}).click();
+ await page.locator('#world-kind').selectOption('faction');await page.locator('#world-name').fill('Keepers');await page.locator('#world-related').selectOption({label:'Lantern Inn (location)'});await page.locator('#world-relationship').fill('Meets here');await page.getByRole('button',{name:'Add world entry'}).click();
+ await expect(page.locator('#world-list')).toContainText('Linked to Lantern Inn · Meets here');
+ await page.locator('#npc-name').fill('Arin');await page.locator('#npc-role').fill('Guide');await page.locator('#npc-location').fill('Old town');await page.locator('#npc-location-id').selectOption({label:'Lantern Inn'});await page.locator('#npc-faction-id').selectOption({label:'Keepers'});await page.getByRole('button',{name:'Add NPC',exact:true}).click();await expect(page.locator('#npc-list')).toContainText('Guide · Lantern Inn · neutral · Keepers');
+ await page.getByRole('button',{name:'Edit world entry Lantern Inn'}).click();await page.locator('#world-name').fill('Renamed Inn');await page.getByRole('button',{name:'Save world entry'}).click();await expect(page.locator('#npc-list')).toContainText('Renamed Inn');await expect(page.locator('#world-list')).toContainText('Linked to Renamed Inn');
+ await page.locator('#world-search').fill('guild not found');await expect(page.locator('#world-list')).toContainText('No matching entries');await page.locator('#world-search').fill('');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#npc-list')).toContainText('Renamed Inn');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete world entry Renamed Inn'}).click();await expect(page.locator('#npc-list')).toContainText('Old town · neutral · Keepers');await expect(page.locator('#world-list')).toContainText('No link · Meets here')}finally{await context.setOffline(false)}
+});
