@@ -1,3 +1,4 @@
+import {legendaryLairLimit} from './src/lib/monster-tactics.mjs';
 import {resolutionHints} from './src/lib/spell-resolution.mjs';
 import {decodeResponse,errorId} from './src/lib/error-catalog.mjs';
 import {loadErrorCatalog} from './error-catalog-build.mjs';
@@ -93,6 +94,9 @@ for(const input of [
 assert.equal(raw('{}').error,'WL:'+errorId('Invalid command or character document'));
 assert.equal(decodeResponse(raw('{}'),catalog.errors).error,'Invalid command or character document');
 console.log('155 glossary keys and exact provenance; malformed external commands rejected; compact error catalog matches all literals.');
+const lairRows=creatures.flatMap(c=>c.features.filter(f=>f.name==='Legendary action uses (base)').map(f=>({name:c.name,limit:legendaryLairLimit(c.stats,f.limit)})));
+assert.equal(lairRows.length,30);assert.equal(lairRows.filter(r=>r.limit===4).length,27);
+assert.deepEqual(lairRows.filter(r=>r.limit===null).map(r=>r.name).sort(),['Solar','Tarrasque','Unicorn']);
 console.log(checked+' spell/class eligibility checks and '+creatures.length+' compact creature identities passed.');
 
 function native(cmd){return JSON.parse(execFileSync('cargo',['run','--quiet','--locked','--manifest-path','../Cargo.toml','-p','wayfarer-cli'],{input:JSON.stringify(cmd),maxBuffer:4*1024*1024}))}

@@ -425,7 +425,7 @@ test('SRD monster actions and independent resource state remain usable offline',
  for(const name of ['Ankheg A','Ankheg B']){
   await page.getByRole('button',{name:'Use creature stats'}).click();await page.locator('#participant-name').fill(name);await page.getByRole('button',{name:'Add participant'}).click();
  }
- const a=page.locator('#encounter-roster .encounter-row').filter({hasText:'Ankheg A'}),b=page.locator('#encounter-roster .encounter-row').filter({hasText:'Ankheg B'});
+ const a=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Ankheg A',exact:true})}),b=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Ankheg B',exact:true})});
  await a.getByText('Monster actions · Ankheg',{exact:true}).click();await b.getByText('Monster actions · Ankheg',{exact:true}).click();
  await page.getByRole('button',{name:'Roll attack Bite Ankheg A',exact:true}).click();
  await expect(page.locator('#monster-roll-result')).toContainText('Ankheg A · Bite attack:');
@@ -461,7 +461,7 @@ test('encounter conditions, explicit countdown and concentration survive offline
  await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
  await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click();
  await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill('Enemy');await page.getByRole('button',{name:'Add participant'}).click();
- const a=page.locator('#encounter-roster .encounter-row').filter({hasText:'Mira Thorn'}),b=page.locator('#encounter-roster .encounter-row').filter({hasText:'Enemy'});
+ const a=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Mira Thorn',exact:true})}),b=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Enemy',exact:true})});
  await a.locator('details[data-conditions] summary').click();await b.locator('details[data-conditions] summary').click();
  async function condition(name,kind,rounds){
   await page.getByRole('combobox',{name:'Condition for '+name,exact:true}).selectOption(kind);
@@ -492,7 +492,7 @@ test('encounter vitality applies temporary HP, opt-in death saves and reversible
  await page.locator('#encounter-name').fill('Fight');await page.getByRole('button',{name:'Create encounter'}).click();
  await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click();
  await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill('Monster');await page.getByRole('button',{name:'Add participant'}).click();
- const a=page.locator('#encounter-roster .encounter-row').filter({hasText:'Mira Thorn'}),b=page.locator('#encounter-roster .encounter-row').filter({hasText:'Monster'});
+ const a=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Mira Thorn',exact:true})}),b=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Monster',exact:true})});
  await a.locator('details[data-health] > summary').click();await b.locator('details[data-health] > summary').click();
  const pc=page.getByRole('checkbox',{name:'Track death saves for Mira Thorn'}),monster=page.getByRole('checkbox',{name:'Track death saves for Monster'});
  await expect(pc).toBeChecked();await expect(monster).not.toBeChecked();
@@ -1147,7 +1147,7 @@ test('Reedwater sample supports an offline two-session tabletop rehearsal and in
   await page.locator('#encounter-start').click();await expect(page.locator('#map-initiative')).toContainText('Sable Reed');await page.locator('#encounter-next').click();await expect(page.locator('#map-initiative')).toContainText('Cornered wolf');
   await page.locator('#map-token-select').selectOption({label:'Wolf'});await page.locator('#map-x').fill('7');await page.locator('#map-y').fill('4');await page.locator('#map-fog-reveal').click();await page.locator('#map-share-token').click();await expect(page.locator('#map-player-summary')).toContainText('Wolf (7, 4)');
   await page.locator('#map-x').fill('8');await page.locator('#map-fog-reveal').click();await page.locator('#map-token-move').click();await expect(page.locator('#map-player-summary')).toContainText('Wolf (8, 4)');
-  const wolf=page.locator('#encounter-roster .encounter-row').filter({hasText:'Cornered wolf'});
+  const wolf=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Cornered wolf',exact:true})});
   await wolf.getByText('Monster actions · Wolf',{exact:true}).click();
   await page.evaluate(()=>{crypto.getRandomValues=function(values){values.fill(5);return values}});
   await page.getByRole('button',{name:'Roll attack Bite Cornered wolf',exact:true}).click();await expect(page.locator('#monster-roll-result')).toContainText('Cornered wolf · Bite attack:');await expect(page.locator('#monster-roll-result')).toContainText('10');
@@ -1740,4 +1740,59 @@ test('authored monster action categories and recovery metadata persist in librar
  const snapshot=page.locator('.homebrew-creature-reference');await snapshot.locator('summary').click();await expect(snapshot).toContainText('Legendary action uses: 3 (4 in lair)');await expect(snapshot).toContainText('Spore · Recharge 5–6');
  const downloading=page.waitForEvent('download');await page.locator('#homebrew-portability summary').click();await page.getByRole('button',{name:'Export homebrew library'}).click();const stream=await (await downloading).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const bundle=JSON.parse(Buffer.concat(chunks));expect(bundle.entries[0].data.details.actions[0].kind).toBe('trait');expect(bundle.entries[0].data.details.actions[1].kind).toBeUndefined();expect(bundle.entries[0].data.details.legendary_uses).toBe(3);
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await snapshot.locator('summary').click();await expect(snapshot).toContainText('Root Guard · Trait · 3/day');await expect(snapshot).toContainText('Regrow · Legendary action');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('SRD monsters roll independently against selected targets and refresh source-listed lair pools',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Cave');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Watch');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#creature-search').fill('Ankheg');await page.locator('#creature-select').selectOption('Ankheg');await page.getByRole('button',{name:'Use creature stats'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ for(const [name,initiative] of [['Scout','2'],['Guard','1']]){
+  await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.getByRole('button',{name:'Add participant'}).click();
+ }
+ await page.getByText('Monster actions · Ankheg',{exact:true}).click();
+ const panel=page.locator('details[data-monster]').first(),result=page.locator('#monster-roll-result');
+ await panel.getByText('Roll targets · Ankheg',{exact:true}).click();await panel.getByRole('checkbox',{name:'Target Scout for Ankheg'}).check();await panel.getByRole('checkbox',{name:'Target Guard for Ankheg'}).check();
+ const before=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await page.evaluate(()=>{let i=0;crypto.getRandomValues=function(a){a.fill(i++);return a}});
+ await page.getByRole('button',{name:'Roll attack Bite Ankheg',exact:true}).click();
+ await expect(result).toContainText('Ankheg · Bite attack against Scout: 1 → 6');await expect(result).toContainText('Ankheg · Bite attack against Guard: 2 → 7');
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+ await page.getByRole('button',{name:'Spend Acid Spray (Recharge 6) Ankheg',exact:true}).click();
+ await panel.getByText('Roll targets · Ankheg',{exact:true}).click();await panel.getByRole('checkbox',{name:'Target Scout for Ankheg'}).check();await panel.getByRole('checkbox',{name:'Target Guard for Ankheg'}).check();
+ await page.evaluate(()=>{window.rechargeCalls=0;crypto.getRandomValues=function(a){window.rechargeCalls++;a.fill(5);return a}});
+ await page.getByRole('button',{name:'Recharge Acid Spray (Recharge 6) Ankheg',exact:true}).click();expect(await page.evaluate(()=>window.rechargeCalls)).toBe(1);await expect(result).not.toContainText('against');
+ await expect(page.getByRole('button',{name:'Spend Acid Spray (Recharge 6) Ankheg',exact:true})).toBeEnabled();
+ await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill('Scout');await page.locator('#participant-initiative').fill('0');await page.getByRole('button',{name:'Add participant'}).click();
+ await panel.getByText('Roll targets · Ankheg',{exact:true}).click();const scouts=panel.getByRole('checkbox',{name:/Target Scout \(#\d+\) for Ankheg/});await expect(scouts).toHaveCount(2);await scouts.nth(0).check();await scouts.nth(1).check();await page.getByRole('button',{name:'Roll attack Bite Ankheg',exact:true}).click();expect((await result.textContent()).match(/against Scout \(#\d+\)/g)).toHaveLength(2);
+ await page.locator('#creature-search').fill('Aboleth');await page.locator('#creature-select').selectOption('Aboleth');await page.getByRole('button',{name:'Use creature stats'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ await page.getByText('Monster actions · Aboleth',{exact:true}).click();const lair=page.getByRole('button',{name:'Refresh lair Legendary action uses (base) Aboleth',exact:true});
+ await lair.click();const row=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Aboleth',exact:true})});
+ await expect(row).toContainText('4 uses · base 3 / lair 4');await page.getByRole('button',{name:'Spend Legendary action uses (base) Aboleth',exact:true}).click();await expect(row).toContainText('3 uses · base 3 / lair 4');await page.getByRole('button',{name:'Refresh Legendary action uses (base) Aboleth',exact:true}).click();await expect(row).toContainText('3 uses · base 3 / lair 4');
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('homebrew monster counters respect typed per-day, recharge and legendary pools independently offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ const action=(name,kind,extra)=>({name,kind,effect:'GM confirms.',attack_bonus:null,save:null,damage:null,...extra});
+ const data={kind:'creature',ac:14,hp:20,initiative:1,details:{size:'Medium',creature_type:'Construct',speed:30,abilities:[14,14,14,14,14,14],legendary_uses:3,lair_legendary_uses:4,actions:[action('Daily ward','trait',{uses_per_day:99}),action('Spore','action',{recharge_min:5,attack_bonus:4,damage:{sides:6,count:2,bonus:1}}),action('Regrow','legendary_action',{})]}};
+ const bundle={format:'wayfarer-homebrew',version:1,entries:[{id:1,name:'Guardian',description:'Original.',data}],bookmarked:[]};
+ const accepted=page.waitForEvent('dialog').then(d=>d.accept());await Promise.all([page.locator('#homebrew-import').setInputFiles({name:'guardian.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bundle))}),accepted]);
+ await expect(page.locator('#homebrew-import')).toHaveValue('');
+ await page.locator('#campaign-name').fill('Marsh');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Ward');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const name of ['Guardian A','Guardian B']){await page.locator('#encounter-homebrew').selectOption({label:'Guardian'});await page.getByRole('button',{name:'Use homebrew stats'}).click();await page.locator('#participant-name').fill(name);await page.getByRole('button',{name:'Add participant'}).click()}
+ const row=name=>page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for '+name,exact:true})});
+ const a=row('Guardian A'),b=row('Guardian B');for(const r of [a,b])await r.locator('.homebrew-creature-reference > summary').click();
+ await a.getByRole('button',{name:'Spend Daily ward Guardian A',exact:true}).click();await expect(a).toContainText('98 / 99 uses');await expect(b).toContainText('99 / 99 uses');
+ const spend=a.getByRole('button',{name:'Spend Spore Guardian A',exact:true}),recharge=a.getByRole('button',{name:'Recharge Spore Guardian A',exact:true});
+ await spend.click();await expect(spend).toBeDisabled();await expect(b.getByRole('button',{name:'Spend Spore Guardian B',exact:true})).toBeEnabled();
+ await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(0);return a}});await recharge.click();await expect(spend).toBeDisabled();
+ await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(5);return a}});await recharge.click();await expect(spend).toBeEnabled();
+ await a.getByRole('button',{name:'Refresh lair Legendary action uses Guardian A',exact:true}).click();await expect(a).toContainText('4 uses · base 3 / lair 4');await a.getByRole('button',{name:'Spend Legendary action uses Guardian A',exact:true}).click();await expect(a).toContainText('3 uses · base 3 / lair 4');
+ const before=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await a.getByText('Roll targets · Guardian A',{exact:true}).click();await a.getByRole('checkbox',{name:'Target Guardian B for Guardian A'}).check();await a.getByRole('button',{name:'Roll attack Spore Guardian A',exact:true}).click();await expect(page.locator('#monster-roll-result')).toContainText('against Guardian B');
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();
+ await a.locator('.homebrew-creature-reference > summary').click();await expect(a).toContainText('98 / 99 uses');await expect(a).toContainText('3 uses · base 3 / lair 4');
+ await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.getByRole('button',{name:'Duplicate encounter'}).click();await a.locator('.homebrew-creature-reference > summary').click();await expect(a).toContainText('99 / 99 uses');await expect(a).toContainText('3 uses · base 3 / lair 4');
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

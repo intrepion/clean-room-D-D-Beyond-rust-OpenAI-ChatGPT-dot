@@ -2627,3 +2627,53 @@ fn homebrew_encounter_stat_snapshot_is_validated_and_retained_by_fresh_copies() 
         reject(&mut c, invalid);
     }
 }
+
+#[test]
+fn homebrew_monster_resource_bounds_follow_immutable_typed_metadata() {
+    let mut c = setup();
+    let action = |name, kind, recharge, daily| json!({"name":name,"kind":kind,"effect":"GM confirms.", "attack_bonus":null,"save":null,"damage":null,"recharge_min":recharge,"uses_per_day":daily});
+    let mut p = participant("Guardian", 9);
+    p["source"] = json!("Homebrew snapshot");
+    p["homebrew_snapshot"] = json!({"name":"Guardian","description":"Original","details":{
+        "size":"Medium","creature_type":"Construct","speed":30,"abilities":[14,14,14,14,14,14],"legendary_uses":3,"lair_legendary_uses":4,
+        "actions":[action("Daily","trait",None,Some(99)),action("Breath","action",Some(5),None),action("Unlimited","legendary_action",None,None)]}});
+    apply(&mut c, p.clone());
+    let set = |id, name, remaining| json!({"operation":"set_resource","campaign":1,"encounter":2,"id":id,"name":name,"remaining":remaining});
+    apply(&mut c, set(3, "Homebrew action: Daily", 99));
+    reject(&mut c, set(3, "Homebrew action: Daily", 100));
+    apply(&mut c, set(3, "Homebrew action: Breath", 1));
+    reject(&mut c, set(3, "Homebrew action: Breath", 2));
+    apply(&mut c, set(3, "Homebrew legendary uses", 4));
+    reject(&mut c, set(3, "Homebrew legendary uses", 5));
+    apply(&mut c, set(3, "Homebrew action: Unlimited", 20));
+    reject(&mut c, set(3, "Homebrew action: Unlimited", 21));
+    reject(&mut c, set(3, "Homebrew action: Missing", 21));
+    reject(&mut c, set(3, "Manual", 21));
+    apply(&mut c, set(3, "Manual", 20));
+    let mut no_pool = p.clone();
+    no_pool["homebrew_snapshot"]["details"]["actions"][2]["kind"] = json!("action");
+    no_pool["homebrew_snapshot"]["details"]["legendary_uses"] = Value::Null;
+    no_pool["homebrew_snapshot"]["details"]["lair_legendary_uses"] = Value::Null;
+    apply(&mut c, no_pool);
+    reject(&mut c, set(4, "Homebrew legendary uses", 21));
+    let mut no_details = p.clone();
+    no_details["homebrew_snapshot"]["details"] = Value::Null;
+    apply(&mut c, no_details);
+    reject(&mut c, set(5, "Homebrew action: Daily", 21));
+    apply(&mut c, participant("Manual", 9));
+    reject(&mut c, set(6, "Homebrew action: Daily", 21));
+    let mut base_only = p;
+    base_only["homebrew_snapshot"]["details"]["lair_legendary_uses"] = Value::Null;
+    apply(&mut c, base_only);
+    apply(&mut c, set(7, "Homebrew legendary uses", 3));
+    reject(&mut c, set(7, "Homebrew legendary uses", 4));
+    assert!(c.validate().is_ok());
+    let copy = json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":false,"name":"Reset copy"});
+    apply(&mut c, copy);
+    assert!(
+        c.campaigns[0].encounters[1]
+            .participants
+            .iter()
+            .all(|p| p.resources.is_empty())
+    );
+}

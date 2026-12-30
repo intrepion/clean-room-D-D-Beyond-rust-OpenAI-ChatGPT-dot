@@ -4,7 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['error-catalog',[
+const groups=[['monster-tactics',[
+ ['target rolls bounded','targets.length>10','targets.length>11'],
+ ['target identity distinct','seen.has(target.id)','false'],
+ ['target cannot be source','target.id===sourceId','false'],
+ ['roll each target individually','roll:roll()','roll:{total:1,dice:[1]}'],
+ ['lair requires matching documented base','Number(match[1])!==base','false'],
+ ['lair variant greater than base','lair>base','lair>=base'],
+]],['error-catalog',[
  ['diagnostic collision rejection','messages[id]!==message','false'],
  ['unknown diagnostic fallback','Object.hasOwn(messages,id)?messages[id]','false?messages[id]'],
 ]],['sheet-layout',[

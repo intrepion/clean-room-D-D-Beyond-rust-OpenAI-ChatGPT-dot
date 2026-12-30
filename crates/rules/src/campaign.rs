@@ -591,6 +591,33 @@ pub enum VitalityChange {
     TrackDeathSaves { enabled: bool },
 }
 impl Participant {
+    // Keep legacy/manual counters at 20. Only a saved, typed homebrew
+    // snapshot can supply a different bound for its exact resource identity.
+    fn resource_max(&self, name: &str) -> u8 {
+        if let Some(details) = self
+            .homebrew_snapshot
+            .as_ref()
+            .and_then(|s| s.details.as_ref())
+        {
+            if name == "Homebrew legendary uses" {
+                return details
+                    .lair_legendary_uses
+                    .or(details.legendary_uses)
+                    .unwrap_or(20);
+            }
+            if let Some(action) = name
+                .strip_prefix("Homebrew action: ")
+                .and_then(|n| details.actions.iter().find(|a| a.name == n))
+            {
+                return if action.recharge_min.is_some() {
+                    1
+                } else {
+                    action.uses_per_day.unwrap_or(20)
+                };
+            }
+        }
+        20
+    }
     pub fn tracks_death_saves(&self) -> bool {
         self.death_saves
             .unwrap_or(self.source == "Character snapshot")
@@ -1096,7 +1123,7 @@ impl Campaigns {
                             .enumerate()
                             .any(|(i, (name, remaining))| {
                                 !crate::text_ok(name, 100)
-                                    || *remaining > 20
+                                    || *remaining > p.resource_max(name)
                                     || p.resources[..i].iter().any(|(other, _)| name == other)
                             })
                     {
