@@ -30,6 +30,31 @@ pub struct Campaign {
     pub party: Vec<PartyMember>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prep: Option<Preparation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub npcs: Vec<Npc>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Attitude {
+    Friendly,
+    Neutral,
+    Hostile,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NpcProfile {
+    pub name: String,
+    pub role: String,
+    pub location: String,
+    pub attitude: Attitude,
+    pub notes: String,
+    pub party_member: Option<u32>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Npc {
+    pub id: u32,
+    pub profile: NpcProfile,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -180,6 +205,22 @@ impl Campaigns {
                     return Err(Error::Invalid("Invalid or duplicate party member"));
                 }
             }
+            if c.npcs.len() > 50 {
+                return Err(Error::Invalid("NPC directory is full"));
+            }
+            for n in &c.npcs {
+                let p = &n.profile;
+                if !id(n.id)
+                    || !crate::text_ok(&p.name, 80)
+                    || !crate::text_ok(&p.role, 80)
+                    || !crate::text_ok(&p.location, 80)
+                    || !notes_ok(&p.notes, 2048)
+                    || p.party_member
+                        .is_some_and(|member| !c.party.iter().any(|m| m.id == member))
+                {
+                    return Err(Error::Invalid("Invalid NPC profile"));
+                }
+            }
             if let Some(prep) = &c.prep {
                 if !notes_ok(&prep.agenda, 8192)
                     || !notes_ok(&prep.brief, 8192)
@@ -255,6 +296,7 @@ impl Campaigns {
                     sessions: Vec::new(),
                     party: Vec::new(),
                     prep: None,
+                    npcs: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -265,6 +307,32 @@ impl Campaigns {
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
                 next.campaigns.retain(|c| c.id != id);
+            }
+            Change::SetNpc {
+                campaign,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    next.campaign(campaign)?
+                        .npcs
+                        .iter_mut()
+                        .find(|n| n.id == id)
+                        .ok_or(Error::Invalid("Unknown NPC"))?
+                        .profile = profile;
+                } else {
+                    let id = next.allocate()?;
+                    next.campaign(campaign)?.npcs.push(Npc { id, profile });
+                }
+            }
+            Change::DeleteNpc { campaign, id } => {
+                let c = next.campaign(campaign)?;
+                let index = c
+                    .npcs
+                    .iter()
+                    .position(|n| n.id == id)
+                    .ok_or(Error::Invalid("Unknown NPC"))?;
+                c.npcs.remove(index);
             }
             Change::SetPrep {
                 campaign,
@@ -332,6 +400,11 @@ impl Campaigns {
                     .position(|m| m.id == id)
                     .ok_or(Error::Invalid("Unknown party member"))?;
                 c.party.remove(index);
+                for n in &mut c.npcs {
+                    if n.profile.party_member == Some(id) {
+                        n.profile.party_member = None;
+                    }
+                }
             }
             Change::AddSession {
                 campaign,
@@ -507,6 +580,15 @@ pub enum Change {
         notes: String,
     },
     DeleteCampaign {
+        id: u32,
+    },
+    SetNpc {
+        campaign: u32,
+        id: Option<u32>,
+        profile: NpcProfile,
+    },
+    DeleteNpc {
+        campaign: u32,
         id: u32,
     },
     SetPrep {

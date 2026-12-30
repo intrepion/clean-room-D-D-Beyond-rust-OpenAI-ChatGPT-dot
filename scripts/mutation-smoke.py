@@ -2,6 +2,8 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","NPC directory capacity","c.npcs.len() > 50","c.npcs.len() > 51"),
+ ("campaign.rs","NPC relationship cleanup","n.profile.party_member = None;","n.profile.party_member = Some(id);"),
  ("campaign.rs","preparation task limit","prep.tasks.len() > 20","prep.tasks.len() > 21"),
  ("campaign.rs","preparation completion","task.done = done","task.done = !done"),
  ("collection.rs","aggregate document limit","after > MAX_SAVED_BYTES && after > before","after > MAX_SAVED_BYTES && after < before"),

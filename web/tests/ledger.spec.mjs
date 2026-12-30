@@ -245,3 +245,19 @@ test('DM preparation keeps private agenda separate from player export and task s
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#prep-agenda')).toHaveValue('Secret passage behind the inn');await expect(page.getByRole('checkbox',{name:'Print map'})).toBeChecked();await page.getByRole('button',{name:'Remove preparation task Print map'}).click();await expect(page.locator('#prep-progress')).toHaveText('0/0 tasks completed')}finally{await context.setOffline(false)}
 });
+
+test('NPC directory search, edit, party relationship, isolation and offline recall',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#party-custom-name').fill('Mira');await page.getByRole('button',{name:'Add guest or NPC'}).click();
+ await page.locator('#npc-name').fill('Arin');await page.locator('#npc-role').fill('Innkeeper');await page.locator('#npc-location').fill('Lantern Inn');await page.locator('#npc-attitude').selectOption('friendly');await page.locator('#npc-related').selectOption({label:'Mira'});await page.locator('#npc-notes').fill('Knows <secret door>');await page.getByRole('button',{name:'Add NPC',exact:true}).click();
+ await expect(page.locator('#npc-list')).toContainText('Innkeeper · Lantern Inn · friendly · Related to Mira');await expect(page.locator('#npc-list')).toContainText('Knows <secret door>');
+ await page.locator('#npc-search').fill('missing');await expect(page.locator('#npc-list')).toContainText('No matching NPCs');
+ await page.locator('#npc-search').fill('innkeeper');await expect(page.locator('#npc-list')).toContainText('Arin');
+ await page.getByRole('button',{name:'Edit NPC Arin'}).click();await page.locator('#npc-attitude').selectOption('hostile');await page.getByRole('button',{name:'Save NPC',exact:true}).click();await expect(page.locator('#npc-list')).toContainText('hostile');
+ await page.getByRole('button',{name:'Remove from party Mira'}).click();await expect(page.locator('#npc-list')).not.toContainText('Related to Mira');
+ await page.locator('#campaign-name').fill('Other');await page.getByRole('button',{name:'Create campaign'}).click();await expect(page.locator('#npc-list')).toContainText('No NPCs recorded yet');
+ await page.locator('#campaign-select').selectOption({label:'Lantern Road'});await expect(page.locator('#npc-list')).toContainText('Arin');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#npc-list')).toContainText('hostile');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete NPC Arin'}).click();await expect(page.locator('#npc-list')).toContainText('No NPCs recorded yet')}finally{await context.setOffline(false)}
+});

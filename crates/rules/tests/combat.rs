@@ -423,6 +423,7 @@ fn maximum_collection_payload_fits_protocol() {
             name: "🧭".repeat(80),
             notes: "🧭".repeat(1000),
             prep: None,
+            npcs: Vec::new(),
             party: (0..10)
                 .map(|_| PartyMember {
                     id: next_id(),

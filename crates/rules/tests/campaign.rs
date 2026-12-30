@@ -565,3 +565,108 @@ fn preparation_is_private_by_default_and_tasks_are_atomic() {
         c
     );
 }
+
+#[test]
+fn npc_directory_validates_links_and_keeps_stable_identity() {
+    let mut c = setup();
+    assert!(c.campaigns[0].npcs.is_empty());
+    let profile = json!({"name":"Arin","role":"Guide","location":"Lantern Inn","attitude":"friendly","notes":"Knows the road","party_member":null});
+    apply(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":null,"profile":profile}),
+    );
+    let npc = c.campaigns[0].npcs[0].id;
+    apply(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Mira","character_id":null}),
+    );
+    let member = c.campaigns[0].party[0].id;
+    let mut updated = profile.clone();
+    updated["party_member"] = json!(member);
+    updated["attitude"] = json!("hostile");
+    apply(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":npc,"profile":updated}),
+    );
+    assert_eq!(c.campaigns[0].npcs[0].id, npc);
+    assert_eq!(
+        serde_json::to_value(&c.campaigns[0].npcs[0].profile).unwrap(),
+        updated
+    );
+    let mut bad = updated.clone();
+    bad["party_member"] = json!(999);
+    reject(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":npc,"profile":bad}),
+    );
+    for (field, value) in [
+        ("name", json!("")),
+        ("role", json!("x".repeat(81))),
+        ("location", json!("x".repeat(81))),
+        ("notes", json!("x".repeat(2049))),
+    ] {
+        let mut bad = profile.clone();
+        bad[field] = value;
+        reject(
+            &mut c,
+            json!({"operation":"set_npc","campaign":1,"id":null,"profile":bad}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":999,"profile":profile}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"delete_npc","campaign":1,"id":999}),
+    );
+    apply(&mut c, json!({"operation":"add_campaign","name":"Other"}));
+    let other = c.campaigns[1].id;
+    reject(
+        &mut c,
+        json!({"operation":"set_npc","campaign":other,"id":null,"profile":updated}),
+    );
+    assert!(c.campaigns[1].npcs.is_empty());
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["npcs"][0]["id"] = json!(1);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":null,"profile":profile}),
+    );
+    let unrelated = c.campaigns[0].npcs[1].id;
+    apply(
+        &mut c,
+        json!({"operation":"remove_party_member","campaign":1,"id":member}),
+    );
+    assert!(c.campaigns[0].npcs[0].profile.party_member.is_none());
+    assert_eq!(c.campaigns[0].npcs[1].id, unrelated);
+    apply(
+        &mut c,
+        json!({"operation":"delete_npc","campaign":1,"id":unrelated}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_npc","campaign":1,"id":npc}),
+    );
+    assert!(c.campaigns[0].npcs.is_empty());
+    for _ in 0..50 {
+        apply(
+            &mut c,
+            json!({"operation":"set_npc","campaign":1,"id":null,"profile":profile}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_npc","campaign":1,"id":null,"profile":profile}),
+    );
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+}
