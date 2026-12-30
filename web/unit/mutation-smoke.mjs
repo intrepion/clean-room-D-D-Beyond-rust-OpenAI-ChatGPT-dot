@@ -4,7 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['saved-character-draft',[
+const groups=[['spell-advancement',[
+ ['spell preview capacity vs spending','pool(old?.remaining??[]),pool(next?.remaining??[])','pool(old?.casting.slots??[]),pool(next?.casting.slots??[])'],
+ ['spell preview capacity not remaining','pool(old?.casting.slots??[]),pool(next?.casting.slots??[])','pool(old?.remaining??[]),pool(next?.remaining??[])'],
+ ['spell preview only changed fields','if(a!==b)lines.push','if(true)lines.push'],
+ ['spell preview real prepared limits','next.prepared_limit','old.prepared_limit'],
+ ['spell preview separate combined Pact capacity','pool(nextPlan?.pact??[])','pool(nextPlan?.regular??[])'],
+ ['spell preview manual pool notice','if(lines.length)lines.push','if(false)lines.push'],
+]],['saved-character-draft',[
  ['saved draft validates schema version','v.version!==1','false'],
  ['saved draft validates format',"v.format!=='wayfarer-character-draft'","false"],
  ['saved draft preserves known root fields only','Object.keys(v).length===keys.length','true'],

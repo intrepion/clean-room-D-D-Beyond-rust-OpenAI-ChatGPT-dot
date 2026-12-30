@@ -2538,3 +2538,24 @@ test('guided lifecycle rehearsal creates two independent draft characters, plays
   await expect.poll(()=>other.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await separate.setOffline(true);await other.reload();await expect(other.locator('#sheet-name')).toHaveText('Neri Vale');expect(await other.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')))).toEqual(played);
  }finally{await separate.close();await context.setOffline(false)}
 });
+test('advancement spell review distinguishes capacity from actually remaining slots and cancels without a write',async({page,context})=>{
+ await create(page);await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();
+ await addSpell(page,'Magic Missile');await page.getByRole('button',{name:'Cast Magic Missile',exact:true}).click();
+ await expect(page.locator('#slot-1')).toHaveText('1 / 2');
+ const read=()=>page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1')),before=await read();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.locator('#level').fill('3');
+  const confirmReview=async dialog=>{
+   expect(dialog.message()).toContain('Tracked slot capacity L1 × 2 → L1 × 4, L2 × 2');
+   expect(dialog.message()).toContain('Tracked slots remaining L1 × 1 → L1 × 3, L2 × 2');
+   expect(dialog.message()).toContain('Prepared spells 1/4 → 1/6');
+   expect(dialog.message()).toContain('Highest tracked slot 1 → 2');
+  };
+  page.once('dialog',async d=>{await confirmReview(d);await d.dismiss()});await page.locator('#progression-preview').click();
+  expect(await read()).toBe(before);await expect(page.locator('#slot-1')).toHaveText('1 / 2');
+  page.once('dialog',async d=>{await confirmReview(d);await d.accept()});await page.locator('#progression-preview').click();
+  await expect(page.locator('#slot-1')).toHaveText('3 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');
+  await page.reload();await expect(page.locator('#slot-1')).toHaveText('3 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');
+ }finally{await context.setOffline(false)}
+});
