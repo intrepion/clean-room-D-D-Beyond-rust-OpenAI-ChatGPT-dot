@@ -20,6 +20,23 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo build --locked --release --workspace
+      - run: python scripts/server-smoke.py
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev mesa-vulkan-drivers libgl1-mesa-dri xvfb
+      - run: cargo clippy --locked -p wayfarer-desktop --features native --all-targets -- -D warnings
+      - run: cargo build --locked --release -p wayfarer-desktop --features native
+      - if: runner.os == 'macOS'
+        run: |
+          ios/host-test.sh
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          swiftc -typecheck -swift-version 6 -target arm64-apple-ios17.0 -sdk "$sdk" -I ios/Bridge ios/Ledger.swift ios/WayfarerApp.swift
+      - if: runner.os == 'Linux'
+        run: |
+          printf '%s' '{"version":1,"active":null,"characters":[],"next_id":1}' > "$RUNNER_TEMP/wayfarer-smoke.json"
+          timeout 45s xvfb-run -a env WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1 target/release/wayfarer "$RUNNER_TEMP/wayfarer-smoke.json" --smoke
+
   quality:
     name: Coverage, mutation, audit and benchmarks
     runs-on: ubuntu-latest
@@ -60,10 +77,39 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: web/dist
+  android:
+    name: Android native candidate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Select Java 25 and Android SDK
+        run: |
+          test -d "$JAVA_HOME_25_X64"
+          echo "JAVA_HOME=$JAVA_HOME_25_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_25_X64/bin" >> "$GITHUB_PATH"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -x "$sdkmanager"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          export JAVA_HOME="$JAVA_HOME_25_X64"
+          "$sdkmanager" --sdk_root="$sdk" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - run: cd android && ./gradlew --no-daemon :app:assembleDebug
+      - run: |
+          python3 - <<'PYAPK'
+          import zipfile
+          with zipfile.ZipFile('android/app/build/outputs/apk/debug/app-debug.apk') as z:
+              for abi, machine in [('arm64-v8a',183),('x86_64',62)]:
+                  with z.open('lib/'+abi+'/libwayfarer_jni.so') as f:
+                      h=f.read(20)
+                      assert h[:6]==b'\x7fELF\x02\x01' and int.from_bytes(h[18:20],'little')==machine
+          PYAPK
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify android/app/build/outputs/apk/debug/app-debug.apk
   deploy:
     name: Deploy verified Pages build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [rust, quality, web]
+    needs: [rust, quality, web, android]
     runs-on: ubuntu-latest
     permissions:
       pages: write

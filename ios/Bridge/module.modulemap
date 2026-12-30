@@ -1,0 +1,4 @@
+module WayfarerRust [system] {
+ header "../../crates/mobile/include/wayfarer.h"
+ export *
+}

@@ -1,0 +1,21 @@
+[package]
+name = "wayfarer-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+[features]
+default = []
+native = ["dep:wgpu","dep:winit","dep:pollster","dep:fontdue","dep:getrandom"]
+[dependencies]
+wayfarer-rules.workspace = true
+serde_json.workspace = true
+wgpu = {version="=31.0.1",default-features=false,features=["std","wgsl","dx12","metal","vulkan","gles"],optional=true}
+winit = {version="=0.30.13",default-features=false,features=["rwh_06","x11","wayland","wayland-dlopen"],optional=true}
+pollster = {version="=1.0.3",optional=true}
+fontdue = {version="=0.9.5",default-features=false,features=["std"],optional=true}
+getrandom = {version="=0.4.4",optional=true}
+[[bin]]
+name="wayfarer"
+path="src/main.rs"
+required-features=["native"]

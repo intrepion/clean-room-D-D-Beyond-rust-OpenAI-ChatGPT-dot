@@ -6,9 +6,9 @@ Accepted: shared Cargo workspace and lockfile; deterministic core receives expli
 - `crates/wasm`: small synchronous byte-buffer ABI. Browser owns the entropy source, UI, caching and local storage. The host must copy output before invoking another command.
 - `crates/cli`: stdin JSON / stdout JSON command protocol, useful for independent cross-platform fixtures.
 - `web`: static Astro, browser DOM and WASM. Offline app shell and versioned local collection (up to 20 characters), stable non-reused IDs, whole-collection atomic writes, separate validated backups. No analytics or external service required.
-- Planned desktop: raw wgpu and winit with native clipboard/file dialogs and shared command engine; native UI and rendering, not a WebView.
-- Planned mobile: Swift (iOS) and Kotlin (Android), thin typed FFI wrappers, same validation and calculations.
-- Planned server: Axum + ConnectRPC + SQLite for opt-in authenticated synchronization; no server needed for solo use. Implement only after an explicit data ownership and sync conflict model.
+- Desktop preview: raw wgpu and winit render the shared collection model, read-only, with local dice. Native UI, not a WebView. Clipboard/file dialogs and broader editing remain future work.
+- Mobile previews: SwiftUI (iOS) and Kotlin (Android), thin byte FFI wrappers, same validation and calculations; basic single-character creation, persistence and dice.
+- Optional server: Axum + official ConnectRPC + SQLite, one owner, bearer token, loopback only, versioned snapshot compare-and-swap. No automatic synchronization or public deployment.
 
 ## Content boundaries
 Use official CC BY 4.0 SRD 5.2.1 only; isolate expanded rules catalogs from application code, record their source, edition, license, and adaptation. Original UI, art and setting. The first slice uses only a small subset of game mechanics with final ability scores manually supplied. It permits descriptive ancestry/background and manually marked proficiencies and equipment; it does not implement complete character creation restrictions or class features. No claim of full rules compatibility.

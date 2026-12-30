@@ -9,3 +9,12 @@
 /web/test-results/
 *.profraw
 *.profdata
+/android/.gradle/
+/android/.kotlin/
+/android/local.properties
+/android/app/build/
+/android/build/
+/android/.local/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

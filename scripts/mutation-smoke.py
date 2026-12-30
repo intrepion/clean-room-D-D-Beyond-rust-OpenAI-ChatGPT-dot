@@ -29,16 +29,22 @@ mutations=[
  ("library.rs","duplicate bookmark prevention","!next.bookmarks.contains(&key)","true"),
  ("library.rs","homebrew bookmark deletion","*k != ReferenceKey::Homebrew { id }","*k == ReferenceKey::Homebrew { id }"),
 ]
+additional=[
+ ("server","lib.rs","wrong bearer equality","!bool::from(token.as_bytes().ct_eq(&self.authorization))","bool::from(token.as_bytes().ct_eq(&self.authorization))"),
+ ("server","lib.rs","stale revision overwrite","WHERE id=1 AND revision=?3","WHERE id=1 AND revision>=?3"),
+ ("desktop","lib.rs","character navigation","(index + 1) % len","index % len"),
+]
+cases=[("rules",*item) for item in mutations]+additional
 with tempfile.TemporaryDirectory(prefix="wayfarer-mutations-") as tmp:
     copy=pathlib.Path(tmp)
     for file in ("Cargo.toml","Cargo.lock","rust-toolchain.toml"):shutil.copy2(root/file,copy/file)
     shutil.copytree(root/"crates",copy/"crates")
-    for filename,name,old,new in mutations:
-        path=copy/"crates/rules/src"/filename
+    for package,filename,name,old,new in cases:
+        path=copy/"crates"/package/"src"/filename
         original=path.read_text()
         assert original.count(old)==1,(name,"mutation target disappeared")
         path.write_text(original.replace(old,new))
-        result=subprocess.run(["cargo","test","--locked","-p","wayfarer-rules"],cwd=copy,capture_output=True,text=True)
+        result=subprocess.run(["cargo","test","--locked","-p","wayfarer-"+package],cwd=copy,capture_output=True,text=True)
         if result.returncode==0 or "test result: FAILED" not in result.stdout:
             raise SystemExit(f"Mutation not killed by tests: {name}\n{result.stdout}\n{result.stderr}")
         print("Killed:",name)

@@ -35,6 +35,10 @@ for part in data:
             continue
         if len(rel.parts)<4 or rel.parts[0]!="crates" or rel.parts[2]!="src":
             continue
+        # Process bootstrap is exercised by scripts/server-smoke.py.
+        # It cannot flush the LLVM counter profile when the test stops the listener.
+        if rel.as_posix() == "crates/server/src/main.rs":
+            continue
         crate=rel.parts[1]
         c=counts.setdefault(crate,{"lines":[0,0],"branches":[0,0]})
         for kind in c:
