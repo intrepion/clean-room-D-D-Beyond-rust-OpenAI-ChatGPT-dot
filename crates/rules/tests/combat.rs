@@ -477,6 +477,7 @@ fn maximum_collection_payload_fits_protocol() {
                             xp: None,
                             creature: None,
                             companion: None,
+                            homebrew_snapshot: None,
                             resources: Default::default(),
                             conditions: Vec::new(),
                             concentration: None,

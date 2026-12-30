@@ -2558,3 +2558,72 @@ fn companion_capacity_and_saved_links_are_checked() {
     );
     assert_eq!(c.campaigns[0].encounters[0].participants.len(), 2);
 }
+
+#[test]
+fn homebrew_encounter_stat_snapshot_is_validated_and_retained_by_fresh_copies() {
+    let mut c = setup();
+    let stats = json!({
+        "name":"Clockwork Hound",
+        "description":"Private GM notes: the gate opens after three turns.",
+        "details":{"size":"Medium","creature_type":"Construct","speed":35,
+            "abilities":[16,14,12,3,10,6],
+            "actions":[{"name":"Bite","effect":"The target is marked.","attack_bonus":5,
+                "save":null,"damage":{"sides":6,"count":2,"bonus":3}},
+                {"name":"Rattle","effect":"A nearby creature attempts a save.","attack_bonus":null,
+                "save":{"ability":4,"dc":13},"damage":null}]}
+    });
+    let mut p = participant("Gate hound", 9);
+    p["source"] = json!("Homebrew snapshot");
+    p["homebrew_snapshot"] = stats.clone();
+    apply(&mut c, p.clone());
+    let original = serde_json::to_value(&c.campaigns[0].encounters[0].participants[0]).unwrap();
+    assert_eq!(original["homebrew_snapshot"], stats);
+    assert_eq!(original["hp"], 8);
+    assert_eq!(original["name"], "Gate hound");
+    let copy = |source, to_template, from_template, name| json!({"operation":"copy_encounter","campaign":1,"source":source,"from_template":from_template,"to_template":to_template,"name":name});
+    apply(&mut c, copy(2, true, false, "Hound template"));
+    let template_id = c.campaigns[0].templates[0].id;
+    let template = serde_json::to_value(&c.campaigns[0].templates[0].participants[0]).unwrap();
+    assert_eq!(template["homebrew_snapshot"], stats);
+    assert_eq!(template["hp"], 10);
+    assert_ne!(template["id"], original["id"]);
+    apply(&mut c, copy(template_id, false, true, "Hound rematch"));
+    let copy = serde_json::to_value(&c.campaigns[0].encounters[1].participants[0]).unwrap();
+    assert_eq!(copy["homebrew_snapshot"], stats);
+    assert_eq!(copy["hp"], 10);
+    assert_ne!(copy["id"], template["id"]);
+    assert_eq!(
+        serde_json::to_value(&c.campaigns[0].encounters[0].participants[0]).unwrap(),
+        original
+    );
+    let imported: Campaigns = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
+    assert!(imported.validate().is_ok());
+    assert_eq!(imported, c);
+    // Missing metadata on old documents is still accepted.
+    let mut old = p.clone();
+    old.as_object_mut().unwrap().remove("homebrew_snapshot");
+    apply(&mut c, old);
+    let mut no_structured = p.clone();
+    no_structured["homebrew_snapshot"]["details"] = Value::Null;
+    apply(&mut c, no_structured);
+    for (field, value) in [("source", json!("Manual")), ("creature", json!("Zombie"))] {
+        let mut invalid = p.clone();
+        invalid[field] = value;
+        reject(&mut c, invalid);
+    }
+    for (key, value) in [
+        ("name", json!("")),
+        ("description", json!("   ")),
+        ("description", json!("x".repeat(2001))),
+        ("description", json!("bad\u{0001}text")),
+        (
+            "details",
+            json!({"size":"Medium","creature_type":"Construct","speed":999,
+            "abilities":[10,10,10,10,10,10],"actions":[]}),
+        ),
+    ] {
+        let mut invalid = p.clone();
+        invalid["homebrew_snapshot"][key] = value;
+        reject(&mut c, invalid);
+    }
+}

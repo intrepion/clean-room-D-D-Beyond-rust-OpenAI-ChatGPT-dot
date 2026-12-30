@@ -1079,6 +1079,11 @@ fn player_snapshot_is_an_explicit_read_only_allowlist() {
             None,
         )
         .unwrap();
+    let encounter = c.campaigns.campaigns[0].encounters[0].id;
+    c.campaigns.apply_at(
+        serde_json::from_value(json!({"operation":"add_participant","campaign":1,"encounter":encounter,"name":"Guard","ac":12,"max_hp":10,"hp":10,"initiative":5,"source":"Homebrew snapshot","homebrew_snapshot":{"name":"PRIVATE-source","description":"PRIVATE-stat-reference"}})).unwrap(),
+        None,
+    ).unwrap();
     c.library
         .apply(wayfarer_rules::library::Change::Add {
             name: "PRIVATE-homebrew".into(),

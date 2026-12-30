@@ -543,6 +543,8 @@ pub struct Participant {
     pub creature: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homebrew_snapshot: Option<HomebrewCreatureSnapshot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resources: Vec<(String, u8)>,
     // Zero rounds means the condition is explicitly removed by the GM.
@@ -556,6 +558,14 @@ pub struct Participant {
     pub death_saves: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub economy: Option<ActionEconomy>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HomebrewCreatureSnapshot {
+    pub name: String,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<crate::library::CreatureDetails>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1055,6 +1065,18 @@ impl Campaigns {
                         || p.creature
                             .as_ref()
                             .is_some_and(|name| !crate::creature_names::contains(name))
+                        || p.homebrew_snapshot.as_ref().is_some_and(|snapshot| {
+                            p.source != "Homebrew snapshot"
+                                || p.creature.is_some()
+                                || !crate::library::valid_homebrew_text(
+                                    &snapshot.name,
+                                    &snapshot.description,
+                                )
+                                || snapshot
+                                    .details
+                                    .as_ref()
+                                    .is_some_and(|d| d.validate().is_err())
+                        })
                         || p.concentration
                             .as_ref()
                             .is_some_and(|name| !crate::text_ok(name, 100))
@@ -2005,6 +2027,7 @@ impl Campaigns {
                 source,
                 xp,
                 creature,
+                homebrew_snapshot,
             } => {
                 let id = next.allocate()?;
                 let e = next.encounter(campaign, encounter)?;
@@ -2021,6 +2044,7 @@ impl Campaigns {
                     xp,
                     creature,
                     companion: None,
+                    homebrew_snapshot,
                     resources: Vec::new(),
                     conditions: Vec::new(),
                     concentration: None,
@@ -2062,6 +2086,7 @@ impl Campaigns {
                     xp: None,
                     creature: profile.creature,
                     companion: Some(companion),
+                    homebrew_snapshot: None,
                     resources: Vec::new(),
                     conditions: Vec::new(),
                     concentration: None,
@@ -2633,6 +2658,8 @@ pub enum Change {
         xp: Option<u32>,
         #[serde(default)]
         creature: Option<String>,
+        #[serde(default)]
+        homebrew_snapshot: Option<HomebrewCreatureSnapshot>,
     },
     AddCompanionParticipant {
         campaign: u32,

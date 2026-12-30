@@ -123,7 +123,7 @@ pub struct DamagePrompt {
     pub bonus: i16,
 }
 impl CreatureDetails {
-    fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
         if !["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"].contains(&self.size.as_str())
             || !crate::text_ok(&self.creature_type, 60)
             || self.speed > 300
@@ -162,16 +162,17 @@ pub struct HomebrewEntry {
     pub description: String,
     pub data: HomebrewData,
 }
+pub(crate) fn valid_homebrew_text(name: &str, description: &str) -> bool {
+    crate::text_ok(name, 100)
+        && !description.trim().is_empty()
+        && description.chars().count() <= 2000
+        && !description
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t' && c != '\r')
+}
 impl HomebrewEntry {
     fn validate(&self) -> Result<(), Error> {
-        if !crate::text_ok(&self.name, 100)
-            || self.description.trim().is_empty()
-            || self.description.chars().count() > 2000
-            || self
-                .description
-                .chars()
-                .any(|c| c.is_control() && c != '\n' && c != '\t' && c != '\r')
-        {
+        if !valid_homebrew_text(&self.name, &self.description) {
             return Err(invalid!(
                 "Homebrew name or description outside valid bounds",
             ));

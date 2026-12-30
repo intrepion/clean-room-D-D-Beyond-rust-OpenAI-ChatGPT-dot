@@ -1694,3 +1694,24 @@ test('magic item references and individual charges remain manual offline',async(
  await max.fill('');await remaining.fill('');await add.click();await expect(wands.nth(1)).not.toContainText('Charges');
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('encounter what-if comparisons and copied original homebrew stat references work offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.getByText('Create or edit a homebrew record').click();
+ await page.locator('#homebrew-kind').selectOption('creature');await page.locator('#homebrew-name').fill('Clockwork Hound');await page.locator('#homebrew-description').fill('Secret gate <b>clue</b>.');
+ await page.locator('#homebrew-ac').fill('13');await page.locator('#homebrew-hp').fill('15');await page.locator('#homebrew-creature-detailed').check();await page.locator('#homebrew-size').selectOption('Medium');await page.locator('#homebrew-creature-type').fill('Construct');await page.locator('#homebrew-speed').fill('35');await page.getByRole('button',{name:'Add creature action'}).click();
+ await page.getByLabel('Action name',{exact:true}).fill('Bite');await page.getByLabel('Action effect',{exact:true}).fill('Target is marked.');await page.getByLabel('Attack bonus (optional)',{exact:true}).fill('5');await page.getByRole('button',{name:'Save homebrew'}).click();
+ await page.locator('#campaign-name').fill('Gate watch');await page.getByRole('button',{name:'Create campaign'}).click();await page.getByRole('button',{name:'Link adventurer'}).click();
+ await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#encounter-homebrew').selectOption({label:'Clockwork Hound'});await page.getByRole('button',{name:'Use homebrew stats'}).click();
+ await page.locator('#participant-name').fill('Gate Hound');await page.locator('#participant-xp').fill('100');await page.getByRole('button',{name:'Add participant'}).click();
+ const panel=page.locator('.homebrew-creature-reference');await panel.locator('summary').click();await expect(panel).toContainText('Secret gate <b>clue</b>.');await expect(panel.locator('b')).toHaveCount(0);await expect(panel).toContainText('Bite');await expect(panel).toContainText('Speed 35 ft');
+ await page.getByText('Compare alternate party levels',{exact:true}).click();await page.locator('#budget-alt-a').fill('1,1,1');await page.locator('#budget-alt-b').fill('2');
+ await expect(page.locator('#budget-alt-a-result')).toContainText('Within low budget');await expect(page.locator('#budget-alt-b-result')).toContainText('Within low budget');await expect(page.locator('#budget-result')).toContainText('Within high budget');
+ await page.locator('#budget-alt-b').fill('21');await expect(page.locator('#budget-alt-b-result')).toContainText('Party levels must be 1–20');await expect(page.locator('#budget-alt-a-result')).toContainText('Within low budget');
+ await page.getByRole('spinbutton',{name:'Hostile XP for Gate Hound'}).fill('');await page.getByRole('spinbutton',{name:'Hostile XP for Gate Hound'}).press('Tab');await expect(page.locator('#budget-alt-a-result')).toContainText('Incomplete: 1');
+ await page.getByRole('button',{name:'Clear comparisons'}).click();await expect(page.locator('#budget-alt-b')).toHaveValue('');
+ await expect(page.locator('#reference-title')).toHaveText('Clockwork Hound');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete homebrew'}).click();
+ await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.locator('#enc-copy-name').fill('Gate copy');await page.getByRole('button',{name:'Duplicate encounter'}).click();await expect(panel).toHaveCount(1);await panel.locator('summary').click();await expect(panel).toContainText('Target is marked.');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await expect(panel).toHaveCount(1);await panel.locator('summary').click();await expect(panel).toContainText('Secret gate <b>clue</b>.');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
