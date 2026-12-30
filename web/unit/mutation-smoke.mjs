@@ -36,10 +36,14 @@ const groups=[['group-attack',[
  ['group save validates dice','result.dice.some(d=>!Number.isInteger(d)||d<1||d>20)','false'],
  ['group save full encounter signature','JSON.stringify([campaign,e,targets,ability,dc])','JSON.stringify([campaign,e.id,targets,ability,dc])'],
 ]],['group-damage',[
+ ['target override replaces shared base','rolled=Number(t.rolled);','rolled=base;'],
+ ['target override bound','rolled>10000','rolled>10001'],
+ ['target override accepts explicit zero',"t.rolled!==undefined&&t.rolled!==''","t.rolled!==undefined&&t.rolled!==''&&t.rolled!=='0'"],
+
  ['paired reversal restores exact prior HP','hp:t.expected.hp','hp:expected.hp'],
  ['paired reversal checks full snapshot','JSON.stringify(healthSnapshot(p))===JSON.stringify(t.expected)','true'],
  ['reviewed damage disallows manual targets','preview.rows.some(row=>row.manual)||',''],
- ['reviewed damage rejects stale preview','preview.signature!==JSON.stringify([campaign,e,targets,type,Number(baseText)])','false'],
+ ['reviewed damage rejects stale preview',"preview.signature!==JSON.stringify([campaign,e,targets,type,baseText===''?null:Number(baseText)])",'false'],
  ['group damage requires a selection','targets.length===0||',''],
  ['group damage bound','targets.length>10','targets.length>11'],
  ['group damage unique identities','new Set(targets.map(t=>t.id)).size!==targets.length','false'],

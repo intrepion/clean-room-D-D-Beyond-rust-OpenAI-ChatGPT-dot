@@ -51,3 +51,22 @@ test('paired group reversal contains exact post-state and prior health only, nev
  for(const modify of [x=>x.id=99,x=>x.round=2,x=>x.turn=4,x=>x.participants.shift()]){const g=structuredClone(after);modify(g);assert.equal(groupDamageUndo(command,g),null)}
  assert.equal(groupDamageUndo(command,null),null);
 });
+
+test('optional distinct rolled amounts preserve shared default, explicit zero, mitigation order and stale review rejection',()=>{
+ const e=encounter(),before=structuredClone(e),calls=[];
+ const selected=[choice(3,'half',{rolled:'11',resistant:true}),choice(4,'full',{rolled:'0'}),choice(5,'none',{rolled:''})];
+ const review=groupDamagePreview(1,e,selected,'fire','8',c=>{calls.push(c);return c.resistant?Math.floor(c.amount/2):c.amount});
+ assert.deepEqual(review.rows.map(r=>[r.id,r.base,r.adjusted,r.amount]),[[3,11,5,2],[4,0,0,0],[5,8,0,0]]);
+ assert.deepEqual(calls.map(c=>c.amount),[5,0,0]);assert.deepEqual(e,before);
+ const live=selected.slice(0,2),draft=groupDamagePreview(1,e,live,'fire','8',c=>c.amount),command=groupDamageCommand(draft,1,e,live,'fire','8');
+ assert.ok(command);assert.deepEqual(command.targets.map(t=>t.amount),[5,0]);assert.equal(groupDamageCommand(draft,1,e,[{...live[0],rolled:'12'},live[1]],'fire','8'),null);
+ let invalidCalls=0;for(const rolled of [null,0,' ','-1','10001','1.5','NaN'])assert.throws(()=>groupDamagePreview(1,e,[choice(3,'full'),choice(4,'full',{rolled})],'fire','8',()=>{invalidCalls++;return 1}),/whole per-target/);
+ assert.equal(invalidCalls,0);
+});
+
+test('when every selected target has its own roll, shared amount may be blank but is not the same draft as zero',()=>{
+ const e=encounter(),targets=[choice(3,'full',{rolled:'7'}),choice(4,'half',{rolled:'0'})];
+ const review=groupDamagePreview(1,e,targets,'fire','',c=>c.amount);
+ assert.deepEqual(review.rows.map(r=>r.amount),[7,0]);assert.ok(groupDamageCommand(review,1,e,targets,'fire',''));assert.equal(groupDamageCommand(review,1,e,targets,'fire','0'),null);
+ const absent=[targets[0],choice(4,'full',{rolled:''})];assert.throws(()=>groupDamagePreview(1,e,absent,'fire','',()=>0),/Choose/);assert.equal(groupDamageCommand(review,1,e,absent,'fire',''),null);
+});

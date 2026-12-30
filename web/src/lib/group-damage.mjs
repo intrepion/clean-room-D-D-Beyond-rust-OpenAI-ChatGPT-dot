@@ -3,14 +3,22 @@ import {effectTotal} from './spell-resolution.mjs';
 // second JS rules engine. The caller explicitly selects the outcome and defenses.
 export const damageTypes=['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'];
 export function groupDamagePreview(campaign,e,targets,type,baseText,mitigate){
- if(!e||e.completion||targets.length===0||targets.length>10||!damageTypes.includes(type)||baseText==='')throw Error('Choose an active encounter, damage type and 1–10 targets.');
- const base=Number(baseText);
- if(!Number.isInteger(base)||base<0||base>10000)throw Error('Enter whole base damage from 0 to 10000.');
+ if(!e||e.completion||targets.length===0||targets.length>10||!damageTypes.includes(type)||(baseText===''&&targets.some(t=>t.rolled===undefined||t.rolled==='')))throw Error('Choose an active encounter, damage type and 1–10 targets.');
+ const base=baseText===''?null:Number(baseText);
+ if(base!==null&&(!Number.isInteger(base)||base<0||base>10000))throw Error('Enter whole base damage from 0 to 10000.');
  if(new Set(targets.map(t=>t.id)).size!==targets.length)throw Error('Targets must be distinct.');
- const rows=[];
- for(const t of targets){
+ const plans=targets.map(t=>{
   const p=e.participants.find(p=>p.id===t.id);
   if(!p||!['full','half','none'].includes(t.outcome))throw Error('Choose an existing target and explicit outcome.');
+  let rolled=base;
+  if(t.rolled!==undefined&&t.rolled!==''){
+   rolled=Number(t.rolled);
+   if(typeof t.rolled!=='string'||!t.rolled.trim()||!Number.isInteger(rolled)||rolled<0||rolled>10000)throw Error('Enter whole per-target rolled damage from 0 to 10000 or leave blank.');
+  }
+  return {p,t,base:rolled};
+ });
+ const rows=[];
+ for(const {p,t,base} of plans){
   const adjusted=effectTotal(base,t.outcome);
   const amount=mitigate({action:'damage_preview',damage_type:type,amount:adjusted,resistant:t.resistant,vulnerable:t.vulnerable,immune:t.immune});
   if(!Number.isInteger(amount)||amount<0||amount>20000)throw Error('Damage preview unavailable.');
@@ -25,7 +33,7 @@ function healthSnapshot(p){
  return {id:p.id,hp:p.hp,initiative:p.initiative,vitality:{temporary_hp:0,successes:0,failures:0,stable:false,dead:false,...p.vitality},death_saves:p.death_saves??null,economy:p.economy??null};
 }
 export function groupDamageCommand(preview,campaign,e,targets,type,baseText){
- if(!preview||!e||e.completion||baseText===''||preview.rows.some(row=>row.manual)||preview.signature!==JSON.stringify([campaign,e,targets,type,Number(baseText)]))return null;
+ if(!preview||!e||e.completion||(baseText===''&&targets.some(t=>t.rolled===undefined||t.rolled===''))||preview.rows.some(row=>row.manual)||preview.signature!==JSON.stringify([campaign,e,targets,type,baseText===''?null:Number(baseText)]))return null;
  const reviewed=[];
  for(const row of preview.rows){
   const p=e.participants.find(p=>p.id===row.id);if(!p)return null;
