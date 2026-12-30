@@ -24,7 +24,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev mesa-vulkan-drivers libgl1-mesa-dri xvfb
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri xvfb
       - run: cargo clippy --locked -p wayfarer-desktop --features native --all-targets -- -D warnings
       - run: cargo build --locked --release -p wayfarer-desktop --features native
       - if: runner.os == 'macOS'
@@ -35,7 +35,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           printf '%s' '{"version":1,"active":null,"characters":[],"next_id":1}' > "$RUNNER_TEMP/wayfarer-smoke.json"
-          timeout 45s xvfb-run -a env WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1 target/release/wayfarer "$RUNNER_TEMP/wayfarer-smoke.json" --smoke
+          # Use Mesa's CPU Vulkan driver for a real X11 surface on the hosted runner.
+          icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
+          test -n "$icd" && test -f "$icd"
+          timeout 45s xvfb-run -a env WGPU_BACKEND=vulkan VK_DRIVER_FILES="$icd" target/release/wayfarer "$RUNNER_TEMP/wayfarer-smoke.json" --smoke
 
   quality:
     name: Coverage, mutation, audit and benchmarks
