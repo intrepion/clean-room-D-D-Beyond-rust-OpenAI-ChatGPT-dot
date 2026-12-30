@@ -1,5 +1,5 @@
 // Compact v2/v3 WASM tags commands; v4 additionally tags four data enums
-// at their exact schema locations; v5/v6 additionally use typed positional records.
+// at their exact schema locations; v5–v7 additionally use typed positional records.
 // Never change backup/response shapes or
 // mutate the caller's object. Unknown or malformed fields reach validation.
 function field(value,key,map){
@@ -49,14 +49,27 @@ function collection6(v){
  v=field(v,'library',library);
  return tuple(v,[['version'],['next_id'],['active',null],['characters'],['library',{version:1,next_id:1,bookmarks:[],homebrew:[]}],['campaigns',[1,[]]]]);
 }
+function character7(v){
+ return tuple(character(v),[['version'],['biography',null],['progression',{level:1,experience:0}],['secondary_classes',[]],['subclasses',[]],['feat_decisions',[]],['origin',null],['class_training',[]],['combat',{}],['spellbook',{}],['name'],['class'],['ancestry'],['background'],['scores'],['proficient'],['armor'],['shield'],['hp'],['inventory'],['next_container_id',1]]);
+}
+function entry7(v){return tuple(field(v,'character',character7),[['id'],['character']])}
+function collection7(v){
+ v=field(v,'characters',cs=>many(cs,entry7));
+ v=field(v,'campaigns',campaigns6);
+ v=field(v,'library',library);
+ return tuple(v,[['version'],['next_id'],['active',null],['characters'],['library',{version:1,next_id:1,bookmarks:[],homebrew:[]}],['campaigns',[1,[]]]]);
+}
+// Root character IDs (e.g. player_journal) are not Character records.
+export const CHARACTER_ACTIONS=['spellbook','combat','attack_roll','damage_roll','class_training','origin','clear_origin','progression','subclass','multiclass','advancement','update','inspect','hp','equipment','skill','add_item','edit_item','remove_item'];
 function adapt(fields,domain,name,version){
- const collectionWire=version===6?collection6:version===5?collection5:collection;
+ const characterWire=version===7?character7:character;
+ const collectionWire=version===7?collection7:version===6?collection6:version===5?collection5:collection;
  if(domain==='root'){
-  return field(field(fields,'character',character),'collection',collectionWire);
+  return field(version!==7||CHARACTER_ACTIONS.includes(name)?field(fields,'character',characterWire):fields,'collection',collectionWire);
  }
  if(domain==='collection'){
   if(name==='import_campaign')return field(fields,'bundle',collectionWire);
-  if(name==='add'||name==='replace')return field(fields,'character',character);
+  if(name==='add'||name==='replace')return field(fields,'character',characterWire);
  }else if(domain==='library'){
   if(name==='bookmark')return field(fields,'key',data);
   if(name==='add'||name==='edit')return field(fields,'data',data);
@@ -71,7 +84,7 @@ function adapt(fields,domain,name,version){
 function tag(value,key,domain,version){
  if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(value,key)||typeof value[key]!=='string')throw Error('Invalid '+domain+' command');
  const {[key]:name,...raw}=value;
- const fields=version===4||version===5||version===6?adapt(raw,domain,name,version):raw;
+ const fields=version===4||version===5||version===6||version===7?adapt(raw,domain,name,version):raw;
  // Transform only actual nested command fields, never arbitrary user data.
  if(domain==='root'&&['collection','combat','spellbook','subclass','advancement'].includes(name)&&Object.hasOwn(fields,'change')){
   fields.change=tag(fields.change,'operation',name,version);

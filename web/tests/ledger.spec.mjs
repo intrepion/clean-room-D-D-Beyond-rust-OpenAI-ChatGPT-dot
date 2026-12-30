@@ -1933,3 +1933,29 @@ test('player map PNG matches only the reviewed projection, with accessible legen
  await page.locator('#map-share-token').click();await expect(legend).toContainText('PRIVATE-warden');await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await page.locator('#map-fog-hide').click();await expect(legend).not.toContainText('Oak');const third=await exportPng();expect(third.equals(second)).toBe(false);
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-player-preview summary').click();await expect(legend).not.toContainText('Oak');await expect(legend).toContainText('PRIVATE-warden');expect((await exportPng()).equals(third)).toBe(true);
 });
+
+test('private multi-waypoint routes preview whole-footprint warnings without movement or player leaks',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Route rehearsal');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('Crossing');await page.locator('#map-width').fill('6');await page.locator('#map-height').fill('6');await page.locator('#map-create').click();
+ await page.locator('#map-token-name').fill('Cart');await page.locator('#map-token-size').selectOption('2');await page.locator('#map-token-add').click();await page.locator('#map-share-token').click();
+ const cart=await page.locator('#map-token-select').inputValue();
+ await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('3');await page.locator('#map-token-name').fill('PRIVATE-guard');await page.locator('#map-token-size').selectOption('1');await page.locator('#map-token-add').click();
+ await page.locator('#map-x').fill('3');await page.locator('#map-y').fill('2');await page.locator('#map-tile').selectOption('3');await page.locator('#map-paint').click();
+ await page.locator('#map-layer-panel > summary').click();await page.locator('#map-overlay-obstacle').check();await page.locator('#map-overlay-elevation').fill('15');await page.locator('#map-overlay-apply').click();
+ await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('2');await page.locator('#map-tile').selectOption('1');await page.locator('#map-paint').click();
+ await page.locator('#map-player-preview summary').click();await page.locator('#map-route-panel summary').click();await page.locator('#map-token-select').selectOption(cart);
+ const status=page.locator('#map-route-status'),add=page.locator('#map-route-add'),route=page.locator('#map-route-waypoints'),data=()=>page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ const before=await data(),image=id=>page.locator(id).evaluate(c=>c.toDataURL()),player=await image('#map-player-canvas');
+ await page.locator('#map-x').fill('3');await page.locator('#map-y').fill('2');const dm=await image('#map-canvas');
+ await add.click();await expect(status).toContainText('2 grid steps · 10 ft · Difficult 2 · Water 0 · Walls 1 · Obstacles 2 · Occupied 1');await expect(status).toContainText('Elevation 0 to 15 ft');
+ expect(await image('#map-canvas')).not.toBe(dm);expect(await image('#map-player-canvas')).toBe(player);expect(await data()).toBe(before);await expect(route.locator('li')).toHaveCount(1);
+ await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('4');await add.click();await expect(status).toContainText('4 grid steps · 20 ft');await expect(route.locator('li')).toHaveCount(2);
+ await page.locator('#map-x').fill('6');await add.click();await expect(page.locator('#map-route-error')).toContainText('footprint');await expect(route.locator('li')).toHaveCount(2);expect(await data()).toBe(before);
+ await page.locator('#map-route-pop').click();await expect(status).toContainText('2 grid steps · 10 ft');await page.locator('#map-route-clear').click();await expect(status).toContainText('Choose a square');await expect(route.locator('li')).toHaveCount(0);
+ await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('4');await add.click();await expect(route.locator('li')).toHaveCount(1);
+ await page.locator('#map-token-move').click();await expect(page.locator('#map-token-summary')).toContainText('Cart (2, 4)');await expect(route.locator('li')).toHaveCount(0);
+ await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('4');await add.click();await expect(route.locator('li')).toHaveCount(1);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-route-panel summary').click();await expect(route.locator('li')).toHaveCount(0);await expect(page.locator('#map-token-summary')).toContainText('Cart (2, 4)');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

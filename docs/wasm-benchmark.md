@@ -337,3 +337,26 @@ baseline/current medians 63.39/63.29 ms and 291.78/290.67 ms respectively;
 identical tagged result digests, encoder medians 20.16/22.13 ms. Both
 97-test browser suites passed; native and positional validation passed
 with full coverage and the actual deployed v0.10 offline upgrade passed.
+
+## Additional compact Character transport (v0.78)
+
+Isolated exact v0.77 source with only transient Character positional decode
+(v7): 897,637 B baseline → 891,940 B (5,697 B saved). Native/persisted
+object JSON remains unchanged. Prior v4–v6 benchmark encoders retained.
+Identical populated tagged roll/campaign response digests. Warm serial
+medians baseline/candidate: 63.81/64.21 ms for 50,000 rolls,
+299.63/295.84 ms for 1,000 campaign edits, and 22.77/23.89 ms for 1,000
+encodings. The same-tree candidate is a size improvement, not a general
+speed claim. Full v0.78 candidate must pass native/compact, actual old-save
+upgrade and existing gates before counting.
+
+Final v0.78: 891,940 B engine and 1,466,656 B offline payload;
+100/100 browser cases on both paths. The regression suite caught the numeric
+character ID in player journal commands being unintentionally tuple-adapted.
+The adapter now restricts Character tuple conversion to the exact Rust
+Command record paths, verified by a schema guard plus native/compact and
+browser journal regressions. Native persisted objects and the actual v0.10
+offline migration passed. Final standard medians 63.74/247.24 ms (roll/
+campaign); tagged baseline/current 65.30/65.06 ms and 297.41/295.86 ms,
+encoder 21.88/25.49 ms, identical tagged response digests. Existing budgets
+and gates unchanged.

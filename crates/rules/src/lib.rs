@@ -195,8 +195,7 @@ impl Armor {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Character {
     pub version: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -232,6 +231,7 @@ pub struct Character {
         skip_serializing_if = "is_first_container_id"
     )]
     pub next_container_id: u32,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -271,6 +271,7 @@ pub struct ItemCharges {
     pub maximum: u16,
     pub remaining: u16,
 }
+#[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
 fn first_container_id() -> u32 {
     1
 }

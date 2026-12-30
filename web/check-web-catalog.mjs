@@ -4,17 +4,22 @@ import {decodeResponse,errorId} from './src/lib/error-catalog.mjs';
 import {loadErrorCatalog} from './error-catalog-build.mjs';
 // Fail CI on missing, stale, incomplete or modified generated catalog data.
 import assert from 'node:assert/strict';
-import {encodeCommand} from './src/lib/command-transport.mjs';
+import {CHARACTER_ACTIONS,encodeCommand} from './src/lib/command-transport.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 // Prevent accidental wire-field reorder when adding to a native record.
 const transportSource=await readFile('src/lib/command-transport.mjs','utf8');
+const commandSource=await readFile('../crates/rules/src/lib.rs','utf8');
+const commandBody=commandSource.split('pub enum Command {')[1].split('\n}')[0];
+const characterActions=[...commandBody.matchAll(/\b(\w+) \{([^}]+)\}/g)].filter(m=>/\bcharacter: Character,/.test(m[2])).map(m=>m[1].replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase()).sort();
+assert.deepEqual([...CHARACTER_ACTIONS].sort(),characterActions,'Exact Character record command paths');
+
 for(const [file,record,converter] of [
  ['campaign.rs','Campaign','campaign5'],['campaign.rs','Encounter','encounter5'],['campaign.rs','Participant','participant5'],
  ['maps.rs','TacticalMap','map5'],['maps.rs','Token','token5'],['campaign.rs','Campaigns','campaigns6'],
- ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6']
+ ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6'],['lib.rs','Character','character7']
 ]){
  const source=await readFile('../crates/rules/src/'+file,'utf8');
  const start=source.indexOf('pub struct '+record+' {');assert.notEqual(start,-1,record);
@@ -33,10 +38,10 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),6);
+assert.equal(ex.wl_transport_version(),7);
 assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,6))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,7))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
@@ -160,8 +165,20 @@ assert.equal(parity({action:'player_map',collection:tagged,campaign:cid,map:laye
 // Objects with unknown fields must not be silently shortened into valid tuples.
 const badRecord=structuredClone(tagged);badRecord.campaigns.campaigns[0].unexpected=true;
 assert.equal(execute({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');assert.equal(native({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');
-const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},6);
+const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},7);
 for(const extra of [true,false]){const malformed=structuredClone(positional);const record=malformed.collection.collection[5][1][0];if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error')}
+// Direct legacy Character defaults and tuple shape are identical to native.
+const legacyHero=structuredClone(h);
+for(const name of ['biography','progression','secondary_classes','subclasses','feat_decisions','origin','class_training','combat','spellbook','next_container_id'])delete legacyHero[name];
+legacyHero.hp=1;
+assert.deepEqual(parity({action:'inspect',character:legacyHero}).sheet.character, native({action:'inspect',character:legacyHero}).sheet.character);
+const badHero={...h,unknown:true};assert.equal(execute({action:'inspect',character:badHero}).kind,'error');assert.equal(native({action:'inspect',character:badHero}).kind,'error');
+for(const extra of [true,false]){const bad=structuredClone(positional);const char=bad.collection.collection[3][0][1];if(extra)char.push(0);else char.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error')}
+const missingHero=structuredClone(h);delete missingHero.name;assert.equal(execute({action:'inspect',character:missingHero}).kind,'error');assert.equal(native({action:'inspect',character:missingHero}).kind,'error');
+changeTagged({operation:'campaign',change:{operation:'add_session',campaign:cid,date:'2026-12-30',title:'Journal fixture',notes:'Private'}});
+const sid=tagged.campaigns.campaigns[0].sessions[0].id;
+changeTagged({operation:'campaign',change:{operation:'set_player_recap',campaign:cid,session:sid,text:'Public recap'}});
+assert.equal(parity({action:'player_journal',collection:tagged,campaign:cid,session:sid,character:tagged.characters[0].id}).journal.recap,'Public recap');
 const hb=parity({action:'homebrew_export',collection:tagged}).bundle;
 const prior=tagged;
 changeTagged({operation:'library',change:{operation:'import',bundle:hb}});
@@ -175,4 +192,4 @@ for(const malformed of [
  const result=execute(cmd),ordinary=native(cmd);assert.equal(result.kind,'error');assert.equal(ordinary.kind,'error');if(malformed.kind==='skilled')assert.deepEqual(result,ordinary);
 }
 assert.equal(raw('{"advancement":{"character":null,"change":{"select":{"level":4,"choice":"alert"}}}}').kind,'error');
-console.log('Compact v6 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
+console.log('Compact v7 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');

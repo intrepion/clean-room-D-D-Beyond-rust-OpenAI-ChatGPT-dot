@@ -96,3 +96,31 @@ test('v6 collection wrapper and entries are positional without dropping native d
  assert.equal(encodeCommand({action:'collection',collection:[],change:{operation:'inspect'}},6).collection.collection,null);
  assert.equal(encodeCommand({action:'collection',collection:{...collection,campaigns:null},change:{operation:'inspect'}},6).collection.collection[5],null);
 });
+
+test('v7 character records keep native defaults, exact fields and prior transport compatibility',()=>{
+ const hero={version:1,name:'Hero',class:'fighter',ancestry:'Human',background:'Sage',scores:[14,14,14,14,14,14],proficient:Array(18).fill(false),armor:'none',shield:false,hp:10,inventory:[]};
+ const before=JSON.stringify(hero),wire=[1,null,{level:1,experience:0},[],[],[],null,[],{},{},'Hero','fighter','Human','Sage',hero.scores,hero.proficient,'none',false,10,[],1];
+ assert.deepEqual(encodeCommand({action:'inspect',character:hero},7),{inspect:{character:wire}});
+ assert.deepEqual(encodeCommand({action:'inspect',character:hero},6),{inspect:{character:hero}});
+ for(const operation of ['add','replace'])assert.deepEqual(encodeCommand({action:'collection',change:{operation,character:hero}},7),{collection:{change:{[operation]:{character:wire}}}});
+ const collection={version:1,next_id:2,active:1,characters:[{id:1,character:hero}]};
+ const compact=encodeCommand({action:'collection',collection,change:{operation:'inspect'}},7).collection.collection;
+ assert.deepEqual(compact[3],[[1,wire]]);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:collection}},7).collection.change.import_campaign.bundle,compact);
+ const full={...hero,biography:{personality:'Friendly'},progression:{level:4,experience:2700},secondary_classes:[{class:'rogue',level:1}],subclasses:[{class:'fighter',name:'champion'}],feat_decisions:[{level:4,choice:{kind:'alert'}}],origin:{species:'human'},class_training:[1],combat:{coins:[1,2,3,4,5]},spellbook:{entries:[]},next_container_id:9};
+ const f=encodeCommand({action:'inspect',character:full},7).inspect.character;
+ assert.deepEqual(f.slice(1,10),[full.biography,full.progression,full.secondary_classes,full.subclasses,[{level:4,choice:'alert'}],full.origin,full.class_training,full.combat,full.spellbook]);assert.equal(f[20],9);
+ assert.deepEqual(encodeCommand({action:'inspect',character:{...hero,unexpected:1}},7).inspect.character,{...hero,unexpected:1});
+ assert.equal(encodeCommand({action:'inspect',character:[]},7).inspect.character,null);
+ const missing=JSON.parse(JSON.stringify(encodeCommand({action:'inspect',character:{version:1}},7).inspect.character));assert.equal(missing[10],null);assert.equal(missing[20],1);
+ assert.equal(JSON.stringify(hero),before);
+});
+
+test('v7 converts only character records, never a root character identity',()=>{
+ const collection={version:1,next_id:1,active:null,characters:[]};
+ const cmd={action:'player_journal',campaign:1,session:2,character:7,collection};
+ const wire=encodeCommand(cmd,7).player_journal;
+ assert.equal(wire.character,7);assert.equal(wire.collection[0],1);
+ assert.equal(encodeCommand(cmd,6).player_journal.character,7);
+ assert.deepEqual(encodeCommand({action:'unknown',character:{name:'Literal'}},7),{unknown:{character:{name:'Literal'}}});
+});
