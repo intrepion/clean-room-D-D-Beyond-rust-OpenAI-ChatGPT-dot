@@ -5,6 +5,13 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const groups=[['encounter-health',[
+ ['HP correction exact current comparison','previous.signature!==current.signature','false'],
+ ['HP correction equal maximum','p.max!==s.max','false'],
+ ['HP correction ordinary positive snapshot','p.hp<=0','false'],
+ ['HP correction ordinary positive sheet','s.hp<=0','false'],
+ ['HP correction temporary snapshot refused','p.temporary||',''],
+ ['HP correction temporary sheet refused','s.temporary||',''],
+
  ['health comparison only character snapshots',"p.source==='Character snapshot'","true"],
  ['health comparison exact live character',"c.id===member?.character_id","true"],
  ['health comparison native max bound','max<entry.character.hp','max<0'],

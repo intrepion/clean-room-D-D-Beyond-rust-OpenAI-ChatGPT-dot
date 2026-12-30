@@ -328,3 +328,19 @@ const malformedAux=structuredClone(profileCollection);malformedAux.campaigns.cam
 const badAux={...auxCommand,collection:malformedAux};assert.equal(execute(badAux).kind,'error');assert.equal(native(badAux).kind,'error');
 assert.deepEqual(parity({action:'player_journal',collection:profileCollection,campaign:profileCid,session:profileSid,character:auxId}).journal.notes,'Private player notes');
 console.log('All auxiliary roster, rewards, prep, recap, journal and completion tuple layouts retain exact native response and strict malformed rejection.');
+
+// Explicit positive snapshot HP reconciliation uses the same native collection
+// operation in both transports, with no identity inference or other writes.
+profileChange({operation:'add_encounter',campaign:profileCid,name:'Health comparison encounter'});
+const hpEncounter=profileCollection.campaigns.campaigns[0].encounters.find(e=>e.name==='Health comparison encounter').id;
+const hpEntry=profileCollection.characters.find(ch=>ch.id===auxId),hpMax=parity({action:'inspect',character:hpEntry.character}).sheet.derived.max_hp;
+const hpMember=profileCollection.campaigns.campaigns[0].party.find(m=>m.character_id===auxId).id;
+profileChange({operation:'add_participant',campaign:profileCid,encounter:hpEncounter,name:hpEntry.character.name,ac:12,max_hp:hpMax,hp:hpEntry.character.hp-1,initiative:10,source:'Character snapshot'});
+const hpSnapshot=profileCollection.campaigns.campaigns[0].encounters.find(e=>e.id===hpEncounter),hpParticipant=hpSnapshot.participants[0];
+const hpChange={operation:'reconcile_snapshot_hp',review:{campaign:profileCid,encounter:hpEncounter,participant:hpParticipant.id,member:hpMember,character:auxId,round:hpSnapshot.round,turn:hpSnapshot.turn,snapshot_hp:hpParticipant.hp,sheet_hp:hpEntry.character.hp,maximum:hpMax}};
+const hpBefore=structuredClone(profileCollection),hpCommand={action:'collection',collection:profileCollection,change:hpChange};
+const hpAfter=parity(hpCommand).view.collection,hpExpected=structuredClone(hpBefore);hpExpected.characters.find(ch=>ch.id===auxId).character.hp=hpParticipant.hp;
+assert.deepEqual(hpAfter,hpExpected);
+const staleHp={...hpCommand,collection:hpAfter};assert.equal(execute(staleHp).kind,'error');assert.equal(native(staleHp).kind,'error');
+const unknownHp={...hpCommand,change:{...hpChange,review:{...hpChange.review,extra:true}}};assert.equal(execute(unknownHp).kind,'error');assert.equal(native(unknownHp).kind,'error');
+console.log('Explicit reviewed HP correction matches native/compact transports, with strict stale/malformed rejection.');

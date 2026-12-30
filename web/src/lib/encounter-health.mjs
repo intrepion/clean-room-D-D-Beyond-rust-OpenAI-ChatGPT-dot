@@ -13,3 +13,15 @@ export function encounterHealthReview(collection,campaignId,encounterId,particip
  const sheet=health(entry.character.hp,max,entry.character.combat);
  return {signature:JSON.stringify([campaign.id,encounter,member,entry]),participant:{id:participant.id,name:participant.name,health:snapshot},character:{member:member.id,id:entry.id,name:entry.character.name,health:sheet},different:Object.keys(snapshot).some(key=>snapshot[key]!==sheet[key])};
 }
+
+
+// Native command is separately validated. The browser can only prepare this
+// correction from an exact current reviewed comparison; all other states
+// remain manual. No name matching, no temp/death state synchronization.
+export function snapshotHpPlan(previous,current,campaignId,encounter){
+ if(!previous||!current||!encounter||previous.signature!==current.signature)return null;
+ const p=current.participant.health,s=current.character.health;
+ if(p.hp<=0||s.hp<=0||p.max!==s.max||p.hp===s.hp||
+ p.temporary||s.temporary||p.successes||s.successes||p.failures||s.failures||p.stable||s.stable||p.dead||s.dead)return null;
+ return {campaign:campaignId,encounter:encounter.id,participant:current.participant.id,member:current.character.member,character:current.character.id,round:encounter.round,turn:encounter.turn,snapshot_hp:p.hp,sheet_hp:s.hp,maximum:p.max};
+}

@@ -393,6 +393,69 @@ impl Collection {
         let reward = reward.clone();
         self.adjust_reward(&reward, true)
     }
+    // An explicit reviewed HP-only correction, not an attack, healing or
+    // automatic identity association. Positive ordinary health only.
+    fn reconcile_snapshot_hp(&mut self, review: SnapshotHpReview) -> Result<(), Error> {
+        let SnapshotHpReview {
+            campaign,
+            encounter,
+            participant,
+            member,
+            character,
+            round,
+            turn,
+            snapshot_hp,
+            sheet_hp,
+            maximum,
+        } = review;
+        let index = self.index(character)?;
+        let c = self
+            .campaigns
+            .campaigns
+            .iter()
+            .find(|c| c.id == campaign)
+            .ok_or(invalid!("Unknown campaign ID"))?;
+        if !c
+            .party
+            .iter()
+            .any(|m| m.id == member && m.character_id == Some(character))
+        {
+            return Err(invalid!("Health comparison membership changed"));
+        }
+        let e = c
+            .encounters
+            .iter()
+            .find(|e| e.id == encounter)
+            .ok_or(invalid!("Unknown encounter"))?;
+        let p = e
+            .participants
+            .iter()
+            .find(|p| p.id == participant)
+            .ok_or(invalid!("Unknown participant"))?;
+        let ch = &self.characters[index].character;
+        if e.round != round
+            || e.turn != turn
+            || p.source != "Character snapshot"
+            || p.hp != snapshot_hp
+            || ch.hp != sheet_hp
+            || p.max_hp != maximum
+            || i32::from(ch.derived().max_hp) != i32::from(maximum)
+            || i32::from(snapshot_hp) == i32::from(sheet_hp)
+        {
+            return Err(invalid!("Health comparison is stale; review again"));
+        }
+        if p.hp == 0 || ch.hp <= 0 || !p.vitality.is_default() || ch.combat.temporary_hp != 0 {
+            return Err(invalid!(
+                "Temporary HP and death state require manual adjudication"
+            ));
+        }
+        // Validated participant HP is bounded by the equal native sheet max.
+        // Both records are positive and have no temporary/death state.
+        self.characters[index]
+            .character
+            .change_hp(snapshot_hp as i16 - sheet_hp);
+        Ok(())
+    }
     pub fn apply(mut self, change: Change) -> Result<CollectionView, Error> {
         self.validate()?;
         let before = serde_json::to_vec(&self)
@@ -406,6 +469,7 @@ impl Collection {
             } => self.party_rest(campaign, recipients, long)?,
             Change::GrantReward { grant } => self.grant_reward(grant)?,
             Change::ReverseReward { campaign, id } => self.reverse_reward(campaign, id)?,
+            Change::ReconcileSnapshotHp { review } => self.reconcile_snapshot_hp(review)?,
             Change::Inspect => return Ok(self.view()),
             Change::Campaign { change } => self.campaign_change(change, None)?,
             Change::CampaignTimed {
@@ -471,6 +535,20 @@ impl Collection {
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct SnapshotHpReview {
+    pub campaign: u32,
+    pub encounter: u32,
+    pub participant: u32,
+    pub member: u32,
+    pub character: u32,
+    pub round: u32,
+    pub turn: Option<u32>,
+    pub snapshot_hp: u16,
+    pub sheet_hp: i16,
+    pub maximum: u16,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GrantReward {
     pub campaign: u32,
     pub expected_id: u32,
@@ -487,6 +565,9 @@ pub struct GrantReward {
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    ReconcileSnapshotHp {
+        review: SnapshotHpReview,
+    },
     PartyRest {
         campaign: u32,
         recipients: Vec<u32>,

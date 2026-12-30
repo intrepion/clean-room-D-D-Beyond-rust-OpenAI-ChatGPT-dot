@@ -2298,3 +2298,21 @@ test('GM health comparison chooses explicit snapshot and linked sheet IDs, never
  await page.locator('#encounter-start').click();await expect(results.locator('li')).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await panel.locator('summary').click();await expect(review).toBeDisabled();await snapshot.selectOption(String(first.id));await character.selectOption(String(memberB.id));const offline=await read();await review.click();await expect(results).toContainText('11 / 11 HP');expect(await read()).toEqual(offline);
 });
+
+test('explicit reviewed positive snapshot HP correction changes only chosen live sheet with native validation',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Correct twins');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ await page.getByRole('button',{name:'Save as new'}).click();await page.getByRole('button',{name:'Take one damage'}).click();const active=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).active);await page.locator('#party-character').selectOption(String(active));await page.locator('#party-link').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),initial=await read(),[a,b]=initial.characters.map(ch=>ch.id),members=initial.campaigns.campaigns[0].party;
+ await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const id of [a,b]){await page.locator('#encounter-character').selectOption(String(id));await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click()}
+ const before=await read(),e=before.campaigns.campaigns[0].encounters[0],first=e.participants.find(p=>p.hp===11),second=e.participants.find(p=>p.hp===10),memberA=members.find(m=>m.character_id===a),memberB=members.find(m=>m.character_id===b);
+ const panel=page.locator('#encounter-health-panel'),snapshot=page.locator('#compare-health-snapshot'),character=page.locator('#compare-health-character'),review=page.locator('#compare-health-review'),apply=page.locator('#compare-health-apply');
+ await panel.locator('summary').click();await expect(apply).toBeDisabled();await snapshot.selectOption(String(first.id));await character.selectOption(String(memberB.id));await review.click();await expect(apply).toBeEnabled();expect(await read()).toEqual(before);
+ await character.selectOption(String(memberA.id));await expect(apply).toBeDisabled();await character.selectOption(String(memberB.id));await review.click();
+ page.once('dialog',d=>d.dismiss());await apply.click();expect(await read()).toEqual(before);await expect(apply).toBeEnabled();
+ page.once('dialog',d=>d.accept());await apply.click();await expect(apply).toBeDisabled();const after=await read(),expected=structuredClone(before);expected.characters.find(ch=>ch.id===b).character.hp=11;expect(after).toEqual(expected);
+ await review.click();await expect(apply).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await panel.locator('summary').click();
+ await snapshot.selectOption(String(second.id));await character.selectOption(String(memberA.id));await review.click();await expect(apply).toBeEnabled();page.once('dialog',d=>d.accept());await apply.click();const final=await read();expected.characters.find(ch=>ch.id===a).character.hp=10;expect(final).toEqual(expected);
+});

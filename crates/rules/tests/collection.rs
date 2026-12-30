@@ -1920,3 +1920,133 @@ fn campaign_import_remaps_companions_owners_and_live_and_template_links() {
     assert_eq!(c.templates[0].participants[0].companion, Some(companion.id));
     assert_eq!(bundle.campaigns.campaigns[0].companions[0].id, 4);
 }
+
+fn reviewed_health_fixture() -> (Collection, u32, u32, u32) {
+    let mut c = add(add(Collection::default(), "Twin"), "Twin");
+    let campaign = |c: Collection, change: Value| {
+        c.apply(serde_json::from_value(json!({"operation":"campaign","change":change})).unwrap())
+            .unwrap()
+            .collection
+    };
+    c = campaign(
+        c,
+        json!({"operation":"add_campaign","name":"Health review"}),
+    );
+    let cid = c.campaigns.campaigns[0].id;
+    c = campaign(
+        c,
+        json!({"operation":"add_party_member","campaign":cid,"name":"Twin","character_id":1}),
+    );
+    c = campaign(
+        c,
+        json!({"operation":"add_party_member","campaign":cid,"name":"Twin","character_id":2}),
+    );
+    c = campaign(
+        c,
+        json!({"operation":"add_encounter","campaign":cid,"name":"Bridge"}),
+    );
+    let eid = c.campaigns.campaigns[0].encounters[0].id;
+    let max = c.characters[0].character.derived().max_hp;
+    c = campaign(
+        c,
+        json!({"operation":"add_participant","campaign":cid,"encounter":eid,"name":"Twin","ac":12,"max_hp":max,"hp":5,"initiative":10,"source":"Character snapshot"}),
+    );
+    let pid = c.campaigns.campaigns[0].encounters[0].participants[0].id;
+    (c, cid, eid, pid)
+}
+
+#[test]
+fn reviewed_snapshot_hp_reconciliation_changes_only_explicit_positive_live_sheet() {
+    let (c, cid, eid, pid) = reviewed_health_fixture();
+    let member = c.campaigns.campaigns[0].party[1].id;
+    let max = c.characters[1].character.derived().max_hp;
+    let review = |snapshot_hp: u16, sheet_hp: i16| -> Change {
+        serde_json::from_value(json!({"operation":"reconcile_snapshot_hp","review":{
+            "campaign":cid,"encounter":eid,"participant":pid,"member":member,"character":2,
+            "round":1,"turn":null,"snapshot_hp":snapshot_hp,"sheet_hp":sheet_hp,"maximum":max
+        }}))
+        .unwrap()
+    };
+    let v = c.clone().apply(review(5, max)).unwrap().collection;
+    let mut expected = c.clone();
+    expected.characters[1].character.hp = 5;
+    assert_eq!(v, expected);
+    let mut healing = v;
+    healing.campaigns.campaigns[0].encounters[0].participants[0].hp = max as u16;
+    let mut healed = healing.clone();
+    healed.characters[1].character.hp = max;
+    assert_eq!(
+        healing.apply(review(max as u16, 5)).unwrap().collection,
+        healed
+    );
+}
+
+#[test]
+fn reviewed_snapshot_hp_rejects_stale_identity_health_and_manual_only_cases() {
+    let (c, cid, eid, pid) = reviewed_health_fixture();
+    let member = c.campaigns.campaigns[0].party[1].id;
+    let max = c.characters[1].character.derived().max_hp;
+    let valid = json!({"operation":"reconcile_snapshot_hp","review":{
+        "campaign":cid,"encounter":eid,"participant":pid,"member":member,"character":2,
+        "round":1,"turn":null,"snapshot_hp":5,"sheet_hp":max,"maximum":max
+    }});
+    let assert_reject = |collection: Collection, request: Value| {
+        let before = collection.clone();
+        assert!(
+            collection
+                .clone()
+                .apply(serde_json::from_value::<Change>(request).unwrap())
+                .is_err()
+        );
+        assert_eq!(collection, before);
+    };
+    for (field, value) in [
+        ("campaign", json!(999)),
+        ("encounter", json!(999)),
+        ("participant", json!(999)),
+        ("member", json!(999)),
+        ("character", json!(999)),
+        ("character", json!(1)),
+        ("round", json!(2)),
+        ("turn", json!(pid)),
+        ("snapshot_hp", json!(4)),
+        ("sheet_hp", json!(max - 1)),
+        ("maximum", json!(max + 1)),
+    ] {
+        let mut bad = valid.clone();
+        bad["review"][field] = value;
+        assert_reject(c.clone(), bad);
+    }
+    let mut manual = c.clone();
+    manual.campaigns.campaigns[0].encounters[0].participants[0].source = "Manual".into();
+    assert_reject(manual, valid.clone());
+    let mut mismatch = c.clone();
+    mismatch.campaigns.campaigns[0].encounters[0].participants[0].max_hp = (max + 1) as u16;
+    assert_reject(mismatch.clone(), valid.clone());
+    let mut bad = valid.clone();
+    bad["review"]["maximum"] = json!(max + 1);
+    assert_reject(mismatch, bad);
+    let mut zero = c.clone();
+    zero.campaigns.campaigns[0].encounters[0].participants[0].hp = 0;
+    let mut bad = valid.clone();
+    bad["review"]["snapshot_hp"] = json!(0);
+    assert_reject(zero, bad);
+    let mut zero = c.clone();
+    zero.characters[1].character.hp = 0;
+    let mut bad = valid.clone();
+    bad["review"]["sheet_hp"] = json!(0);
+    assert_reject(zero, bad);
+    let mut same = c.clone();
+    same.characters[1].character.hp = 5;
+    let mut bad = valid.clone();
+    bad["review"]["sheet_hp"] = json!(5);
+    assert_reject(same, bad);
+    let mut temporary = c.clone();
+    temporary.campaigns.campaigns[0].encounters[0].participants[0]
+        .vitality
+        .temporary_hp = 1;
+    assert_reject(temporary, valid.clone());
+    let mut temporary = c.clone();
+    temporary.characters[1].character.combat.temporary_hp = 1;
+    assert_reject(temporary, valid);
+}
