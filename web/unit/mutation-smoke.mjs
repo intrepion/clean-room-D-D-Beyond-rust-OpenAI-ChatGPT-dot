@@ -4,7 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['advancement-draft',[
+const groups=[['advancement-subclass',[
+ ['subclass draft validates available native choice','!candidate.derived.available_subclasses.includes(choice)','false'],
+ ['subclass draft checks native result kind',"result.kind!=='sheet'","false"],
+ ['subclass draft checks native choice actually present','!result.sheet.character.subclasses?.includes(choice)','false'],
+ ['subclass draft exact candidate','JSON.stringify([candidate,choice])','JSON.stringify([choice])'],
+ ['subclass draft exact choice','JSON.stringify([candidate,choice])','JSON.stringify([candidate])'],
+ ['subclass draft requires fresh signature','review.signature===signature(candidate,choice)','true'],
+]],['advancement-draft',[
  ['advancement binds full collection','JSON.stringify([scope,progression])','JSON.stringify([scope.active,progression])'],
  ['advancement binds active exact sheet','JSON.stringify(entry.character)!==JSON.stringify(sheet.character)','false'],
  ['advancement binds intended level and XP','JSON.stringify([scope,progression])','JSON.stringify([scope])'],

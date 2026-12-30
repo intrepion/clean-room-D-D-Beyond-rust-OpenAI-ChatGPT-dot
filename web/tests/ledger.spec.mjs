@@ -2604,3 +2604,16 @@ test('guided advancement cannot overwrite a newer saved collection from another 
  const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));await page.locator('#advancement-draft-commit').click();await expect(page.locator('#status')).toContainText('Reload before editing');
  expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);await other.close();
 });
+test('guided subclass review uses the native new class level and applies only once when committed',async({page,context})=>{
+ await create(page);await page.locator('#weapon').selectOption({label:'Longsword'});await page.getByRole('button',{name:'Add attack'}).click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read();
+ await page.locator('#advancement-draft-panel summary').click();const review=page.locator('#advancement-draft-review'),commit=page.locator('#advancement-draft-commit'),sub=page.locator('#advancement-subclass-review'),result=page.locator('#advancement-subclass-result');
+ await page.locator('#level').fill('2');await review.click();await expect(sub).toBeDisabled();await expect(page.locator('#advancement-subclass-hint')).toContainText('No available');
+ await page.locator('#level').fill('3');await expect(commit).toBeDisabled();await review.click();await expect(sub).toBeEnabled();await page.locator('#advancement-subclass-choice').selectOption('champion');await sub.click();
+ await expect(result).toContainText('Reviewed Champion');await expect(result).toContainText('critical threshold 20 → 19');await expect(commit).toBeEnabled();const prior=await result.textContent();await sub.click();await expect(result).toHaveText(prior);expect(await read()).toEqual(before);
+ await page.locator('#advancement-subclass-skip').click();await expect(result).toHaveText('');await expect(commit).toBeEnabled();await sub.click();await expect(result).toContainText('Reviewed Champion');expect(await read()).toEqual(before);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await commit.click();await expect(page.locator('#current-level')).toHaveValue('3');await expect(page.locator('#attack-list')).toContainText('Critical: natural 19–20');
+ const saved=await read();expect(saved.characters).toHaveLength(1);expect(saved.characters[0].character.subclasses).toEqual(['champion']);await page.reload();await expect(page.locator('#current-level')).toHaveValue('3');expect(await read()).toEqual(saved);
+ }finally{await context.setOffline(false)}
+});
