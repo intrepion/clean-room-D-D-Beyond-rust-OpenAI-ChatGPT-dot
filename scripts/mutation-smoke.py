@@ -19,6 +19,9 @@ mutations=[
  ("combat.rs","massive damage threshold","remaining <= -max","remaining < -max"),
  ("combat.rs","critical damage dice","view.count * if critical { 2 } else { 1 }","view.count * if critical { 1 } else { 1 }"),
  ("combat.rs","hit dice expenditure","next.combat.hit_dice_spent += 1","next.combat.hit_dice_spent += 0"),
+ ("spellcasting/mod.rs","spell slot expenditure","next.spellbook.spent[index] += 1","next.spellbook.spent[index] += 0"),
+ ("spellcasting/mod.rs","pact recovery","if long || casting(c).is_some_and(|p| p.pact)","if long"),
+ ("spellcasting/mod.rs","concentration replacement","&& !replace_concentration","&& replace_concentration"),
 ]
 with tempfile.TemporaryDirectory(prefix="wayfarer-mutations-") as tmp:
     copy=pathlib.Path(tmp)

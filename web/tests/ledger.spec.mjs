@@ -104,3 +104,22 @@ test('weapon catalog, typed attacks and real dice damage',async({page})=>{
  await page.getByRole('button',{name:'Critical damage Longsword'}).click();text=await page.locator('#roll').textContent();expect(text).toMatch(/Longsword critical: \d+, \d+ → \d+/);
  await page.reload();await expect(page.locator('#attack-list')).toContainText('Longsword');await page.getByRole('button',{name:'Remove attack Longsword'}).click();await expect(page.locator('#attack-list')).toBeEmpty();
 });
+async function addSpell(page,name,prepare=true){
+ await page.locator('#spell-search').fill(name);await page.locator('#spell-select').selectOption(name);await page.getByRole('button',{name:'Add to spellbook'}).click();
+ if(prepare)await page.getByRole('button',{name:'Prepare '+name,exact:true}).click();
+}
+test('wizard spellbook, slot use, ritual and concentration restore',async({page})=>{
+ await create(page);await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();
+ await expect(page.locator('#casting-summary')).toContainText('INT · Spell attack +3 · DC 11');await expect(page.locator('#slot-1')).toHaveText('2 / 2');
+ await addSpell(page,'Magic Missile');await page.getByRole('button',{name:'Cast Magic Missile',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('1 / 2');
+ await addSpell(page,'Detect Magic',false);await page.getByRole('button',{name:'Cast ritual Detect Magic'}).click();await expect(page.locator('#concentration')).toHaveText('Concentration: Detect Magic');await expect(page.locator('#slot-1')).toHaveText('1 / 2');
+ await addSpell(page,'Fog Cloud');page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'Cast Fog Cloud',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('1 / 2');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Cast Fog Cloud',exact:true}).click();await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');await expect(page.locator('#slot-1')).toHaveText('0 / 2');
+ await page.reload();await expect(page.locator('#slot-1')).toHaveText('0 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');await page.getByRole('button',{name:'End concentration'}).click();await expect(page.locator('#concentration')).toHaveText('Concentration: none');await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('2 / 2');
+});
+test('warlock pact slots and cantrip use survive class level changes',async({page})=>{
+ await create(page);await page.locator('#class').selectOption('warlock');await page.getByRole('button',{name:'Update character'}).click();await addSpell(page,'Hex');await addSpell(page,'Eldritch Blast');
+ await page.getByRole('button',{name:'Cast Eldritch Blast',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('1 / 1');await page.getByRole('button',{name:'Cast Hex',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('0 / 1');
+ await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#slot-2')).toHaveText('1 / 2');await page.getByRole('button',{name:'Finish short rest'}).click();await expect(page.locator('#slot-2')).toHaveText('2 / 2');
+ await page.locator('#class').selectOption('fighter');await page.getByRole('button',{name:'Update character'}).click();await expect(page.locator('#casting-summary')).toContainText('no base spellcasting');await expect(page.locator('#spell-entries')).toContainText('Hex');await expect(page.getByRole('button',{name:'Cast Hex',exact:true})).toBeDisabled();
+});

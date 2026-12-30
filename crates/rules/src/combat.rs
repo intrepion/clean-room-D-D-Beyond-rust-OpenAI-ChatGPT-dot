@@ -745,6 +745,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             }
             next.combat.hit_dice_spent += 1;
             next.change_hp((i16::from(die) + modifier(next.scores[2])).max(1));
+            crate::spellcasting::rest(&mut next, false);
         }
         Change::LongRest => {
             if next.hp == 0 {
@@ -755,6 +756,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             next.combat.temporary_hp = 0;
             next.combat.exhaustion = next.combat.exhaustion.saturating_sub(1);
             next.combat.reset_death();
+            crate::spellcasting::rest(&mut next, true);
         }
         Change::Condition { condition, active } => {
             if active {
@@ -777,6 +779,9 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             }
             next.combat.attacks.remove(index);
         }
+    }
+    if next.hp == 0 {
+        next.spellbook.concentration = None;
     }
     next.validate()?;
     *c = next;

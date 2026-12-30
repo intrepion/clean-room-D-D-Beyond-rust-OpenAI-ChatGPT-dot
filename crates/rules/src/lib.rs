@@ -5,6 +5,7 @@ pub mod collection;
 pub mod combat;
 pub mod origin;
 pub mod progression;
+pub mod spellcasting;
 pub const MAX_DOCUMENT: usize = 2 * 1024 * 1024;
 pub const ABILITIES: [&str; 6] = [
     "Strength",
@@ -118,6 +119,8 @@ pub struct Character {
     pub class_training: Vec<usize>,
     #[serde(default)]
     pub combat: combat::Combat,
+    #[serde(default)]
+    pub spellbook: spellcasting::Spellbook,
     pub name: String,
     pub class: Class,
     pub ancestry: String,
@@ -151,6 +154,7 @@ pub struct Derived {
     pub attacks: Vec<combat::AttackView>,
     pub hit_dice_remaining: u8,
     pub hit_die: i16,
+    pub spellcasting: Option<spellcasting::SpellView>,
     pub max_hp: i16,
     pub ac: i16,
     pub initiative: i16,
@@ -195,6 +199,7 @@ impl Character {
             origin: None,
             class_training: Vec::new(),
             combat: combat::Combat::default(),
+            spellbook: spellcasting::Spellbook::default(),
             name,
             class,
             ancestry,
@@ -278,6 +283,7 @@ impl Character {
                 .level
                 .saturating_sub(self.combat.hit_dice_spent),
             hit_die: self.class.hit_die(),
+            spellcasting: spellcasting::view(self),
             ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
             initiative: modifiers[1],
             passive_perception: 10 + skills[11],
@@ -286,6 +292,7 @@ impl Character {
     pub fn validate(&self) -> Result<(), Error> {
         self.progression.validate()?;
         self.combat.validate(self)?;
+        spellcasting::validate(self)?;
         origin::validate_training(self.class, self.origin.as_ref(), &self.class_training)?;
         if let Some(origin) = &self.origin {
             origin.validate()?;
@@ -347,6 +354,7 @@ impl Character {
     pub fn set_progression(&mut self, progression: progression::Progression) -> Result<(), Error> {
         progression.validate()?;
         self.progression = progression;
+        spellcasting::reconcile(self, self.class);
         self.combat.hit_dice_spent = self.combat.hit_dice_spent.min(progression.level);
         self.hp = self.hp.min(self.derived().max_hp);
         Ok(())
@@ -358,6 +366,8 @@ impl Character {
             .clamp(0, self.derived().max_hp);
         if self.hp > 0 {
             self.combat.reset_death();
+        } else {
+            self.spellbook.concentration = None;
         }
     }
     pub fn update(
@@ -374,6 +384,7 @@ impl Character {
             next.class_training.clear();
         }
         next.class = class;
+        spellcasting::reconcile(&mut next, self.class);
         next.ancestry = ancestry;
         next.background = background;
         next.scores = scores;
@@ -435,6 +446,11 @@ pub fn roll(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    SpellCatalog,
+    Spellbook {
+        character: Character,
+        change: spellcasting::Change,
+    },
     WeaponCatalog,
     Combat {
         character: Character,
@@ -526,6 +542,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    SpellCatalog {
+        spells: &'static [spellcasting::SpellDef],
+    },
     WeaponCatalog {
         weapons: &'static [combat::WeaponDef],
     },
@@ -550,6 +569,16 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::SpellCatalog => Ok(Response::SpellCatalog {
+            spells: spellcasting::SPELLS,
+        }),
+        Command::Spellbook {
+            mut character,
+            change,
+        } => {
+            spellcasting::apply(&mut character, change)?;
+            sheet(character)
+        }
         Command::WeaponCatalog => Ok(Response::WeaponCatalog {
             weapons: combat::WEAPONS,
         }),
