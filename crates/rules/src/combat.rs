@@ -943,6 +943,13 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             next.combat.exhaustion = next.combat.exhaustion.saturating_sub(1);
             next.combat.reset_death();
             crate::spellcasting::rest(&mut next, true);
+            if next
+                .origin
+                .as_ref()
+                .is_some_and(|o| o.species == crate::origin::Species::Human)
+            {
+                next.combat.heroic_inspiration = true;
+            }
         }
         Change::Condition { condition, active } => {
             if active {

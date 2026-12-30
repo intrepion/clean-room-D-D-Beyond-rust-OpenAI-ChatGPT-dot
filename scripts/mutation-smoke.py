@@ -2,6 +2,8 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("lib.rs","Alert applies only to guided Criminal","o.background == origin::Background::Criminal","o.background != origin::Background::Criminal"),
+ ("combat.rs","Human Resourceful long rest only","o.species == crate::origin::Species::Human","o.species != crate::origin::Species::Human"),
  ("subclasses.rs","subclass requires class level three","c.class_level(class) < 3","c.class_level(class) < 2"),
  ("subclasses.rs","one subclass per class","old.definition().class == class","old.definition().class != class"),
  ("lib.rs","lowering class level preserves chosen subclass","if primary < 3","if primary < 2"),

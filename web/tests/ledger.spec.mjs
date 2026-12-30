@@ -668,3 +668,27 @@ test('all twelve subclass references and class-level unlocks persist without aut
 
  }finally{await context.setOffline(false)}
 });
+
+test('licensed species and feat references distinguish actual Alert and Resourceful effects offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#trait-reference-panel summary').click();await expect(page.locator('#species-reference option')).toHaveCount(9);await expect(page.locator('#feat-reference option')).toHaveCount(17);
+ await page.locator('#species-reference').selectOption('human');await expect(page.locator('#species-reference-content')).toContainText('Resourceful');await expect(page.locator('#species-reference-content')).toContainText('SRD 5.2.1 p. 86');
+ await page.locator('#feat-reference').selectOption('Boon of Spell Recall');await expect(page.locator('#feat-reference-content')).toContainText('Level 19+, Spellcasting feature');await expect(page.locator('#feat-reference-content')).toContainText('Manual · SRD 5.2.1 p. 88');
+ // Freeform Human is not a verified guided species.
+ await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#inspiration-summary')).toHaveText('No heroic inspiration');
+ await page.locator('#species').selectOption('human');await page.locator('#origin-background').selectOption('criminal');await page.locator('.origin-bonus').nth(1).selectOption('2');await page.locator('.origin-bonus').nth(2).selectOption('1');
+ await page.getByRole('button',{name:'Apply guided origin'}).click();await expect(page.locator('#origin-feat')).toContainText('Alert · Initiative proficiency applied');await expect(page.locator('#initiative')).toHaveText('+5');
+ await expect(page.locator('#feat-reference-content')).toContainText('Partial: initiative proficiency for guided Criminal background only');
+ await page.getByRole('button',{name:'Complete short rest'}).click();await expect(page.locator('#inspiration-summary')).toHaveText('No heroic inspiration');
+ await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#inspiration-summary')).toHaveText('Heroic Inspiration available');
+ await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.getByRole('button',{name:'Grant Heroic Inspiration'})).toBeDisabled();
+ await page.locator('#level').fill('5');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#initiative')).toHaveText('+6');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#initiative')).toHaveText('+6');await expect(page.locator('#inspiration-summary')).toHaveText('Heroic Inspiration available');
+  await page.locator('#trait-reference-panel summary').click();await expect(page.locator('#feat-reference-content')).toContainText('Alert');await page.locator('#species-reference').selectOption('elf');await expect(page.locator('#species-reference-content')).toContainText('Partial: lineage speed and darkvision only');
+  await page.getByRole('button',{name:'Spend Heroic Inspiration'}).click();await page.getByRole('button',{name:'Clear guided origin'}).click();await expect(page.locator('#initiative')).toHaveText('+3');
+  await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#inspiration-summary')).toHaveText('No heroic inspiration');
+ }finally{await context.setOffline(false)}
+});

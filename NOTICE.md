@@ -18,3 +18,5 @@ The native desktop preview embeds Liberation Sans Regular, distributed under the
 Build-only WebAssembly optimization uses Binaryen 134, Apache-2.0. The pinned npm Binaryen distribution is not included in the shipped browser application.
 
 The subclass catalog in crates/rules/src/subclasses.rs uses the twelve SRD 5.2.1 subclass names and feature titles from printed pages 30, 35, 40, 46, 49, 52, 56–57, 61, 64, 69–70, 76 and 82. Feature summaries are independently written condensations of the licensed material, with a page citation per feature. No unlicensed subclasses are included.
+
+Species and feat reference in web/reference/srd-feats-species.json contains independently written summaries of the nine species traits (SRD 5.2.1 pp. 84–86) and 17 feat descriptions (pp. 87–88), with source page per entry and precise implementation scope. Alert initiative proficiency and Human Resourceful recovery are adapted SRD mechanics.

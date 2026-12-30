@@ -30,3 +30,27 @@ assert {'name':'Petrifying Gaze (Recharge 5–6)','limit':1,'recharge':5} in byn
 assert 'Dominate Mind (2/Day)' in byname['Aboleth']['stats']
 assert 'Legendary Actions' in byname['Aboleth']['stats']
 print(f"{len(rows)} complete core/action records; {sum(len(r['features']) for r in rows)} bounded roll/resource hints")
+
+# Independently written, attributed reference summaries. The raw canonical JSON
+# is bundled into the offline web client; automated effects live in Rust.
+traits=json.loads((root/'web/reference/srd-feats-species.json').read_text())
+assert traits['source']=='SRD 5.2.1'
+assert [s['id'] for s in traits['species']]==['dragonborn','dwarf','elf','gnome','goliath','halfling','human','orc','tiefling']
+expected_feats={
+    'Origin':{'Alert','Magic Initiate','Savage Attacker','Skilled'},
+    'General':{'Ability Score Improvement','Grappler'},
+    'Fighting Style':{'Archery','Defense','Great Weapon Fighting','Two-Weapon Fighting'},
+    'Epic Boon':{'Boon of Combat Prowess','Boon of Dimensional Travel','Boon of Fate','Boon of Irresistible Offense','Boon of Spell Recall','Boon of the Night Spirit','Boon of Truesight'}
+}
+assert len(traits['feats'])==17
+for cat,names in expected_feats.items():
+    assert {f['name'] for f in traits['feats'] if f['category']==cat}==names
+assert all(f['page'] in [87,88] and f['summary'] and f['prerequisite'] and f['support'] and isinstance(f['repeatable'],bool) for f in traits['feats'])
+assert {f['name'] for f in traits['feats'] if f['support']!='Manual'}=={'Alert','Ability Score Improvement','Grappler'}
+for s in traits['species']:
+    assert s['traits'] and len({t['name'] for t in s['traits']})==len(s['traits'])
+    assert all(84<=t['page']<=86 and t['summary'] and t['support'] for t in s['traits'])
+assert {(s['id'],t['name']) for s in traits['species'] for t in s['traits'] if t['support']!='Manual'}=={
+ ('dragonborn','Darkvision'),('dwarf','Darkvision'),('dwarf','Dwarven Toughness'),('elf','Darkvision'),('elf','Elven Lineage'),('gnome','Darkvision'),('human','Resourceful'),('orc','Darkvision'),('tiefling','Darkvision')
+}
+print(f"{len(traits['feats'])} licensed feats and {len(traits['species'])} species references verified")

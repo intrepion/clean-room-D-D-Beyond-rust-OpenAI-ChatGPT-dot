@@ -338,7 +338,16 @@ impl Character {
             hit_die: self.class.hit_die(),
             spellcasting: spellcasting::view(self),
             ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
-            initiative: modifiers[1],
+            initiative: modifiers[1]
+                + if self
+                    .origin
+                    .as_ref()
+                    .is_some_and(|o| o.background == origin::Background::Criminal)
+                {
+                    proficiency
+                } else {
+                    0
+                },
             passive_perception: 10 + skills[11],
         }
     }
