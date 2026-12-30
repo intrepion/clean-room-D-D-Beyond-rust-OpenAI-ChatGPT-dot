@@ -1448,3 +1448,24 @@ test('player sheet layout reorders and collapses cards accessibly and restores p
 
  }finally{await context.setOffline(false)}
 });
+
+test('character biography and normalized portrait persist independently offline without changing mechanics',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await expect(page.locator('#biography-panel')).toBeVisible();await page.locator('#biography-panel summary').click();
+ await context.setOffline(true);try{
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  const before=await read();
+  await page.locator('#bio-personality').fill('Curious');await page.locator('#bio-ideals').fill('Keep promises');await page.locator('#bio-bonds').fill('Ferry crew');await page.locator('#bio-flaws').fill('Too trusting');await page.locator('#bio-backstory').fill('Grew up by the river.\nNow an adventurer.');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP436DwHwAGwAKfEDfU4gAAAABJRU5ErkJggg==','base64');
+  await page.locator('#bio-image').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:png});await expect(page.locator('#bio-image-status')).toContainText('1 × 1 PNG');
+  await page.getByRole('button',{name:'Save biography',exact:true}).click();await expect(page.locator('#bio-portrait')).toBeVisible();await expect.poll(()=>page.locator('#bio-portrait').evaluate(img=>img.naturalWidth)).toBe(1);
+  const saved=await read(),bio=saved.characters[0].character.biography;
+  expect(bio.personality).toBe('Curious');expect(bio.backstory).toContain('Now an adventurer.');
+  const {biography,...mechanics}=saved.characters[0].character;expect(mechanics).toEqual(before.characters[0].character);
+  await page.locator('#duplicate').click();const duplicated=await read();expect(duplicated.characters[1].character.biography).toEqual(bio);
+  await page.getByRole('button',{name:'Remove portrait',exact:true}).click();await page.locator('#bio-backstory').fill('Different adventurer.');await page.getByRole('button',{name:'Save biography',exact:true}).click();
+  await page.locator('#roster').selectOption(String(before.characters[0].id));await expect(page.locator('#bio-portrait')).toBeVisible();await expect(page.locator('#bio-backstory')).toHaveValue(bio.backstory);
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');if(!(await page.locator('#biography-panel').evaluate(d=>d.open)))await page.locator('#biography-panel summary').click();
+  await expect(page.locator('#bio-bonds')).toHaveValue('Ferry crew');await expect(page.locator('#bio-portrait')).toBeVisible();await expect(page.locator('#hp')).toHaveText('11 / 11');
+ }finally{await context.setOffline(false)}
+});

@@ -2,6 +2,7 @@
 use crate::{
     Error,
     combat::{CONDITIONS, Condition, Vitality},
+    notes_ok,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -230,12 +231,7 @@ pub struct PrepTask {
     pub title: String,
     pub done: bool,
 }
-fn notes_ok(notes: &str, max: usize) -> bool {
-    notes.len() <= max
-        && !notes
-            .chars()
-            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartyMember {

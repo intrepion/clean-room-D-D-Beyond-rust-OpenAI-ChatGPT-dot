@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("lib.rs","biography personality bound","!notes_ok(&b.personality, 500)","!notes_ok(&b.personality, 501)"),
+ ("lib.rs","biography backstory bound","!notes_ok(&b.backstory, 4000)","!notes_ok(&b.backstory, 4001)"),
+ ("lib.rs","biography portrait rejects invalid PNG","is_some_and(|png| !handout_image::valid_png(png))","is_some_and(|_| false)"),
  ("collection.rs","journal mutation requires existing character","\n            | crate::campaign::Change::SetPlayerJournal { character: id, .. }\n            | crate::campaign::Change::AcknowledgePlayerRecap { character: id, .. } => {"," => {"),
  ("collection.rs","journal projection requires existing character","self.validate()?;\n        self.index(character)?;","self.validate()?; let _ = character;"),
  ("campaign.rs","journal projection selects exact owner","let entry = self.journals.iter().find(|j| j.member == member);","let entry = self.journals.iter().find(|j| j.member != member);"),

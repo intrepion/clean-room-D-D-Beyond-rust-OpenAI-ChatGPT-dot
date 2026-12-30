@@ -1706,3 +1706,96 @@ fn scoped_player_journals_and_public_recap_acknowledgments_are_private_and_revis
     let max: Collection = serde_json::from_value(max).unwrap();
     assert!(op(&max, recap("Too many revisions")).is_err());
 }
+
+#[test]
+fn character_biography_portrait_is_bounded_portable_and_does_not_change_rules() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let mut raw = serde_json::to_value(&original.characters[0].character).unwrap();
+    assert!(raw.get("biography").is_none());
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP436DwHwAGwAKfEDfU4gAAAABJRU5ErkJggg==";
+    let bio = json!({"personality":"Curious","ideals":"Keep promises","bonds":"The ferry crew","flaws":"Too trusting","backstory":"Sable grew up near the river.\nNow she travels.","portrait_png":png});
+    raw["biography"] = bio.clone();
+    let character: Character = serde_json::from_value(raw.clone()).unwrap();
+    character.validate().unwrap();
+    assert_eq!(
+        character.derived(),
+        original.characters[0].character.derived()
+    );
+    assert_eq!(character.hp, original.characters[0].character.hp);
+    let saved = original
+        .clone()
+        .apply(Change::Replace {
+            id: 1,
+            character: character.clone(),
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(saved.characters[1], original.characters[1]);
+    assert_eq!(
+        saved.player_snapshot(1, 1).unwrap(),
+        original.player_snapshot(1, 1).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(&saved.characters[0].character).unwrap()["biography"],
+        bio
+    );
+    let copy = original
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(saved.clone()),
+        })
+        .unwrap()
+        .collection;
+    let new_id = copy.campaigns.campaigns[1].party[0].character_id.unwrap();
+    assert_eq!(
+        serde_json::to_value(
+            &copy
+                .characters
+                .iter()
+                .find(|e| e.id == new_id)
+                .unwrap()
+                .character
+        )
+        .unwrap()["biography"],
+        bio
+    );
+    let updated=wayfarer_rules::execute(serde_json::from_value(json!({"action":"update","character":character,"name":"Sable Vale","class":original.characters[0].character.class,"ancestry":original.characters[0].character.ancestry,"background":original.characters[0].character.background,"scores":original.characters[0].character.scores})).unwrap()).unwrap();
+    assert_eq!(
+        serde_json::to_value(updated).unwrap()["sheet"]["character"]["biography"],
+        bio
+    );
+    for (field, value) in [
+        ("personality", json!("x".repeat(501))),
+        ("ideals", json!("x".repeat(501))),
+        ("bonds", json!("x".repeat(501))),
+        ("flaws", json!("x".repeat(501))),
+        ("backstory", json!("x".repeat(4001))),
+        ("backstory", json!("bad\u{0000}control")),
+        ("portrait_png", json!("https://example.invalid/x.png")),
+    ] {
+        let mut bad = raw.clone();
+        bad["biography"][field] = value;
+        assert!(
+            serde_json::from_value::<Character>(bad)
+                .unwrap()
+                .validate()
+                .is_err(),
+            "{field}"
+        );
+    }
+    let mut text_only = raw.clone();
+    text_only["biography"]["portrait_png"] = Value::Null;
+    assert!(
+        serde_json::from_value::<Character>(text_only)
+            .unwrap()
+            .validate()
+            .is_ok()
+    );
+    raw["biography"] = Value::Null;
+    assert_eq!(
+        serde_json::from_value::<Character>(raw).unwrap(),
+        original.characters[0].character
+    );
+}

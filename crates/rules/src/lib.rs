@@ -119,6 +119,8 @@ impl Armor {
 #[serde(deny_unknown_fields)]
 pub struct Character {
     pub version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biography: Option<Biography>,
     #[serde(default)]
     pub progression: progression::Progression,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -145,6 +147,17 @@ pub struct Character {
     pub shield: bool,
     pub hp: i16,
     pub inventory: Vec<Item>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Biography {
+    pub personality: String,
+    pub ideals: String,
+    pub bonds: String,
+    pub flaws: String,
+    pub backstory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait_png: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -215,6 +228,12 @@ impl std::error::Error for Error {}
 pub fn modifier(score: u8) -> i16 {
     (i16::from(score) - 10).div_euclid(2)
 }
+fn notes_ok(notes: &str, max: usize) -> bool {
+    notes.len() <= max
+        && !notes
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+}
 fn text_ok(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
 }
@@ -228,6 +247,7 @@ impl Character {
     ) -> Result<Self, Error> {
         let mut value = Self {
             version: 1,
+            biography: None,
             progression: progression::Progression::default(),
             secondary_classes: Vec::new(),
             subclasses: Vec::new(),
@@ -425,6 +445,18 @@ impl Character {
         }
     }
     pub fn validate(&self) -> Result<(), Error> {
+        if let Some(b) = &self.biography
+            && (!notes_ok(&b.personality, 500)
+                || !notes_ok(&b.ideals, 500)
+                || !notes_ok(&b.bonds, 500)
+                || !notes_ok(&b.flaws, 500)
+                || !notes_ok(&b.backstory, 4000)
+                || b.portrait_png
+                    .as_ref()
+                    .is_some_and(|png| !handout_image::valid_png(png)))
+        {
+            return Err(Error::Invalid("Invalid character biography"));
+        }
         self.progression.validate()?;
         progression::validate_allocation(self)?;
         subclasses::validate(self)?;

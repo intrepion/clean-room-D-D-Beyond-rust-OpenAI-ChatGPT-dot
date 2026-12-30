@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body data-workspace="all" data-has-campaign="false">
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.57 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.58 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections">
  <div class="workspace-controls" role="group" aria-label="Workspace focus"><button type="button" data-workspace-choice="all" aria-pressed="true">All tools</button><button type="button" data-workspace-choice="player" aria-pressed="false">Player tools</button><button type="button" data-workspace-choice="dm" aria-pressed="false">DM tools</button><span id="workspace-description" class="helper" role="status">All tools · local layout, not access control.</span></div>
@@ -54,7 +54,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <article data-view="player" class="card" id="coins-panel"><h2><span>Coin purse</span></h2><form id="coins-form"><div class="three">{['Copper','Silver','Electrum','Gold','Platinum'].map((n,i)=><label>{n}<input class="coin" type="number" min="0" max="999999" value="0" required/></label>)}</div><button id="coins-save" type="submit" disabled>Update coins</button></form></article>
 </div>
 <div>
-<article data-view="player" class="card sheet" id="sheet-panel"><h2>02 <span>Character sheet</span></h2><h3 id="sheet-name">Your adventurer</h3><p id="sheet-subtitle" class="muted"></p><div class="metrics">
+<article data-view="player" class="card sheet" id="sheet-panel"><h2>02 <span>Character sheet</span></h2><h3 id="sheet-name">Your adventurer</h3><p id="sheet-subtitle" class="muted"></p><img id="bio-portrait" class="character-portrait" alt="Character portrait" hidden/><details id="biography-panel"><summary>Biography & portrait</summary><p class="helper">Your adventurer’s personality, ideals, bonds, flaws and backstory are descriptive only. Local PNG portraits are decoded and normalized without original metadata; they are included in your private character or campaign backup, not the player brief.</p><form id="bio-form" hidden><label>Personality<textarea id="bio-personality" maxlength="500" rows="2"></textarea></label><label>Ideals<textarea id="bio-ideals" maxlength="500" rows="2"></textarea></label><label>Bonds<textarea id="bio-bonds" maxlength="500" rows="2"></textarea></label><label>Flaws<textarea id="bio-flaws" maxlength="500" rows="2"></textarea></label><label>Backstory<textarea id="bio-backstory" maxlength="4000" rows="5"></textarea></label><label>Local PNG portrait<input id="bio-image" type="file" accept=".png,image/png"/></label><p id="bio-image-status" class="helper" role="status">No portrait attached.</p><button id="bio-remove" type="button">Remove portrait</button> <button id="bio-save" type="submit">Save biography</button></form></details><div class="metrics">
 <div><small>HP</small><b id="hp">—</b><div class="hp-actions"><button id="damage" aria-label="Take one damage">−</button><button id="heal" aria-label="Heal one HP">+</button><button id="restore">Rest</button></div></div>
 <div><small>Armor class</small><b id="ac">—</b></div><div><small>Initiative</small><b id="initiative">—</b></div><div><small>Proficiency</small><b id="proficiency">—</b></div><div><small>Passive perception</small><b id="passive">—</b></div>
 </div>
@@ -212,7 +212,8 @@ type ClassLevel={class:string,level:number};
 type SubclassDef={id:string,class:string,name:string,features:{level:number,name:string,summary:string,page:number}[]};
 type InventoryItem={name:string,quantity:number,weight_hundredths?:number|null,requires_attunement?:boolean,attuned?:boolean};
 type InventorySummary={known_weight_hundredths:number,unknown_quantity:number,base_capacity_hundredths:number,attuned_count:number,attunement_capacity:number};
-type Character={version:number,spellbook:Spellbook,combat:Combat,class_training:number[],origin:Origin|null,feat_decisions?:FeatDecision[],secondary_classes?:ClassLevel[],subclasses?:string[],progression:{level:number,experience:number},name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:InventoryItem[]};
+type Biography={personality:string,ideals:string,bonds:string,flaws:string,backstory:string,portrait_png?:string|null};
+type Character={version:number,biography?:Biography|null,spellbook:Spellbook,combat:Combat,class_training:number[],origin:Origin|null,feat_decisions?:FeatDecision[],secondary_classes?:ClassLevel[],subclasses?:string[],progression:{level:number,experience:number},name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:InventoryItem[]};
 type Derived={inventory:InventorySummary,spellcasting:SpellView|null,attacks:AttackView[],hit_dice_remaining:number,hit_die:number,automatic_proficient:boolean[],class_skill_count:number,class_skill_options:number[],origin:OriginSummary|null,effective_proficient:boolean[],modifiers:number[],saves:number[],skills:number[],proficiency:number,max_hp:number,ac:number,initiative:number,passive_perception:number,next_level_xp:number|null,xp_level:number};
 type Sheet={character:Character,derived:Derived};
 type RefKey={kind:'spell',name:string}|{kind:'creature',name:string}|{kind:'weapon',index:number}|{kind:'rule',key:string}|{kind:'homebrew',id:number};
@@ -336,8 +337,34 @@ function renderMulticlass(c:Character){
  $('multiclass-apply').disabled=false;$('class').disabled=Boolean(c.secondary_classes?.length);
  document.querySelectorAll<HTMLInputElement>('.additional-class').forEach(input=>{input.disabled=input.dataset.class===c.class;input.value=String(c.secondary_classes?.find(a=>a.class===input.dataset.class)?.level??0)});
 }
+const bioFields=['personality','ideals','bonds','flaws','backstory'] as const;
+let bioFor:number|null=null,bioSaved:Biography|null=null,bioPng:string|null=null,bioGeneration=0,bioReading=false;
+function portraitPreview(name:string,png:string|null){
+ const img=$('bio-portrait') as unknown as HTMLImageElement;
+ img.hidden=!png;img.alt=name+' portrait';if(png){const src='data:image/png;base64,'+png;if(img.getAttribute('src')!==src)img.src=src}else img.removeAttribute('src')
+}
+function renderBiography(c:Character|null){
+ $('bio-form').hidden=!c;
+ const saved=c?.biography??null,id=c?collection.active:null;
+ const changed=bioFor!==id||bioFields.some(key=>(saved?.[key]??'')!==(bioSaved?.[key]??''))||(saved?.portrait_png??null)!==(bioSaved?.portrait_png??null);
+ if(changed){bioFor=id;bioSaved=saved;bioPng=saved?.portrait_png??null;bioGeneration++;bioReading=false;for(const key of bioFields)$('bio-'+key).value=saved?.[key]??'';$('bio-image').value='';$('bio-image-status').textContent=bioPng?'Saved PNG attached.':'No portrait attached.';}
+ $('bio-save').disabled=!c||bioReading;portraitPreview(c?.name??'Character',bioPng);
+}
+$('bio-remove').addEventListener('click',()=>{bioGeneration++;bioReading=false;bioPng=null;$('bio-image').value='';$('bio-image-status').textContent='No portrait attached.';portraitPreview(sheet?.character.name??'Character',null);$('bio-save').disabled=!sheet});
+$('bio-image').addEventListener('change',async()=>{
+ const file=$('bio-image').files?.[0];if(!file||!sheet)return;
+ const generation=++bioGeneration;bioReading=true;$('bio-save').disabled=true;$('bio-image-status').textContent='Reading local PNG…';
+ try{const {dimensions,encoded}=await normalizeLocalPng(file);if(generation===bioGeneration){bioPng=encoded;portraitPreview(sheet?.character.name??'Character',bioPng);$('bio-image-status').textContent=dimensions.width+' × '+dimensions.height+' PNG ready to save.'}}
+ catch(e){if(generation===bioGeneration)$('bio-image-status').textContent=e instanceof Error?e.message:'PNG unavailable'}
+ finally{if(generation===bioGeneration){bioReading=false;$('bio-image').value='';$('bio-save').disabled=!sheet}}
+});
+$('bio-form').addEventListener('submit',e=>{e.preventDefault();if(!sheet||collection.active===null||bioReading)return;
+ const biography={...Object.fromEntries(bioFields.map(k=>[k,$('bio-'+k).value])),portrait_png:bioPng};
+ const empty=bioFields.every(k=>!String(biography[k]).trim())&&!bioPng;
+ try{store(collectionRequest({operation:'replace',id:collection.active,character:{...sheet.character,biography:empty?null:biography}}),false)}catch(e){status(e instanceof Error?e.message:'Biography not saved')}
+});
 function render(next:Sheet,syncIdentity=false){
- sheet=next;const c=next.character,d=next.derived;
+ sheet=next;const c=next.character,d=next.derived;renderBiography(c);
  if(syncIdentity){$('ability-mode').value='manual';$('ability-budget').textContent='';for(const k of ['name','class','ancestry','background'] as const)$(k).value=c[k];document.querySelectorAll<HTMLInputElement>('.ability').forEach((el,i)=>el.value=String(c.scores[i]));}
  $('sheet-name').textContent=c.name;$('sheet-subtitle').textContent='Level '+c.progression.level+' · '+(c.secondary_classes?.length?classMix(c):titleClass(c.class))+' · '+c.ancestry+' · '+c.background;
  $('current-level').value=String(c.progression.level);$('level').value=String(c.progression.level);$('xp').value=String(c.progression.experience);$('xp-next').textContent=d.next_level_xp===null?'Maximum level reached':'Next level: '+d.next_level_xp.toLocaleString()+' XP · XP-supported level '+d.xp_level;
@@ -526,10 +553,7 @@ $('handout-session').addEventListener('change',()=>{handoutSession=Number($('han
 $('handout-form').addEventListener('submit',e=>{e.preventDefault();if(handoutChange('set_handout',{id:handoutEdit,profile:{title:$('handout-title').value,body:$('handout-body').value,private_notes:$('handout-notes').value,png:handoutPng}})){clearHandoutForm();renderHandouts(campaign()??null)}});
 $('handout-cancel').addEventListener('click',()=>{clearHandoutForm();renderHandouts(campaign()??null)});
 $('handout-image-remove').addEventListener('click',()=>{handoutGeneration++;handoutReading=false;handoutPng=null;$('handout-image').value='';$('handout-image-status').textContent='No image attached.';renderHandouts(campaign()??null)});
-$('handout-image').addEventListener('change',async()=>{
- const file=$('handout-image').files?.[0];if(!file)return;
- const generation=++handoutGeneration;handoutReading=true;$('handout-image-status').textContent='Reading local PNG…';$('handout-save').disabled=true;
- try{
+async function normalizeLocalPng(file:File){
   if(file.size>MAX_PNG_BYTES)throw Error('Choose a PNG up to 192 KiB');
   const dimensions=pngDimensions(new Uint8Array(await file.arrayBuffer()));
   const bitmap=await createImageBitmap(file);let blob:Blob|null;
@@ -537,6 +561,13 @@ $('handout-image').addEventListener('change',async()=>{
   if(!blob)throw Error('Unable to encode PNG');
   const cleaned=stripCanvasMetadata(new Uint8Array(await blob.arrayBuffer()));
   const encoded=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Unable to read PNG'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(new Blob([cleaned],{type:'image/png'}))});
+  return {dimensions,encoded};
+}
+$('handout-image').addEventListener('change',async()=>{
+ const file=$('handout-image').files?.[0];if(!file)return;
+ const generation=++handoutGeneration;handoutReading=true;$('handout-image-status').textContent='Reading local PNG…';$('handout-save').disabled=true;
+ try{
+  const {dimensions,encoded}=await normalizeLocalPng(file);
   if(generation===handoutGeneration){handoutPng=encoded;$('handout-image-status').textContent=dimensions.width+' × '+dimensions.height+' PNG ready to save.'}
  }catch(e){if(generation===handoutGeneration)$('handout-image-status').textContent=e instanceof Error?e.message:'PNG unavailable'}
  finally{if(generation===handoutGeneration){handoutReading=false;$('handout-image').value='';const c=campaign(),s=c?.sessions?.find(s=>s.id===handoutSession);$('handout-save').disabled=handoutEdit===null&&(s?.handouts?.length??0)>=12}}
@@ -1592,7 +1623,7 @@ function renderCollection(view:View,sync=true){
  $('duplicate').disabled=collection.active===null||collection.characters.length>=20;$('delete').disabled=collection.active===null;$('export-collection').disabled=false;$('save-new').hidden=collection.active===null;
  if(view.sheet){render(view.sheet,sync);return;}
  for(const id of ['print-character','quick-roll','quick-roll-button'])$(id).disabled=true;$('quick-result').textContent='Choose a check.';
- sheet=null;disableCombat();disableSpellbook();renderSubclassChoices(null);$('multiclass-summary').textContent='Create a character first.';$('multiclass-apply').disabled=true;$('class').disabled=false;document.querySelectorAll<HTMLInputElement>('.additional-class').forEach(input=>{input.disabled=true;input.value='0'});$('feat-decisions').replaceChildren();$('feat-summary').textContent='Create a character first.';$('feat-apply').disabled=true;$('feat-undo').disabled=true;$('class-training').replaceChildren();$('training-hint').textContent='Create a character to see eligible starting class skills.';$('training-apply').disabled=true;$('training-clear').disabled=true;$('origin-summary').hidden=true;$('origin-apply').disabled=true;$('origin-clear').disabled=true;$('sheet-name').textContent='Your adventurer';$('sheet-subtitle').textContent='';$('current-level').value='1';$('level').value='1';$('xp').value='0';$('xp-next').textContent='Next level: —';$('save-character').textContent='Create character';$('export').disabled=true;
+ sheet=null;renderBiography(null);disableCombat();disableSpellbook();renderSubclassChoices(null);$('multiclass-summary').textContent='Create a character first.';$('multiclass-apply').disabled=true;$('class').disabled=false;document.querySelectorAll<HTMLInputElement>('.additional-class').forEach(input=>{input.disabled=true;input.value='0'});$('feat-decisions').replaceChildren();$('feat-summary').textContent='Create a character first.';$('feat-apply').disabled=true;$('feat-undo').disabled=true;$('class-training').replaceChildren();$('training-hint').textContent='Create a character to see eligible starting class skills.';$('training-apply').disabled=true;$('training-clear').disabled=true;$('origin-summary').hidden=true;$('origin-apply').disabled=true;$('origin-clear').disabled=true;$('sheet-name').textContent='Your adventurer';$('sheet-subtitle').textContent='';$('current-level').value='1';$('level').value='1';$('xp').value='0';$('xp-next').textContent='Next level: —';$('save-character').textContent='Create character';$('export').disabled=true;
  for(const id of ['hp','ac','initiative','proficiency','passive'])$(id).textContent='—';
  for(let i=0;i<6;i++){$('mod-'+i).textContent='—';$('save-'+i).textContent='—'}
  for(let i=0;i<18;i++)$('skill-'+i).textContent='—';
@@ -1653,7 +1684,7 @@ $('roster').addEventListener('change',()=>changeCollection({operation:'select',i
 $('duplicate').addEventListener('click',()=>{if(sheet&&collection.active!==null)changeCollection({operation:'duplicate',id:collection.active,name:Array.from(sheet.character.name).slice(0,73).join('')+' (copy)'})});
 $('delete').addEventListener('click',()=>{if(sheet&&collection.active!==null&&confirm('Delete '+sheet.character.name+' from this device? Export a backup first if needed.'))changeCollection({operation:'delete',id:collection.active})});
 $('export-collection').addEventListener('click',()=>{downloadText('wayfarer-collection.json',JSON.stringify(collection));});
-$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;dmScreenFor=null;$('dm-pin-roll-result').textContent='No private roll yet.';plannerFor=null;plannerSession=null;clearSceneForm();handoutFor=null;handoutSession=null;clearHandoutForm();recapCampaign=null;recapSession=null;recapDraftKey=null;playerJournalCampaign=null;playerJournalSession=null;playerJournalKey=null;currentPlayerJournal=null;$('campaign-record-search').value='';campaignFilter='active';campaignId=null;encounterId=null;mapId=null;mapCampaign=null;measureStart=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
+$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;dmScreenFor=null;$('dm-pin-roll-result').textContent='No private roll yet.';plannerFor=null;plannerSession=null;clearSceneForm();handoutFor=null;handoutSession=null;clearHandoutForm();bioFor=null;bioSaved=null;bioGeneration++;bioReading=false;recapCampaign=null;recapSession=null;recapDraftKey=null;playerJournalCampaign=null;playerJournalSession=null;playerJournalKey=null;currentPlayerJournal=null;$('campaign-record-search').value='';campaignFilter='active';campaignId=null;encounterId=null;mapId=null;mapCampaign=null;measureStart=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
 $('damage').addEventListener('click',()=>mutate({action:'hp',delta:-1}));$('heal').addEventListener('click',()=>mutate({action:'hp',delta:1}));$('restore').addEventListener('click',()=>combatChange({operation:'long_rest'}));
 $('progression-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'progression',progression:{level:Number($('level').value),experience:Number($('xp').value)}})});
 function advancementPreview(command:Record<string,unknown>,title:string){
@@ -1794,6 +1825,8 @@ body[data-workspace="player"] #application{display:none!important}
 .sheet-layout-row{padding:6px 0;border-bottom:1px solid var(--line)}
 .sheet-layout-row strong{flex-basis:100%;overflow-wrap:anywhere}
 @media(max-width:760px){#player-custom-sheet:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+/* Private portrait is bounded to its sheet card, not forced to fill it. */
+.character-portrait{display:block;width:auto;max-width:min(100%,240px);max-height:240px;height:auto;border-radius:8px;margin:8px 0}
 /* Handout art never exceeds its local container. */
 .handout-preview img{display:block;max-width:100%;height:auto;margin:8px 0}.handout-preview button,.handout-preview a{margin:6px 6px 6px 0}.handout-preview h4{overflow-wrap:anywhere}
 /* Results may contain long user-authored names; keep text wrap and keyboard focus visible. */
