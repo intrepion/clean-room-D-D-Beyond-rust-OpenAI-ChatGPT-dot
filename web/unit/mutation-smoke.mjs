@@ -4,7 +4,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['group-attack',[
+const groups=[['encounter-health',[
+ ['health comparison only character snapshots',"p.source==='Character snapshot'","true"],
+ ['health comparison exact live character',"c.id===member?.character_id","true"],
+ ['health comparison native max bound','max<entry.character.hp','max<0'],
+ ['health comparison detects differences','snapshot[key]!==sheet[key]','false'],
+ ['health comparison signature pins live sheet','JSON.stringify([campaign.id,encounter,member,entry])','JSON.stringify([campaign.id,encounter,member])'],
+]],['group-attack',[
  ['private attack record requires timeline capacity','(session.events??[]).length>=20','(session.events??[]).length>=21'],
  ['private attack record preserves byte limit','new TextEncoder().encode(notes).length>2048','new TextEncoder().encode(notes).length>4096'],
  ['private attack record uses explicit session identity','session:session.id','session:0'],

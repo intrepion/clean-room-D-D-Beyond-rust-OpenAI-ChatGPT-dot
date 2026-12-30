@@ -1,0 +1,15 @@
+// Explicit GM comparison only: an encounter snapshot has no durable sheet link.
+function health(hp,max,vitality={},tracking=true){
+ return {hp,max,temporary:vitality.temporary_hp??0,successes:vitality.successes??0,failures:vitality.failures??0,stable:vitality.stable??false,dead:vitality.dead??false,tracking};
+}
+export function encounterHealthReview(collection,campaignId,encounterId,participantId,memberId,deriveMax){
+ const campaign=collection.campaigns.campaigns.find(c=>c.id===campaignId),encounter=campaign?.encounters.find(e=>e.id===encounterId);
+ const participant=encounter?.participants.find(p=>p.id===participantId&&p.source==='Character snapshot');
+ const member=campaign?.party?.find(m=>m.id===memberId),entry=collection.characters.find(c=>c.id===member?.character_id);
+ if(!campaign||!encounter||!participant||!member||!entry) return null;
+ const max=deriveMax(entry.character);
+ if(!Number.isInteger(max)||max<1||max<entry.character.hp)throw Error('Native character maximum HP unavailable.');
+ const snapshot=health(participant.hp,participant.max_hp,participant.vitality,participant.death_saves===true);
+ const sheet=health(entry.character.hp,max,entry.character.combat);
+ return {signature:JSON.stringify([campaign.id,encounter,member,entry]),participant:{id:participant.id,name:participant.name,health:snapshot},character:{member:member.id,id:entry.id,name:entry.character.name,health:sheet},different:Object.keys(snapshot).some(key=>snapshot[key]!==sheet[key])};
+}
