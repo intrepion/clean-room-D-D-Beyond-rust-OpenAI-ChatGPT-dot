@@ -2194,3 +2194,21 @@ test('reviewed group saves record one private session event without leaking or e
  await page.locator('#player-preview-toggle').click();const player=await page.locator('#player-preview').textContent();expect(player).not.toContain('PRIVATE-guard');expect(player).not.toContain('Group strength saves');
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();expect(await read()).toEqual(after);await saves.locator('summary').click();await expect(record).toBeDisabled();
 });
+
+test('ordinary group attacks use native independent kept dice and explicit AC, never damage targets',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Attack review');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative,ac] of [['Guard','20','15'],['Guard','15','15'],['Other','10','13'],['Mote','5','15']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.locator('#participant-ac').fill(ac);await page.getByRole('button',{name:'Add participant'}).click()}
+ await page.locator('#encounter-start').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),roster=before.campaigns.campaigns[0].encounters[0].participants,[a,b,c,d]=roster.map(p=>p.id);
+ const panel=page.locator('#group-attack-panel'),review=page.locator('#group-attack-review'),results=page.locator('#group-attack-results');
+ const label=id=>roster.find(p=>p.id===id).name+' (#'+id+')',target=id=>page.getByRole('checkbox',{name:'Attack target '+label(id),exact:true}),mod=id=>page.getByRole('spinbutton',{name:'Attack modifier for '+label(id),exact:true}),ac=id=>page.getByRole('spinbutton',{name:'Attack effective AC for '+label(id),exact:true}),mode=id=>page.getByRole('combobox',{name:'Attack roll mode for '+label(id),exact:true});
+ await panel.locator('summary').click();await expect(review).toBeDisabled();
+ for(const p of roster){await target(p.id).check();await expect(ac(p.id)).toHaveValue(String(p.ac))}
+ await mod(a).fill('100');await mod(b).fill('-100');await mod(c).fill('2');await mod(d).fill('1');await mode(c).selectOption('advantage');await mode(d).selectOption('disadvantage');await ac(c).fill('41');await expect(review).toBeDisabled();await ac(c).fill('15');await expect(review).toBeEnabled();
+ await page.evaluate(()=>{window.groupAttackCalls=0;crypto.getRandomValues=a=>{a.set([[0],[19],[6,12],[12,19]][window.groupAttackCalls++]);return a}});
+ await review.click();await expect(results).toContainText('Guard (#'+a+') · normal [1] kept 1 +100 = 101 · miss vs AC 15');await expect(results).toContainText('Guard (#'+b+') · normal [20] kept 20 -100 = -80 · critical vs AC 15');await expect(results).toContainText('Other (#'+c+') · advantage [7, 13] kept 13 +2 = 15 · hit vs AC 15');await expect(results).toContainText('Mote (#'+d+') · disadvantage [13, 20] kept 13 +1 = 14 · miss vs AC 15');expect(await page.evaluate(()=>window.groupAttackCalls)).toBe(4);expect(await read()).toEqual(before);
+ await ac(c).fill('16');await expect(results.locator('li')).toHaveCount(0);await page.locator('#encounter-next').click();await expect(target(a)).not.toBeChecked();await expect(review).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await panel.locator('summary').click();await target(a).check();await mod(a).fill('1');await page.evaluate(()=>{crypto.getRandomValues=a=>{a.fill(13);return a}});
+ const offlineBefore=await read();await review.click();await expect(results).toContainText('normal [14] kept 14 +1 = 15 · hit vs AC 15');expect(await read()).toEqual(offlineBefore);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

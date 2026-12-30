@@ -1,0 +1,19 @@
+// Ordinary attacks only: no inferred features, cover, damage or conditions.
+export function groupAttackReview(campaign,e,targets,roll){
+ if(!e||e.completion||targets.length===0||targets.length>10)throw Error('Choose an active encounter and 1–10 targets.');
+ if(new Set(targets.map(t=>t.id)).size!==targets.length)throw Error('Targets must be distinct.');
+ const plans=targets.map(t=>{
+  const p=e.participants.find(p=>p.id===t.id),bonus=Number(t.bonus),ac=Number(t.ac);
+  if(!p||t.bonus===''||t.ac===''||!Number.isInteger(bonus)||bonus< -100||bonus>100||!Number.isInteger(ac)||ac<1||ac>40||!['normal','advantage','disadvantage'].includes(t.mode))throw Error('Choose each existing target, whole modifier -100 to 100, AC 1–40 and roll mode.');
+  return {id:p.id,name:p.name,bonus,ac,mode:t.mode};
+ });
+ const rows=plans.map(p=>{
+  const samples=p.mode==='normal'?1:2,result=roll({action:'roll',sides:20,count:1,bonus:p.bonus,mode:p.mode},samples);
+  if(!result||!Array.isArray(result.dice)||result.dice.length!==samples||result.dice.some(d=>!Number.isInteger(d)||d<1||d>20))throw Error('Native attack roll unavailable.');
+  const natural=p.mode==='advantage'?Math.max(...result.dice):Math.min(...result.dice);
+  if(result.total!==natural+p.bonus)throw Error('Native attack roll unavailable.');
+  const outcome=natural===1?'miss':natural===20?'critical':result.total>=p.ac?'hit':'miss';
+  return {...p,dice:result.dice,natural,total:result.total,outcome};
+ });
+ return {signature:JSON.stringify([campaign,e,targets]),rows};
+}

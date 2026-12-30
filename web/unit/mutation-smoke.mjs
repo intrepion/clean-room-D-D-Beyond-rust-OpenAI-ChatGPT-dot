@@ -4,7 +4,19 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['group-save',[
+const groups=[['group-attack',[
+ ['group attacks require a selection','targets.length===0||',''],
+ ['group attack bound','targets.length>10','targets.length>11'],
+ ['group attack distinct identities','new Set(targets.map(t=>t.id)).size!==targets.length','false'],
+ ['group attack modifier bound','bonus>100','bonus>101'],
+ ['group attack explicit AC bound','ac>40','ac>41'],
+ ['attack natural 1 always misses',"natural===1?'miss'","natural===1?'hit'"],
+ ['attack natural 20 always critical',"natural===20?'critical'","natural===20?'miss'"],
+ ['attack meets AC exactly',"result.total>=p.ac","result.total>p.ac"],
+ ['attack kept die respects advantage','Math.max(...result.dice)','Math.min(...result.dice)'],
+ ['attack validates native total','result.total!==natural+p.bonus','false'],
+ ['group attack exact encounter signature','JSON.stringify([campaign,e,targets])','JSON.stringify([campaign,e.id,targets])'],
+]],['group-save',[
  ['private save record requires timeline capacity','(session.events??[]).length>=20','(session.events??[]).length>=21'],
  ['private save record preserves byte limit','new TextEncoder().encode(notes).length>2048','new TextEncoder().encode(notes).length>4096'],
  ['private save record uses explicit session identity','session:session.id','session:0'],
