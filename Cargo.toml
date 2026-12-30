@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/rules", "crates/wasm", "crates/cli", "crates/server", "crates/mobile", "crates/desktop"]
 
 [workspace.package]
-version = "0.10.0"
+version = "0.128.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -18,3 +18,8 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Web-only size optimization, benchmarked in docs/wasm-benchmark.md.
+[profile.web-release]
+inherits = "release"
+opt-level = "z"

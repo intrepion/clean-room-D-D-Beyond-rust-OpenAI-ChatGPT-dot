@@ -1,4 +1,11 @@
 use std::error::Error;
+fn optional_setting(name: &str) -> Result<Option<String>, Box<dyn Error>> {
+    match std::env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(_) => Err("Player configuration must be valid UTF-8".into()),
+    }
+}
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let auth = std::env::var("WAYFARER_TOKEN")?;
@@ -9,7 +16,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .unwrap_or_else(|_| "8765".into())
             .parse::<u16>()?,
     ));
-    let ledger = wayfarer_server::Ledger::new(rusqlite::Connection::open(path)?, &auth)?;
+    let player_token = optional_setting("WAYFARER_PLAYER_TOKEN")?;
+    let player_campaign = optional_setting("WAYFARER_PLAYER_CAMPAIGN")?;
+    let player_character = optional_setting("WAYFARER_PLAYER_CHARACTER")?;
+    let player_map = optional_setting("WAYFARER_PLAYER_MAP")?;
+    let ledger = wayfarer_server::Ledger::new(rusqlite::Connection::open(path)?, &auth)?
+        .configure_player(
+            player_token.as_deref(),
+            player_campaign.as_deref(),
+            player_character.as_deref(),
+            player_map.as_deref(),
+        )?;
     let listener = tokio::net::TcpListener::bind(address).await?;
     println!(
         "Wayfarer local snapshot service: http://{}",

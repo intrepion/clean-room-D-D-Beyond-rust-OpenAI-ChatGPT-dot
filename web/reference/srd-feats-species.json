@@ -1,0 +1,412 @@
+{
+  "source": "SRD 5.2.1",
+  "feats": [
+    {
+      "name": "Alert",
+      "category": "Origin",
+      "page": 87,
+      "prerequisite": "None",
+      "summary": "Add proficiency to initiative; after rolling, a willing ally can swap initiative with you.",
+      "repeatable": false,
+      "support": "Partial: initiative proficiency from guided Criminal or validated Alert advancement; initiative swap manual"
+    },
+    {
+      "name": "Magic Initiate",
+      "category": "Origin",
+      "page": 87,
+      "prerequisite": "None",
+      "summary": "Choose two cantrips and one level-1 spell from a single Cleric, Druid or Wizard list; limited free casting and spell choice changes. Repeatable for different spell lists.",
+      "repeatable": true,
+      "support": "Manual"
+    },
+    {
+      "name": "Savage Attacker",
+      "category": "Origin",
+      "page": 87,
+      "prerequisite": "None",
+      "summary": "Once per turn on a weapon hit, roll its damage dice twice and use either result.",
+      "repeatable": false,
+      "support": "Validated nonrepeatable advancement choice; damage dice choice manual"
+    },
+    {
+      "name": "Skilled",
+      "category": "Origin",
+      "page": 87,
+      "prerequisite": "None",
+      "summary": "Choose three skill or tool proficiencies in any combination.",
+      "repeatable": true,
+      "support": "Partial: choose three distinct previously untrained skills; repeated choices allowed for different skills; mixed tool choices manual"
+    },
+    {
+      "name": "Ability Score Improvement",
+      "category": "General",
+      "page": 87,
+      "prerequisite": "Level 4+",
+      "summary": "Increase one score by two or two by one, to a maximum of 20.",
+      "repeatable": true,
+      "support": "Automatic when claimed through the guided ASI decision"
+    },
+    {
+      "name": "Grappler",
+      "category": "General",
+      "page": 87,
+      "prerequisite": "Level 4+, Strength or Dexterity 13+",
+      "summary": "Increase Strength or Dexterity by one (max 20); combine unarmed damage and grappling and improve attacks and movement with grappled targets.",
+      "repeatable": false,
+      "support": "Partial: score increase and prerequisite through guided Grappler decision"
+    },
+    {
+      "name": "Archery",
+      "category": "Fighting Style",
+      "page": 87,
+      "prerequisite": "Fighting Style feature",
+      "summary": "Gain +2 on ranged weapon attack rolls.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Defense",
+      "category": "Fighting Style",
+      "page": 88,
+      "prerequisite": "Fighting Style feature",
+      "summary": "Gain +1 AC while wearing armor.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Great Weapon Fighting",
+      "category": "Fighting Style",
+      "page": 88,
+      "prerequisite": "Fighting Style feature",
+      "summary": "Treat damage die results of one or two as three while using an eligible two-handed melee weapon.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Two-Weapon Fighting",
+      "category": "Fighting Style",
+      "page": 88,
+      "prerequisite": "Fighting Style feature",
+      "summary": "Add your ability modifier to the extra Light-weapon attack if not already added.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Boon of Combat Prowess",
+      "category": "Epic Boon",
+      "page": 88,
+      "prerequisite": "Level 19+",
+      "summary": "Increase a score by one (max 30); turn a missed attack into a hit, once before the start of your next turn.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Boon of Dimensional Travel",
+      "category": "Epic Boon",
+      "page": 88,
+      "prerequisite": "Level 19+",
+      "summary": "Increase a score by one (max 30); teleport up to 30 feet after an Attack or Magic action.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Boon of Fate",
+      "category": "Epic Boon",
+      "page": 88,
+      "prerequisite": "Level 19+",
+      "summary": "Increase a score by one (max 30); apply a limited 2d4 bonus or penalty to a D20 Test.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Boon of Irresistible Offense",
+      "category": "Epic Boon",
+      "page": 88,
+      "prerequisite": "Level 19+",
+      "summary": "Increase Strength or Dexterity by one (max 30), ignore certain physical resistances and deal extra damage on a natural 20.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Boon of Spell Recall",
+      "category": "Epic Boon",
+      "page": 88,
+      "prerequisite": "Level 19+, Spellcasting feature",
+      "summary": "Increase Intelligence, Wisdom or Charisma by one (max 30); a chance to retain level 1–4 slots when casting.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Boon of the Night Spirit",
+      "category": "Epic Boon",
+      "page": 88,
+      "prerequisite": "Level 19+",
+      "summary": "Increase a score by one (max 30); gain invisibility and broad resistance in dim light or darkness.",
+      "repeatable": false,
+      "support": "Manual"
+    },
+    {
+      "name": "Boon of Truesight",
+      "category": "Epic Boon",
+      "page": 88,
+      "prerequisite": "Level 19+",
+      "summary": "Increase a score by one (max 30); gain truesight out to 60 feet.",
+      "repeatable": false,
+      "support": "Manual"
+    }
+  ],
+  "species": [
+    {
+      "id": "dragonborn",
+      "name": "Dragonborn",
+      "traits": [
+        {
+          "name": "Draconic Ancestry",
+          "page": 84,
+          "summary": "Select a draconic ancestor; its damage type governs breath and resistance.",
+          "support": "Manual"
+        },
+        {
+          "name": "Breath Weapon",
+          "page": 84,
+          "summary": "Replace an attack with an area breath weapon; damage and uses scale with level and proficiency.",
+          "support": "Manual"
+        },
+        {
+          "name": "Damage Resistance",
+          "page": 84,
+          "summary": "Resist the damage type of the chosen ancestry.",
+          "support": "Manual"
+        },
+        {
+          "name": "Darkvision",
+          "page": 84,
+          "summary": "See in darkness out to 60 feet.",
+          "support": "Derived vision range in guided origin; visibility adjudicated manually"
+        },
+        {
+          "name": "Draconic Flight",
+          "page": 84,
+          "summary": "At character level 5, gain limited temporary flight through spectral wings.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "dwarf",
+      "name": "Dwarf",
+      "traits": [
+        {
+          "name": "Darkvision",
+          "page": 84,
+          "summary": "See in darkness out to 120 feet.",
+          "support": "Derived vision range in guided origin; visibility adjudicated manually"
+        },
+        {
+          "name": "Dwarven Resilience",
+          "page": 84,
+          "summary": "Resist poison damage and gain advantage on saves against becoming Poisoned.",
+          "support": "Manual"
+        },
+        {
+          "name": "Dwarven Toughness",
+          "page": 84,
+          "summary": "Maximum HP increases by one per character level.",
+          "support": "Automatic in guided origin"
+        },
+        {
+          "name": "Stonecunning",
+          "page": 84,
+          "summary": "Limited Tremorsense while on or touching stone.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "elf",
+      "name": "Elf",
+      "traits": [
+        {
+          "name": "Darkvision",
+          "page": 84,
+          "summary": "Typically 60 feet; Drow lineage extends it to 120 feet.",
+          "support": "Derived vision range in guided origin; visibility adjudicated manually"
+        },
+        {
+          "name": "Elven Lineage",
+          "page": 85,
+          "summary": "Choose Drow, High Elf or Wood Elf for different magic and movement or vision traits.",
+          "support": "Partial: lineage speed and darkvision only"
+        },
+        {
+          "name": "Fey Ancestry",
+          "page": 85,
+          "summary": "Advantage on saves to avoid or end the Charmed condition.",
+          "support": "Manual"
+        },
+        {
+          "name": "Keen Senses",
+          "page": 85,
+          "summary": "Choose Insight, Perception or Survival proficiency.",
+          "support": "Manual"
+        },
+        {
+          "name": "Trance",
+          "page": 85,
+          "summary": "Meditate rather than sleep; a four-hour trance can complete a long rest.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "gnome",
+      "name": "Gnome",
+      "traits": [
+        {
+          "name": "Darkvision",
+          "page": 85,
+          "summary": "See in darkness out to 60 feet.",
+          "support": "Derived vision range in guided origin; visibility adjudicated manually"
+        },
+        {
+          "name": "Gnomish Cunning",
+          "page": 85,
+          "summary": "Advantage on Intelligence, Wisdom and Charisma saving throws.",
+          "support": "Manual"
+        },
+        {
+          "name": "Gnomish Lineage",
+          "page": 85,
+          "summary": "Choose Forest Gnome magic or Rock Gnome cantrips and magical devices.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "goliath",
+      "name": "Goliath",
+      "traits": [
+        {
+          "name": "Giant Ancestry",
+          "page": 85,
+          "summary": "Choose one of six supernatural giant-derived benefits with limited uses.",
+          "support": "Manual"
+        },
+        {
+          "name": "Large Form",
+          "page": 86,
+          "summary": "At character level 5, temporarily become Large and gain movement and Strength-check benefits.",
+          "support": "Manual"
+        },
+        {
+          "name": "Powerful Build",
+          "page": 86,
+          "summary": "Improved carrying capacity and advantage when escaping a grapple.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "halfling",
+      "name": "Halfling",
+      "traits": [
+        {
+          "name": "Brave",
+          "page": 86,
+          "summary": "Advantage on saves to avoid or end the Frightened condition.",
+          "support": "Manual"
+        },
+        {
+          "name": "Halfling Nimbleness",
+          "page": 86,
+          "summary": "Move through spaces occupied by creatures larger than you.",
+          "support": "Manual"
+        },
+        {
+          "name": "Luck",
+          "page": 86,
+          "summary": "Reroll a natural 1 on a D20 Test and use the new result.",
+          "support": "Manual"
+        },
+        {
+          "name": "Naturally Stealthy",
+          "page": 86,
+          "summary": "Hide even when only obscured by a creature at least one size larger.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "human",
+      "name": "Human",
+      "traits": [
+        {
+          "name": "Resourceful",
+          "page": 86,
+          "summary": "Gain a single Heroic Inspiration on completing a long rest.",
+          "support": "Automatic in guided origin"
+        },
+        {
+          "name": "Skillful",
+          "page": 86,
+          "summary": "Choose one additional skill proficiency.",
+          "support": "Manual"
+        },
+        {
+          "name": "Versatile",
+          "page": 86,
+          "summary": "Choose an additional Origin feat.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "orc",
+      "name": "Orc",
+      "traits": [
+        {
+          "name": "Darkvision",
+          "page": 86,
+          "summary": "See in darkness out to 120 feet.",
+          "support": "Derived vision range in guided origin; visibility adjudicated manually"
+        },
+        {
+          "name": "Adrenaline Rush",
+          "page": 86,
+          "summary": "Limited bonus-action Dash that grants temporary HP; recharges on short or long rest.",
+          "support": "Manual"
+        },
+        {
+          "name": "Relentless Endurance",
+          "page": 86,
+          "summary": "Once per long rest, drop to 1 HP instead of 0 if not killed outright.",
+          "support": "Manual"
+        }
+      ]
+    },
+    {
+      "id": "tiefling",
+      "name": "Tiefling",
+      "traits": [
+        {
+          "name": "Darkvision",
+          "page": 86,
+          "summary": "See in darkness out to 60 feet.",
+          "support": "Derived vision range in guided origin; visibility adjudicated manually"
+        },
+        {
+          "name": "Fiendish Legacy",
+          "page": 86,
+          "summary": "Choose Abyssal, Chthonic or Infernal legacy for resistance and magic at levels 1, 3 and 5.",
+          "support": "Manual"
+        },
+        {
+          "name": "Otherworldly Presence",
+          "page": 86,
+          "summary": "Know Thaumaturgy using the ability chosen for your legacy.",
+          "support": "Manual"
+        }
+      ]
+    }
+  ]
+}

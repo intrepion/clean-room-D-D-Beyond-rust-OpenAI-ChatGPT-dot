@@ -1,4 +1,4 @@
-//! Single-class SRD 5.2.1 spellcasting: slots, spell index, casting and concentration.
+//! Starting-class spellbook and multiclass slot planning for SRD 5.2.1 spellcasting: slots, spell index, casting and concentration.
 //! Actual spell effects remain adjudicated at the table.
 use crate::{Character, Class, modifier};
 use serde::Serialize;
@@ -8,11 +8,35 @@ pub use catalog::SPELLS;
 pub struct SpellDef {
     pub name: &'static str,
     pub level: u8,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub school: &'static str,
     pub concentration: bool,
     pub ritual: bool,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub material: bool,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub classes: &'static [Class],
+    #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+    classes_mask: u16,
+}
+// This bitset is internal to one compiled version, never serialized.
+const fn class_mask(classes: &[Class]) -> u16 {
+    let mut mask = 0;
+    let mut i = 0;
+    while i < classes.len() {
+        mask |= 1u16 << classes[i] as u8;
+        i += 1;
+    }
+    mask
+}
+impl SpellDef {
+    pub fn supports_class(&self, class: Class) -> bool {
+        #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+        let mask = class_mask(self.classes);
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        let mask = self.classes_mask;
+        mask & (1u16 << class as u8) != 0
+    }
 }
 pub const FULL_SLOTS: [[u8; 9]; 20] = [
     [2, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -44,8 +68,8 @@ pub struct Casting {
     pub slots: [u8; 9],
     pub pact: bool,
 }
-pub fn casting(c: &Character) -> Option<Casting> {
-    let level = c.progression.level;
+fn base_casting(c: &Character) -> Option<Casting> {
+    let level = c.primary_level();
     let i = usize::from(level.checked_sub(1)?);
     let (ability, slots, pact) = match c.class {
         Class::Bard | Class::Sorcerer => (5, *FULL_SLOTS.get(i)?, false),
@@ -56,30 +80,80 @@ pub fn casting(c: &Character) -> Option<Casting> {
             *FULL_SLOTS.get(i / 2)?,
             false,
         ),
-        Class::Warlock => {
-            let mut slots = [0; 9];
-            let slot_level = ((i / 2) + 1).min(5);
-            slots[slot_level - 1] = if level == 1 {
-                1
-            } else if level < 11 {
-                2
-            } else if level < 17 {
-                3
-            } else {
-                4
-            };
-            (5, slots, true)
-        }
+        Class::Warlock => (5, pact_slots(level), true),
         _ => return None,
     };
     let attack = modifier(c.scores[ability]) + c.progression.proficiency();
     Some(Casting {
         ability,
-        attack,
-        dc: 8 + attack,
+        attack: attack
+            + c.combat
+                .modifier_bonus(crate::combat::ModifierTarget::SpellAttack, None),
+        dc: 8
+            + attack
+            + c.combat
+                .modifier_bonus(crate::combat::ModifierTarget::SpellDc, None),
         slots,
         pact,
     })
+}
+
+fn pact_slots(level: u8) -> [u8; 9] {
+    let mut slots = [0; 9];
+    if level > 0 {
+        let index = usize::from((level - 1) / 2).min(4);
+        slots[index] = if level == 1 {
+            1
+        } else if level < 11 {
+            2
+        } else if level < 17 {
+            3
+        } else {
+            4
+        };
+    }
+    slots
+}
+
+/// SRD 5.2.1 pp. 25–26: ordinary spell slots and distinct Pact Magic
+/// capacities. Secondary class spell selection remains manual.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct MulticlassSlots {
+    pub regular: [u8; 9],
+    pub pact: [u8; 9],
+}
+pub fn multiclass_slots(c: &Character) -> Option<MulticlassSlots> {
+    if !c.secondary_spellcasting() {
+        return None;
+    }
+    let mut level = 0u8;
+    for (class, levels) in std::iter::once((c.class, c.primary_level()))
+        .chain(c.secondary_classes.iter().map(|a| (a.class, a.level)))
+    {
+        level = level.saturating_add(match class {
+            Class::Bard | Class::Cleric | Class::Druid | Class::Sorcerer | Class::Wizard => levels,
+            Class::Paladin | Class::Ranger => levels.div_ceil(2),
+            _ => 0,
+        });
+    }
+    Some(MulticlassSlots {
+        regular: level
+            .checked_sub(1)
+            .and_then(|i| FULL_SLOTS.get(usize::from(i)))
+            .copied()
+            .unwrap_or([0; 9]),
+        pact: pact_slots(c.class_level(Class::Warlock)),
+    })
+}
+
+pub fn casting(c: &Character) -> Option<Casting> {
+    let mut profile = base_casting(c)?;
+    if !profile.pact
+        && let Some(plan) = multiclass_slots(c)
+    {
+        profile.slots = plan.regular;
+    }
+    Some(profile)
 }
 
 use crate::Error;
@@ -100,18 +174,20 @@ const WARLOCK_PREP: [u8; 20] = [
     2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15,
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct SpellChoice {
     pub name: String,
     pub prepared: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+}
+compact_record! {
+#[derive(Default)]
+#[serde(default)]
 pub struct Spellbook {
     pub entries: Vec<SpellChoice>,
     pub spent: [u8; 9],
     pub concentration: Option<String>,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SpellView {
@@ -127,7 +203,7 @@ fn lookup(name: &str) -> Result<&'static SpellDef, Error> {
     SPELLS
         .iter()
         .find(|s| s.name == name)
-        .ok_or(Error::Invalid("Unknown SRD spell"))
+        .ok_or(invalid!("Unknown SRD spell"))
 }
 fn highest_slot(casting: Casting) -> u8 {
     casting
@@ -150,8 +226,8 @@ fn quotas(class: Class, level: u8) -> (u8, u8) {
     }
 }
 fn eligible(c: &Character, spell: &SpellDef) -> bool {
-    casting(c).is_some_and(|profile| {
-        spell.classes.contains(&c.class) && spell.level <= highest_slot(profile)
+    base_casting(c).is_some_and(|profile| {
+        spell.supports_class(c.class) && spell.level <= highest_slot(profile)
     })
 }
 fn counts(c: &Character) -> (u8, u8) {
@@ -173,7 +249,7 @@ fn counts(c: &Character) -> (u8, u8) {
 pub fn view(c: &Character) -> Option<SpellView> {
     let casting = casting(c)?;
     let (prepared, cantrips) = counts(c);
-    let (prepared_limit, cantrip_limit) = quotas(c.class, c.progression.level);
+    let (prepared_limit, cantrip_limit) = quotas(c.class, c.primary_level());
     Some(SpellView {
         casting,
         remaining: std::array::from_fn(|i| casting.slots[i].saturating_sub(c.spellbook.spent[i])),
@@ -181,29 +257,29 @@ pub fn view(c: &Character) -> Option<SpellView> {
         cantrips,
         prepared_limit,
         cantrip_limit,
-        highest_slot: highest_slot(casting),
+        highest_slot: highest_slot(base_casting(c)?),
     })
 }
 pub fn validate(c: &Character) -> Result<(), Error> {
     let b = &c.spellbook;
     if b.entries.len() > SPELLS.len() {
-        return Err(Error::Invalid("Spellbook is too large"));
+        return Err(invalid!("Spellbook is too large"));
     }
     let mut names = std::collections::BTreeSet::new();
     for e in &b.entries {
         lookup(&e.name)?;
         if !names.insert(&e.name) {
-            return Err(Error::Invalid("Duplicate spellbook entry"));
+            return Err(invalid!("Duplicate spellbook entry"));
         }
     }
     let slots = casting(c).map_or([0; 9], |s| s.slots);
     if b.spent.iter().zip(slots).any(|(&spent, max)| spent > max) {
-        return Err(Error::Invalid("Spell slots spent exceed capacity"));
+        return Err(invalid!("Spell slots spent exceed capacity"));
     }
     if let Some(name) = &b.concentration {
         let spell = lookup(name)?;
         if c.hp == 0 || !spell.concentration || !eligible(c, spell) || !names.contains(name) {
-            return Err(Error::Invalid("Invalid concentration spell"));
+            return Err(invalid!("Invalid concentration spell"));
         }
     }
     Ok(())
@@ -243,12 +319,17 @@ pub fn reconcile(c: &mut Character, old_class: Class) {
     }
 }
 pub fn rest(c: &mut Character, long: bool) {
+    c.combat.refresh_resources(long);
     if long || casting(c).is_some_and(|p| p.pact) {
         c.spellbook.spent = [0; 9];
     }
 }
 #[derive(Debug, Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(
+    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
+    serde(tag = "operation")
+)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
     Add {
         name: String,
@@ -259,6 +340,9 @@ pub enum Change {
     Prepare {
         name: String,
         prepared: bool,
+    },
+    SetPrepared {
+        names: Vec<String>,
     },
     Cast {
         name: String,
@@ -274,7 +358,7 @@ fn entry_index(c: &Character, name: &str) -> Result<usize, Error> {
         .entries
         .iter()
         .position(|e| e.name == name)
-        .ok_or(Error::Invalid("Spell is not in the ledger"))
+        .ok_or(invalid!("Spell is not in the ledger"))
 }
 pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
     c.validate()?;
@@ -283,12 +367,10 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         Change::Add { name } => {
             let s = lookup(&name)?;
             if !eligible(&next, s) {
-                return Err(Error::Invalid(
-                    "Spell is not available for this class and level",
-                ));
+                return Err(invalid!("Spell is not available for this class and level",));
             }
             if next.spellbook.entries.iter().any(|e| e.name == name) {
-                return Err(Error::Invalid("Spell is already in the ledger"));
+                return Err(invalid!("Spell is already in the ledger"));
             }
             next.spellbook.entries.push(SpellChoice {
                 name,
@@ -306,15 +388,30 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             let i = entry_index(&next, &name)?;
             let s = lookup(&name)?;
             if prepared && !eligible(&next, s) {
-                return Err(Error::Invalid(
-                    "Spell is not available for this class and level",
-                ));
+                return Err(invalid!("Spell is not available for this class and level",));
             }
             next.spellbook.entries[i].prepared = prepared;
             let (p, k) = counts(&next);
-            let (pl, kl) = quotas(next.class, next.progression.level);
+            let (pl, kl) = quotas(next.class, next.primary_level());
             if prepared && (p > pl || k > kl) {
-                return Err(Error::Invalid("Prepared spell or cantrip limit exceeded"));
+                return Err(invalid!("Prepared spell or cantrip limit exceeded"));
+            }
+        }
+        Change::SetPrepared { names } => {
+            for entry in &mut next.spellbook.entries {
+                entry.prepared = false;
+            }
+            for name in names {
+                let i = entry_index(&next, &name)?;
+                if next.spellbook.entries[i].prepared || !eligible(&next, lookup(&name)?) {
+                    return Err(invalid!("Duplicate or unavailable prepared spell"));
+                }
+                next.spellbook.entries[i].prepared = true;
+            }
+            let (p, k) = counts(&next);
+            let (pl, kl) = quotas(next.class, next.primary_level());
+            if p > pl || k > kl {
+                return Err(invalid!("Prepared spell or cantrip limit exceeded"));
             }
         }
         Change::Cast {
@@ -325,44 +422,40 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         } => {
             let i = entry_index(&next, &name)?;
             let s = lookup(&name)?;
-            let profile = casting(&next).ok_or(Error::Invalid("Class has no base spellcasting"))?;
+            let profile = casting(&next).ok_or(invalid!("Class has no base spellcasting"))?;
             if next.hp == 0 || !eligible(&next, s) {
-                return Err(Error::Invalid(
-                    "Spell cannot be cast at this class, level or HP",
-                ));
+                return Err(invalid!("Spell cannot be cast at this class, level or HP",));
             }
             let (p, k) = counts(&next);
-            let (pl, kl) = quotas(next.class, next.progression.level);
+            let (pl, kl) = quotas(next.class, next.primary_level());
             if p > pl || k > kl {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Adjust prepared spells to the current class limits",
                 ));
             }
             if !next.spellbook.entries[i].prepared && !(ritual && next.class == Class::Wizard) {
-                return Err(Error::Invalid("Spell is not prepared"));
+                return Err(invalid!("Spell is not prepared"));
             }
             if s.concentration && next.spellbook.concentration.is_some() && !replace_concentration {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Confirm replacement of the active concentration spell",
                 ));
             }
             if ritual {
                 if !s.ritual || slot != 0 {
-                    return Err(Error::Invalid(
-                        "Ritual requires a ritual spell and no spell slot",
-                    ));
+                    return Err(invalid!("Ritual requires a ritual spell and no spell slot",));
                 }
             } else if s.level == 0 {
                 if slot != 0 {
-                    return Err(Error::Invalid("Cantrips use no spell slot"));
+                    return Err(invalid!("Cantrips use no spell slot"));
                 }
             } else {
                 if !(s.level..=9).contains(&slot) {
-                    return Err(Error::Invalid("Choose an eligible spell slot"));
+                    return Err(invalid!("Choose an eligible spell slot"));
                 }
                 let index = usize::from(slot - 1);
                 if next.spellbook.spent[index] >= profile.slots[index] {
-                    return Err(Error::Invalid("No slot remaining at this level"));
+                    return Err(invalid!("No slot remaining at this level"));
                 }
                 next.spellbook.spent[index] += 1;
             }
@@ -373,7 +466,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         Change::EndConcentration => next.spellbook.concentration = None,
         Change::FinishShortRest => {
             if next.hp == 0 {
-                return Err(Error::Invalid("Short rest requires at least 1 HP"));
+                return Err(invalid!("Short rest requires at least 1 HP"));
             }
             rest(&mut next, false);
         }

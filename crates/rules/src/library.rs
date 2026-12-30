@@ -4,164 +4,221 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Rule {
     pub key: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub name: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub text: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub term: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub category: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub page: u16,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub end_page: u16,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub related: &'static [&'static str],
 }
-pub const RULES: &[Rule] = &[
-    Rule {
-        key: "d20-checks",
-        name: "D20 checks",
-        text: "Roll a d20 and add the relevant ability modifier and proficiency if applicable. Meet or exceed the DC to succeed. The GM determines which check and DC apply.",
-    },
-    Rule {
-        key: "advantage",
-        name: "Advantage and disadvantage",
-        text: "Roll twice, keeping the higher result for Advantage or lower for Disadvantage. Multiple instances do not stack; both present cancel.",
-    },
-    Rule {
-        key: "critical-hit",
-        name: "Critical hit",
-        text: "A natural 20 attack roll hits regardless of modifiers and rolls attack damage dice twice; fixed modifiers are added once.",
-    },
-    Rule {
-        key: "short-rest",
-        name: "Short rest",
-        text: "An hour of rest starting with at least 1 HP. Spend available Hit Dice, adding Constitution to each roll (minimum 1 HP gained). Some features and Pact Magic recharge.",
-    },
-    Rule {
-        key: "long-rest",
-        name: "Long rest",
-        text: "Eight hours of rest starting with at least 1 HP. Restore HP and spent Hit Dice, reduce Exhaustion by one level, restore resources as their features specify.",
-    },
-    Rule {
-        key: "death-saves",
-        name: "Death saving throws",
-        text: "At 0 HP a living unstable character rolls d20. 10+ succeeds; three successes stabilize and reset counters, three failures kill. Natural 1 counts as two failures; natural 20 restores 1 HP.",
-    },
-    Rule {
-        key: "concentration",
-        name: "Concentration",
-        text: "Maintain one concentration spell at a time. Casting another ends the first. Damage can require a Constitution save (DC 10 or half damage, whichever is higher, capped at 30).",
-    },
-    Rule {
-        key: "blinded",
-        name: "Blinded",
-        text: "Cannot see, automatically fails checks requiring sight, attacks against the creature have Advantage and its attacks have Disadvantage.",
-    },
-    Rule {
-        key: "charmed",
-        name: "Charmed",
-        text: "Cannot attack or harm the charmer; the charmer has Advantage on social ability checks involving the creature.",
-    },
-    Rule {
-        key: "deafened",
-        name: "Deafened",
-        text: "Cannot hear and automatically fails checks requiring hearing.",
-    },
-    Rule {
-        key: "frightened",
-        name: "Frightened",
-        text: "Disadvantage on checks and attacks while the source of fear is in sight; cannot willingly move closer to it.",
-    },
-    Rule {
-        key: "grappled",
-        name: "Grappled",
-        text: "Speed becomes 0. Disadvantage on attacks against targets other than the grappler; movement with the grappler has restrictions.",
-    },
-    Rule {
-        key: "incapacitated",
-        name: "Incapacitated",
-        text: "Cannot take actions, Bonus Actions or Reactions, loses concentration, cannot speak and has Disadvantage on Initiative.",
-    },
-    Rule {
-        key: "invisible",
-        name: "Invisible",
-        text: "Advantage on Initiative and attacks, Disadvantage on attacks against it unless seen; effects requiring sight cannot target it unless seen.",
-    },
-    Rule {
-        key: "paralyzed",
-        name: "Paralyzed",
-        text: "Incapacitated, speed 0, automatically fails Strength and Dexterity saves; attacks against it have Advantage and hits from within 5 feet are critical.",
-    },
-    Rule {
-        key: "petrified",
-        name: "Petrified",
-        text: "Transformed into a solid substance, Incapacitated, speed 0, automatically fails Strength and Dexterity saves, resistance to all damage and immunity to Poisoned.",
-    },
-    Rule {
-        key: "poisoned",
-        name: "Poisoned",
-        text: "Disadvantage on attack rolls and ability checks.",
-    },
-    Rule {
-        key: "prone",
-        name: "Prone",
-        text: "Crawl or spend movement to stand; attacks have Disadvantage. Attacks against it have Advantage from within 5 feet, otherwise Disadvantage.",
-    },
-    Rule {
-        key: "restrained",
-        name: "Restrained",
-        text: "Speed becomes 0, Disadvantage on attacks and Dexterity saves, Advantage on attacks against it.",
-    },
-    Rule {
-        key: "stunned",
-        name: "Stunned",
-        text: "Incapacitated; automatically fails Strength and Dexterity saves, attacks against it have Advantage.",
-    },
-    Rule {
-        key: "unconscious",
-        name: "Unconscious",
-        text: "Incapacitated and prone, speed 0, unaware, drops held items, fails Strength and Dexterity saves, attacks against it have Advantage and hits within 5 feet are critical.",
-    },
-];
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ReferenceKey {
+pub use crate::rule_catalog::RULES;
+compact_data_enum! {
+pub enum ReferenceKey, CompactReferenceKey, "ReferenceKey" {
     Spell { name: String },
     Creature { name: String },
     Weapon { index: usize },
     Rule { key: String },
     Homebrew { id: u32 },
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum HomebrewData {
+}
+compact_data_enum! {
+pub enum HomebrewData, CompactHomebrewData, "HomebrewData" {
     Spell {
         level: u8,
         school: String,
         ritual: bool,
         concentration: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<SpellDetails>,
     },
     Item {
         weight_quarters: u16,
         cost_cp: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<ItemDetails>,
     },
     Creature {
         ac: u8,
         hp: u16,
         initiative: i16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<CreatureDetails>,
+    },
+    Feat {
+        category: FeatCategory,
+        prerequisite: String,
+        repeatable: bool,
     },
     Rule,
+    /// A checked dice expression, optionally mapping a single die to one outcome per line.
+    Roll {
+        sides: u32,
+        count: u8,
+        bonus: i16,
+        mode: crate::RollMode,
+        table: bool,
+    },
+}
+}
+compact_record! {
+pub struct SpellDetails {
+    pub casting_time: String,
+    pub range: String,
+    pub duration: String,
+    pub components: String,
+}
+}
+compact_record! {
+pub struct ItemDetails {
+    pub category: String,
+    pub requires_attunement: bool,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "snake_case")]
+pub enum FeatCategory {
+    Origin,
+    General,
+    FightingStyle,
+    EpicBoon,
+    Other,
+}
+compact_record! {
+pub struct CreatureDetails {
+    pub size: String,
+    pub creature_type: String,
+    pub speed: u16,
+    pub abilities: [u8; 6],
+    pub actions: Vec<CreatureAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legendary_uses: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lair_legendary_uses: Option<u8>,
+}
+}
+compact_record! {
+pub struct CreatureAction {
+    pub name: String,
+    pub effect: String,
+    pub attack_bonus: Option<i16>,
+    pub save: Option<SavePrompt>,
+    pub damage: Option<DamagePrompt>,
+    #[serde(default, skip_serializing_if = "CreatureActionKind::is_action")]
+    pub kind: CreatureActionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recharge_min: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses_per_day: Option<u8>,
+}
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CreatureActionKind {
+    #[default]
+    Action,
+    Trait,
+    BonusAction,
+    Reaction,
+    LegendaryAction,
+}
+impl CreatureActionKind {
+    fn is_action(&self) -> bool {
+        *self == Self::Action
+    }
+}
+compact_record! {
+pub struct SavePrompt {
+    pub ability: u8,
+    pub dc: u8,
+}
+}
+compact_record! {
+pub struct DamagePrompt {
+    pub sides: u32,
+    pub count: u8,
+    pub bonus: i16,
+}
+}
+impl CreatureDetails {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
+        if !["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"].contains(&self.size.as_str())
+            || !crate::text_ok(&self.creature_type, 60)
+            || self.speed > 300
+            || self.abilities.iter().any(|n| !(1..=30).contains(n))
+            || self.actions.len() > 12
+        {
+            return Err(invalid!("Invalid structured creature details"));
+        }
+        let has_legendary = self
+            .actions
+            .iter()
+            .any(|a| a.kind == CreatureActionKind::LegendaryAction);
+        match self.legendary_uses {
+            Some(n)
+                if has_legendary
+                    && (1..=20).contains(&n)
+                    && self
+                        .lair_legendary_uses
+                        .is_none_or(|m| (n..=20).contains(&m)) => {}
+            None if !has_legendary && self.lair_legendary_uses.is_none() => {}
+            _ => return Err(invalid!("Invalid legendary action pool")),
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for action in &self.actions {
+            if !crate::text_ok(&action.name, 80)
+                || !crate::text_ok(&action.effect, 500)
+                || !names.insert(action.name.to_lowercase())
+                || action
+                    .attack_bonus
+                    .is_some_and(|n| !(-100..=100).contains(&n))
+                || action
+                    .save
+                    .as_ref()
+                    .is_some_and(|s| s.ability > 5 || !(1..=40).contains(&s.dc))
+            {
+                return Err(invalid!("Invalid or duplicate creature action"));
+            }
+            if action.recharge_min.is_some_and(|n| !(2..=6).contains(&n))
+                || action.uses_per_day.is_some_and(|n| !(1..=99).contains(&n))
+                || (action.recharge_min.is_some() && action.uses_per_day.is_some())
+            {
+                return Err(invalid!("Invalid creature action usage limit"));
+            }
+            if let Some(d) = &action.damage {
+                crate::dice_samples(d.sides, d.count, d.bonus, &crate::RollMode::Normal)?;
+            }
+        }
+        Ok(())
+    }
+}
+compact_record! {
 pub struct HomebrewEntry {
     pub id: u32,
     pub name: String,
     pub description: String,
     pub data: HomebrewData,
 }
+}
+pub(crate) fn valid_homebrew_text(name: &str, description: &str) -> bool {
+    crate::text_ok(name, 100)
+        && !description.trim().is_empty()
+        && description.chars().count() <= 2000
+        && !description
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t' && c != '\r')
+}
 impl HomebrewEntry {
     fn validate(&self) -> Result<(), Error> {
-        if !crate::text_ok(&self.name, 100)
-            || self.description.trim().is_empty()
-            || self.description.chars().count() > 2000
-            || self
-                .description
-                .chars()
-                .any(|c| c.is_control() && c != '\n' && c != '\t' && c != '\r')
-        {
-            return Err(Error::Invalid(
+        if !valid_homebrew_text(&self.name, &self.description) {
+            return Err(invalid!(
                 "Homebrew name or description outside valid bounds",
             ));
         }
@@ -169,32 +226,80 @@ impl HomebrewEntry {
             HomebrewData::Spell { level, school, .. }
                 if *level > 9 || !crate::text_ok(school, 40) =>
             {
-                Err(Error::Invalid("Invalid homebrew spell"))
+                Err(invalid!("Invalid homebrew spell"))
             }
             HomebrewData::Item {
                 weight_quarters,
                 cost_cp,
+                ..
             } if *weight_quarters > 40000 || *cost_cp > 100000000 => {
-                Err(Error::Invalid("Invalid homebrew item"))
+                Err(invalid!("Invalid homebrew item"))
             }
-            HomebrewData::Creature { ac, hp, initiative }
-                if !(1..=40).contains(ac)
-                    || !(1..=10000).contains(hp)
-                    || !(-30..=30).contains(initiative) =>
+            HomebrewData::Creature {
+                ac, hp, initiative, ..
+            } if !(1..=40).contains(ac)
+                || !(1..=10000).contains(hp)
+                || !(-30..=30).contains(initiative) =>
             {
-                Err(Error::Invalid("Invalid homebrew creature"))
+                Err(invalid!("Invalid homebrew creature"))
+            }
+            HomebrewData::Spell {
+                details: Some(d), ..
+            } if !crate::text_ok(&d.casting_time, 80)
+                || !crate::text_ok(&d.range, 80)
+                || !crate::text_ok(&d.duration, 80)
+                || !crate::text_ok(&d.components, 160) =>
+            {
+                Err(invalid!("Invalid structured spell details"))
+            }
+            HomebrewData::Item {
+                details: Some(d), ..
+            } if !crate::text_ok(&d.category, 80) => {
+                Err(invalid!("Invalid structured item category"))
+            }
+            HomebrewData::Creature {
+                details: Some(d), ..
+            } => d.validate(),
+            HomebrewData::Feat { prerequisite, .. }
+                if !prerequisite.is_empty() && !crate::text_ok(prerequisite, 160) =>
+            {
+                Err(invalid!("Invalid feat prerequisite"))
+            }
+            HomebrewData::Roll {
+                sides,
+                count,
+                bonus,
+                mode,
+                table,
+            } => {
+                crate::dice_samples(*sides, *count, *bonus, mode)?;
+                if *table
+                    && (*count != 1
+                        || *bonus != 0
+                        || *mode != crate::RollMode::Normal
+                        || self.description.lines().count() != *sides as usize
+                        || self
+                            .description
+                            .lines()
+                            .any(|line| !crate::text_ok(line, 100)))
+                {
+                    return Err(invalid!(
+                        "A random table needs one nonblank outcome per face of one unmodified normal die",
+                    ));
+                }
+                Ok(())
             }
             _ => Ok(()),
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Library {
     pub version: u8,
     pub next_id: u32,
     pub bookmarks: Vec<ReferenceKey>,
     pub homebrew: Vec<HomebrewEntry>,
+}
 }
 impl Default for Library {
     fn default() -> Self {
@@ -206,13 +311,66 @@ impl Default for Library {
         }
     }
 }
+compact_record! {
+/// Portable author records only, never characters, campaigns or SRD bookmarks.
+pub struct HomebrewBundle {
+    pub format: String,
+    pub version: u8,
+    pub entries: Vec<HomebrewEntry>,
+    pub bookmarked: Vec<u32>,
+}
+}
+impl HomebrewBundle {
+    fn validate(&self) -> Result<(), Error> {
+        if self.format != "wayfarer-homebrew"
+            || self.version != 1
+            || self.entries.is_empty()
+            || self.entries.len() > 100
+            || self.bookmarked.len() > 100
+        {
+            return Err(invalid!("Invalid homebrew bundle format or capacity"));
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        for entry in &self.entries {
+            if entry.id == 0 || !ids.insert(entry.id) {
+                return Err(invalid!("Invalid or duplicate bundle ID"));
+            }
+            entry.validate()?;
+        }
+        let mut bookmarks = std::collections::BTreeSet::new();
+        if self
+            .bookmarked
+            .iter()
+            .any(|id| !ids.contains(id) || !bookmarks.insert(id))
+        {
+            return Err(invalid!("Invalid or duplicate bundle bookmark"));
+        }
+        Ok(())
+    }
+}
 impl Library {
+    pub fn export_homebrew(&self) -> Result<HomebrewBundle, Error> {
+        self.validate()?;
+        let bundle = HomebrewBundle {
+            format: "wayfarer-homebrew".into(),
+            version: 1,
+            entries: self.homebrew.clone(),
+            bookmarked: self
+                .bookmarks
+                .iter()
+                .filter_map(|key| match key {
+                    ReferenceKey::Homebrew { id } => Some(*id),
+                    _ => None,
+                })
+                .collect(),
+        };
+        bundle.validate()?;
+        Ok(bundle)
+    }
     pub fn contains(&self, key: &ReferenceKey) -> bool {
         match key {
             ReferenceKey::Spell { name } => SPELLS.iter().any(|s| s.name == name),
-            ReferenceKey::Creature { name } => crate::creature_names::CREATURE_NAMES
-                .binary_search(&name.as_str())
-                .is_ok(),
+            ReferenceKey::Creature { name } => crate::creature_names::contains(name),
             ReferenceKey::Weapon { index } => *index < WEAPONS.len(),
             ReferenceKey::Rule { key } => RULES.iter().any(|r| r.key == key),
             ReferenceKey::Homebrew { id } => self.homebrew.iter().any(|e| e.id == *id),
@@ -224,28 +382,46 @@ impl Library {
             || self.bookmarks.len() > 500
             || self.homebrew.len() > 100
         {
-            return Err(Error::Invalid("Library version or capacity invalid"));
+            return Err(invalid!("Library version or capacity invalid"));
         }
         let mut ids = std::collections::BTreeSet::new();
         for e in &self.homebrew {
             if e.id == 0 || e.id >= self.next_id || !ids.insert(e.id) {
-                return Err(Error::Invalid("Invalid or duplicate homebrew ID"));
+                return Err(invalid!("Invalid or duplicate homebrew ID"));
             }
             e.validate()?;
         }
         for (i, key) in self.bookmarks.iter().enumerate() {
             if !self.contains(key) || self.bookmarks[..i].contains(key) {
-                return Err(Error::Invalid("Invalid or duplicate bookmark"));
+                return Err(invalid!("Invalid or duplicate bookmark"));
             }
         }
         Ok(())
     }
+    fn allocate_id(&mut self) -> Result<u32, Error> {
+        let id = self.next_id;
+        self.next_id = id
+            .checked_add(1)
+            .ok_or(invalid!("Homebrew ID space exhausted"))?;
+        Ok(id)
+    }
     pub fn apply(&mut self, change: Change) -> Result<(), Error> {
         let mut next = self.clone();
         match change {
+            Change::Import { bundle } => {
+                bundle.validate()?;
+                for mut entry in bundle.entries {
+                    let old = entry.id;
+                    entry.id = next.allocate_id()?;
+                    if bundle.bookmarked.contains(&old) {
+                        next.bookmarks.push(ReferenceKey::Homebrew { id: entry.id });
+                    }
+                    next.homebrew.push(entry);
+                }
+            }
             Change::Bookmark { key, enabled } => {
                 if !next.contains(&key) {
-                    return Err(Error::Invalid("Unknown reference"));
+                    return Err(invalid!("Unknown reference"));
                 }
                 if enabled {
                     if !next.bookmarks.contains(&key) {
@@ -260,10 +436,7 @@ impl Library {
                 description,
                 data,
             } => {
-                let id = next.next_id;
-                next.next_id = id
-                    .checked_add(1)
-                    .ok_or(Error::Invalid("Homebrew ID space exhausted"))?;
+                let id = next.allocate_id()?;
                 next.homebrew.push(HomebrewEntry {
                     id,
                     name,
@@ -281,7 +454,7 @@ impl Library {
                     .homebrew
                     .iter_mut()
                     .find(|e| e.id == id)
-                    .ok_or(Error::Invalid("Unknown homebrew entry"))?;
+                    .ok_or(invalid!("Unknown homebrew entry"))?;
                 *e = HomebrewEntry {
                     id,
                     name,
@@ -294,7 +467,7 @@ impl Library {
                     .homebrew
                     .iter()
                     .position(|e| e.id == id)
-                    .ok_or(Error::Invalid("Unknown homebrew entry"))?;
+                    .ok_or(invalid!("Unknown homebrew entry"))?;
                 next.homebrew.remove(index);
                 next.bookmarks
                     .retain(|k| *k != ReferenceKey::Homebrew { id });
@@ -306,8 +479,15 @@ impl Library {
     }
 }
 #[derive(Debug, Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(
+    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
+    serde(tag = "operation")
+)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    Import {
+        bundle: HomebrewBundle,
+    },
     Bookmark {
         key: ReferenceKey,
         enabled: bool,

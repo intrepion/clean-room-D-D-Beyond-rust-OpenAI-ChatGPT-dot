@@ -72,8 +72,8 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=moderate
       - run: npx playwright install --with-deps chromium
-      - run: npm run build && npm test
-      - run: npm run build && npm test
+      - run: npm run build && python3 ../scripts/check-web-budget.py && npm test
+      - run: npm run build && python3 ../scripts/check-web-budget.py && npm test
         env:
           WAYFARER_BASE: /clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/
       - run: wc -c dist/generated/*.wasm

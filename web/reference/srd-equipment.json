@@ -1,0 +1,1541 @@
+{
+  "source": "SRD 5.2.1",
+  "items": [
+    {
+      "name": "Ink Pen",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "2 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Acid",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "25 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Jug",
+      "category": "Gear",
+      "weight_hundredths": 400,
+      "weight_label": "4 lb.",
+      "cost": "2 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Alchemist’s Fire",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "50 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Ladder",
+      "category": "Gear",
+      "weight_hundredths": 2500,
+      "weight_label": "25 lb.",
+      "cost": "1 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Ammunition",
+      "category": "Gear",
+      "weight_hundredths": null,
+      "weight_label": "Varies",
+      "cost": "Varies",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Lamp",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "5 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Antitoxin",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "50 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Lantern, Bullseye",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "10 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Arcane Focus",
+      "category": "Gear",
+      "weight_hundredths": null,
+      "weight_label": "Varies",
+      "cost": "Varies",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Lantern, Hooded",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Backpack",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Lock",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "10 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Ball Bearings",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Magnifying Glass",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "100 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Barrel",
+      "category": "Gear",
+      "weight_hundredths": 7000,
+      "weight_label": "70 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Manacles",
+      "category": "Gear",
+      "weight_hundredths": 600,
+      "weight_label": "6 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Basket",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "4 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Map",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Bedroll",
+      "category": "Gear",
+      "weight_hundredths": 700,
+      "weight_label": "7 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Mirror",
+      "category": "Gear",
+      "weight_hundredths": 50,
+      "weight_label": "1/2 lb.",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Bell",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Net",
+      "category": "Gear",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Blanket",
+      "category": "Gear",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "5 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Oil",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Block and Tackle",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Paper",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "2 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Book",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "25 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Parchment",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Bottle, Glass",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Perfume",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Bucket",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "5 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Poison, Basic",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "100 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Burglar’s Pack",
+      "category": "Pack",
+      "weight_hundredths": 4200,
+      "weight_label": "42 lb.",
+      "cost": "16 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Pole",
+      "category": "Gear",
+      "weight_hundredths": 700,
+      "weight_label": "7 lb.",
+      "cost": "5 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Caltrops",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Pot, Iron",
+      "category": "Gear",
+      "weight_hundredths": 1000,
+      "weight_label": "10 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Candle",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Potion of Healing",
+      "category": "Gear",
+      "weight_hundredths": 50,
+      "weight_label": "1/2 lb.",
+      "cost": "50 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Case, Crossbow Bolt",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Pouch",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "5 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Case, Map or Scroll",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Priest’s Pack",
+      "category": "Pack",
+      "weight_hundredths": 2900,
+      "weight_label": "29 lb.",
+      "cost": "33 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Chain",
+      "category": "Gear",
+      "weight_hundredths": 1000,
+      "weight_label": "10 lb.",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Quiver",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Chest",
+      "category": "Gear",
+      "weight_hundredths": 2500,
+      "weight_label": "25 lb.",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Ram, Portable",
+      "category": "Gear",
+      "weight_hundredths": 3500,
+      "weight_label": "35 lb.",
+      "cost": "4 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Climber’s Kit",
+      "category": "Gear",
+      "weight_hundredths": 1200,
+      "weight_label": "12 lb.",
+      "cost": "25 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Rations",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "5 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Clothes, Fine",
+      "category": "Gear",
+      "weight_hundredths": 600,
+      "weight_label": "6 lb.",
+      "cost": "15 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Robe",
+      "category": "Gear",
+      "weight_hundredths": 400,
+      "weight_label": "4 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Clothes, Traveler’s",
+      "category": "Gear",
+      "weight_hundredths": 400,
+      "weight_label": "4 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Rope",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Component Pouch",
+      "category": "Gear",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "25 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Sack",
+      "category": "Gear",
+      "weight_hundredths": 50,
+      "weight_label": "1/2 lb.",
+      "cost": "1 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Costume",
+      "category": "Gear",
+      "weight_hundredths": 400,
+      "weight_label": "4 lb.",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Scholar’s Pack",
+      "category": "Pack",
+      "weight_hundredths": 2200,
+      "weight_label": "22 lb.",
+      "cost": "40 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Crowbar",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Shovel",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Diplomat’s Pack",
+      "category": "Pack",
+      "weight_hundredths": 3900,
+      "weight_label": "39 lb.",
+      "cost": "39 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Signal Whistle",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "5 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Druidic Focus",
+      "category": "Gear",
+      "weight_hundredths": null,
+      "weight_label": "Varies",
+      "cost": "Varies",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Spell Scroll (Cantrip)",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "30 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Dungeoneer’s Pack",
+      "category": "Pack",
+      "weight_hundredths": 5500,
+      "weight_label": "55 lb.",
+      "cost": "12 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Spell Scroll (Level 1)",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "50 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Entertainer’s Pack",
+      "category": "Pack",
+      "weight_hundredths": 5850,
+      "weight_label": "58½ lb.",
+      "cost": "40 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Spikes, Iron",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Explorer’s Pack",
+      "category": "Pack",
+      "weight_hundredths": 5500,
+      "weight_label": "55 lb.",
+      "cost": "10 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Spyglass",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1,000 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Flask",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "2 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "String",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Grappling Hook",
+      "category": "Gear",
+      "weight_hundredths": 400,
+      "weight_label": "4 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Tent",
+      "category": "Gear",
+      "weight_hundredths": 2000,
+      "weight_label": "20 lb.",
+      "cost": "2 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Healer’s Kit",
+      "category": "Gear",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Tinderbox",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "5 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Holy Symbol",
+      "category": "Gear",
+      "weight_hundredths": null,
+      "weight_label": "Varies",
+      "cost": "Varies",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Torch",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1 CP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Holy Water",
+      "category": "Gear",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "25 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Vial",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Hunting Trap",
+      "category": "Gear",
+      "weight_hundredths": 2500,
+      "weight_label": "25 lb.",
+      "cost": "5 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Waterskin",
+      "category": "Gear",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb. (full)",
+      "cost": "2 SP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Ink",
+      "category": "Gear",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "10 GP",
+      "page": 95,
+      "requires_attunement": false
+    },
+    {
+      "name": "Padded Armor",
+      "category": "Armor",
+      "weight_hundredths": 800,
+      "weight_label": "8 lb.",
+      "cost": "5 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Leather Armor",
+      "category": "Armor",
+      "weight_hundredths": 1000,
+      "weight_label": "10 lb.",
+      "cost": "10 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Studded Leather Armor",
+      "category": "Armor",
+      "weight_hundredths": 1300,
+      "weight_label": "13 lb.",
+      "cost": "45 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Hide Armor",
+      "category": "Armor",
+      "weight_hundredths": 1200,
+      "weight_label": "12 lb.",
+      "cost": "10 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Chain Shirt",
+      "category": "Armor",
+      "weight_hundredths": 2000,
+      "weight_label": "20 lb.",
+      "cost": "50 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Scale Mail",
+      "category": "Armor",
+      "weight_hundredths": 4500,
+      "weight_label": "45 lb.",
+      "cost": "50 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Breastplate",
+      "category": "Armor",
+      "weight_hundredths": 2000,
+      "weight_label": "20 lb.",
+      "cost": "400 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Half Plate Armor",
+      "category": "Armor",
+      "weight_hundredths": 4000,
+      "weight_label": "40 lb.",
+      "cost": "750 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Ring Mail",
+      "category": "Armor",
+      "weight_hundredths": 4000,
+      "weight_label": "40 lb.",
+      "cost": "30 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Chain Mail",
+      "category": "Armor",
+      "weight_hundredths": 5500,
+      "weight_label": "55 lb.",
+      "cost": "75 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Splint Armor",
+      "category": "Armor",
+      "weight_hundredths": 6000,
+      "weight_label": "60 lb.",
+      "cost": "200 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Plate Armor",
+      "category": "Armor",
+      "weight_hundredths": 6500,
+      "weight_label": "65 lb.",
+      "cost": "1,500 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Shield",
+      "category": "Armor",
+      "weight_hundredths": 600,
+      "weight_label": "6 lb.",
+      "cost": "10 GP",
+      "page": 92,
+      "requires_attunement": false
+    },
+    {
+      "name": "Alchemist’s Supplies",
+      "category": "Tool",
+      "weight_hundredths": 800,
+      "weight_label": "8 lb.",
+      "cost": "50 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Brewer’s Supplies",
+      "category": "Tool",
+      "weight_hundredths": 900,
+      "weight_label": "9 lb.",
+      "cost": "20 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Calligrapher’s Supplies",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "10 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Carpenter’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 600,
+      "weight_label": "6 lb.",
+      "cost": "8 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Cartographer’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 600,
+      "weight_label": "6 lb.",
+      "cost": "15 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Cobbler’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "5 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Cook’s Utensils",
+      "category": "Tool",
+      "weight_hundredths": 800,
+      "weight_label": "8 lb.",
+      "cost": "1 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Glassblower’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "30 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Jeweler’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "25 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Leatherworker’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "5 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Mason’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 800,
+      "weight_label": "8 lb.",
+      "cost": "10 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Painter’s Supplies",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "10 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Potter’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "10 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Smith’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 800,
+      "weight_label": "8 lb.",
+      "cost": "20 GP",
+      "page": 93,
+      "requires_attunement": false
+    },
+    {
+      "name": "Tinker’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 1000,
+      "weight_label": "10 lb.",
+      "cost": "50 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Weaver’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "1 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Woodcarver’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "1 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Disguise Kit",
+      "category": "Tool",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "25 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Forgery Kit",
+      "category": "Tool",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "15 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Herbalism Kit",
+      "category": "Tool",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "5 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Navigator’s Tools",
+      "category": "Tool",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "25 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Poisoner’s Kit",
+      "category": "Tool",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "50 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Thieves’ Tools",
+      "category": "Tool",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "25 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Gaming Set",
+      "category": "Tool",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "Varies",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Musical Instrument",
+      "category": "Tool",
+      "weight_hundredths": null,
+      "weight_label": "Varies",
+      "cost": "Varies",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Gaming Set: Dice",
+      "category": "Tool",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 SP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Gaming Set: Dragonchess",
+      "category": "Tool",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Gaming Set: Playing Cards",
+      "category": "Tool",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "5 SP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Gaming Set: Three-Dragon Ante",
+      "category": "Tool",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Bagpipes",
+      "category": "Tool",
+      "weight_hundredths": 600,
+      "weight_label": "6 lb.",
+      "cost": "30 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Drum",
+      "category": "Tool",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "6 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Dulcimer",
+      "category": "Tool",
+      "weight_hundredths": 1000,
+      "weight_label": "10 lb.",
+      "cost": "25 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Flute",
+      "category": "Tool",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "2 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Horn",
+      "category": "Tool",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "3 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Lute",
+      "category": "Tool",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "35 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Lyre",
+      "category": "Tool",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "30 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Pan Flute",
+      "category": "Tool",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "12 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Shawm",
+      "category": "Tool",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "2 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Instrument: Viol",
+      "category": "Tool",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "30 GP",
+      "page": 94,
+      "requires_attunement": false
+    },
+    {
+      "name": "Arrows (20)",
+      "category": "Ammunition lot",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Bolts (20)",
+      "category": "Ammunition lot",
+      "weight_hundredths": 150,
+      "weight_label": "1½ lb.",
+      "cost": "1 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Firearm Bullets (10)",
+      "category": "Ammunition lot",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "3 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Sling Bullets (20)",
+      "category": "Ammunition lot",
+      "weight_hundredths": 150,
+      "weight_label": "1½ lb.",
+      "cost": "4 CP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Needles (50)",
+      "category": "Ammunition lot",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "1 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Arcane Focus: Crystal",
+      "category": "Focus",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "10 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Arcane Focus: Orb",
+      "category": "Focus",
+      "weight_hundredths": 300,
+      "weight_label": "3 lb.",
+      "cost": "20 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Arcane Focus: Rod",
+      "category": "Focus",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "10 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Arcane Focus: Staff",
+      "category": "Focus",
+      "weight_hundredths": 400,
+      "weight_label": "4 lb.",
+      "cost": "5 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Arcane Focus: Wand",
+      "category": "Focus",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "10 GP",
+      "page": 96,
+      "requires_attunement": false
+    },
+    {
+      "name": "Druidic Focus: Sprig of Mistletoe",
+      "category": "Focus",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "1 GP",
+      "page": 97,
+      "requires_attunement": false
+    },
+    {
+      "name": "Druidic Focus: Wooden Staff",
+      "category": "Focus",
+      "weight_hundredths": 400,
+      "weight_label": "4 lb.",
+      "cost": "5 GP",
+      "page": 97,
+      "requires_attunement": false
+    },
+    {
+      "name": "Druidic Focus: Yew Wand",
+      "category": "Focus",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "10 GP",
+      "page": 97,
+      "requires_attunement": false
+    },
+    {
+      "name": "Holy Symbol: Amulet",
+      "category": "Focus",
+      "weight_hundredths": 100,
+      "weight_label": "1 lb.",
+      "cost": "5 GP",
+      "page": 97,
+      "requires_attunement": false
+    },
+    {
+      "name": "Holy Symbol: Emblem",
+      "category": "Focus",
+      "weight_hundredths": 0,
+      "weight_label": "—",
+      "cost": "5 GP",
+      "page": 97,
+      "requires_attunement": false
+    },
+    {
+      "name": "Holy Symbol: Reliquary",
+      "category": "Focus",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "5 GP",
+      "page": 97,
+      "requires_attunement": false
+    },
+    {
+      "name": "Bag of Holding",
+      "category": "Magic item",
+      "weight_hundredths": 500,
+      "weight_label": "5 lb.",
+      "cost": "GM pricing",
+      "page": 212,
+      "requires_attunement": false,
+      "rarity": "Uncommon",
+      "attunement_note": null,
+      "properties": "Holds up to 500 lb without exceeding 64 cubic feet; weighs 5 lb regardless of contents. Special retrieval and rupture rules; the ledger does not automate magical weight."
+    },
+    {
+      "name": "Boots of Elvenkind",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 213,
+      "requires_attunement": false,
+      "rarity": "Uncommon",
+      "attunement_note": null,
+      "properties": "Silent steps on any surface and advantage on Dexterity (Stealth) checks while worn."
+    },
+    {
+      "name": "Cloak of Protection",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 216,
+      "requires_attunement": true,
+      "rarity": "Uncommon",
+      "attunement_note": "No special prerequisite",
+      "properties": "While worn and attuned, +1 to AC and saving throws. Apply appropriate modifiers explicitly."
+    },
+    {
+      "name": "Ring of Protection",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 238,
+      "requires_attunement": true,
+      "rarity": "Rare",
+      "attunement_note": "No special prerequisite",
+      "properties": "While worn and attuned, +1 to AC and saving throws. Apply appropriate modifiers explicitly."
+    },
+    {
+      "name": "Decanter of Endless Water",
+      "category": "Magic item",
+      "weight_hundredths": 200,
+      "weight_label": "2 lb.",
+      "cost": "GM pricing",
+      "page": 217,
+      "requires_attunement": false,
+      "rarity": "Uncommon",
+      "attunement_note": null,
+      "properties": "Magic action releases 1, 5 or 30 gallons; geyser effects require GM adjudication."
+    },
+    {
+      "name": "Pearl of Power",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 234,
+      "requires_attunement": true,
+      "rarity": "Uncommon",
+      "attunement_note": "Spellcaster",
+      "properties": "Magic action restores one expended spell slot of level 3 or lower.",
+      "charge_maximum": 1,
+      "charge_recovery": "Regains use at dawn."
+    },
+    {
+      "name": "Periapt of Health",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 234,
+      "requires_attunement": true,
+      "rarity": "Uncommon",
+      "attunement_note": "No special prerequisite",
+      "properties": "Magic action heals 2d4 + 2 HP; advantage on saves to avoid or end Poisoned.",
+      "charge_maximum": 1,
+      "charge_recovery": "Regains use at dawn."
+    },
+    {
+      "name": "Pipes of the Sewers",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 234,
+      "requires_attunement": true,
+      "rarity": "Uncommon",
+      "attunement_note": "No special prerequisite",
+      "properties": "Play as a Magic action; spend 1–3 charges as a Bonus Action to call nearby rat swarms if available.",
+      "charge_maximum": 3,
+      "charge_recovery": "Regain 1d3 at dawn."
+    },
+    {
+      "name": "Ring of Three Wishes",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 239,
+      "requires_attunement": false,
+      "rarity": "Legendary",
+      "attunement_note": null,
+      "properties": "Spend one charge to cast Wish; after the last charge the ring becomes nonmagical.",
+      "charge_maximum": 3,
+      "charge_recovery": "No recharge."
+    },
+    {
+      "name": "Staff of Healing",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 245,
+      "requires_attunement": true,
+      "rarity": "Rare",
+      "attunement_note": "Bard, Cleric or Druid",
+      "properties": "Cure Wounds costs 1 per spell level (maximum 4); Lesser Restoration 2; Mass Cure Wounds 5.",
+      "charge_maximum": 10,
+      "charge_recovery": "Regain 1d6 + 4 at dawn; last charge risks destruction on a d20 roll of 1."
+    },
+    {
+      "name": "Wand of Magic Detection",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 251,
+      "requires_attunement": false,
+      "rarity": "Uncommon",
+      "attunement_note": null,
+      "properties": "Spend one charge to cast Detect Magic.",
+      "charge_maximum": 3,
+      "charge_recovery": "Regain 1d3 at dawn."
+    },
+    {
+      "name": "Wand of Magic Missiles",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 251,
+      "requires_attunement": false,
+      "rarity": "Uncommon",
+      "attunement_note": null,
+      "properties": "Cast Magic Missile with 1–3 charges; spell level equals the charges spent.",
+      "charge_maximum": 7,
+      "charge_recovery": "Regain 1d6 + 1 at dawn; last charge risks destruction on a d20 roll of 1."
+    },
+    {
+      "name": "Wand of Secrets",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 251,
+      "requires_attunement": false,
+      "rarity": "Uncommon",
+      "attunement_note": null,
+      "properties": "Magic action spends one charge to locate the nearest secret door or trap within 60 feet.",
+      "charge_maximum": 3,
+      "charge_recovery": "Regain 1d3 at dawn."
+    },
+    {
+      "name": "Wand of Web",
+      "category": "Magic item",
+      "weight_hundredths": null,
+      "weight_label": "Unknown",
+      "cost": "GM pricing",
+      "page": 251,
+      "requires_attunement": true,
+      "rarity": "Uncommon",
+      "attunement_note": "Spellcaster",
+      "properties": "Spend one charge to cast Web (save DC 13).",
+      "charge_maximum": 7,
+      "charge_recovery": "Regain 1d6 + 1 at dawn; last charge risks destruction on a d20 roll of 1."
+    }
+  ]
+}

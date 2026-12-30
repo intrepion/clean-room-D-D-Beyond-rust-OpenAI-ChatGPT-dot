@@ -278,3 +278,99 @@ fn eligible_but_incomplete_training_rejected() {
         "error"
     );
 }
+
+#[test]
+fn reapply_origin_preserves_recorded_advancement_and_rejects_overflow() {
+    use wayfarer_rules::progression::{AdvancementChange, FeatChoice, Progression, apply_choice};
+    let mut c = hero();
+    c.apply_origin(example()).unwrap();
+    c.set_progression(Progression {
+        level: 4,
+        experience: 0,
+    })
+    .unwrap();
+    apply_choice(
+        &mut c,
+        AdvancementChange::Select {
+            level: 4,
+            choice: FeatChoice::Asi {
+                bonuses: [0, 0, 0, 2, 0, 0],
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(c.scores[3], 14);
+    assert_eq!(c.origin.as_ref().unwrap().base_scores[3], 10);
+    c.apply_origin(example()).unwrap();
+    assert_eq!(c.scores[3], 14);
+    let mut over = example();
+    over.base_scores[3] = 18;
+    let old = c.clone();
+    assert!(c.apply_origin(over).is_err());
+    assert_eq!(c, old);
+}
+
+#[test]
+fn alert_initiative_uses_total_proficiency_only_with_guided_background() {
+    use wayfarer_rules::progression::{ClassLevel, Progression, allocate};
+    let mut c = hero();
+    c.background = "Criminal".into();
+    assert_eq!(c.derived().initiative, 0);
+    let mut o = example();
+    o.background = Background::Criminal;
+    o.base_scores = [14; 6];
+    o.bonuses = [0, 2, 1, 0, 0, 0];
+    c.apply_origin(o.clone()).unwrap();
+    assert_eq!(c.derived().initiative, 5);
+    c.set_progression(Progression {
+        level: 5,
+        experience: 0,
+    })
+    .unwrap();
+    assert_eq!(c.derived().initiative, 6);
+    allocate(
+        &mut c,
+        Progression {
+            level: 6,
+            experience: 0,
+        },
+        vec![ClassLevel {
+            class: Class::Fighter,
+            level: 2,
+        }],
+    )
+    .unwrap();
+    assert_eq!(c.derived().initiative, 6);
+    c.origin = None;
+    assert_eq!(c.derived().initiative, 3);
+    let mut alt = example();
+    alt.base_scores = [14; 6];
+    c.apply_origin(alt).unwrap();
+    assert_eq!(c.derived().initiative, 2);
+}
+#[test]
+fn human_resourceful_grants_single_inspiration_after_long_rest_only() {
+    use wayfarer_rules::combat::{self, Change};
+    let mut c = hero();
+    combat::apply(&mut c, Change::LongRest).unwrap();
+    assert!(!c.combat.heroic_inspiration);
+    let mut o = example();
+    o.species = Species::Human;
+    o.elf_lineage = None;
+    c.apply_origin(o).unwrap();
+    assert!(!c.combat.heroic_inspiration);
+    combat::apply(&mut c, Change::ShortRestDice { dice: vec![] }).unwrap();
+    assert!(!c.combat.heroic_inspiration);
+    combat::apply(&mut c, Change::LongRest).unwrap();
+    assert!(c.combat.heroic_inspiration);
+    combat::apply(&mut c, Change::LongRest).unwrap();
+    assert!(c.combat.heroic_inspiration);
+    combat::apply(&mut c, Change::SpendInspiration).unwrap();
+    assert!(!c.combat.heroic_inspiration);
+    combat::apply(&mut c, Change::LongRest).unwrap();
+    assert!(c.combat.heroic_inspiration);
+    combat::apply(&mut c, Change::SpendInspiration).unwrap();
+    c.apply_origin(example()).unwrap();
+    combat::apply(&mut c, Change::LongRest).unwrap();
+    assert!(!c.combat.heroic_inspiration);
+}

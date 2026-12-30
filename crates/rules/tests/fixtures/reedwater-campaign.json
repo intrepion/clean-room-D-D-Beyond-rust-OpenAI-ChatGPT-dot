@@ -1,0 +1,733 @@
+{
+  "collection": {
+    "active": 1,
+    "campaigns": {
+      "campaigns": [
+        {
+          "encounters": [
+            {
+              "history": [
+                {
+                  "round": 1,
+                  "text": "Added Sable Reed"
+                },
+                {
+                  "round": 1,
+                  "text": "Added Neri Vale"
+                },
+                {
+                  "round": 1,
+                  "text": "Added Cornered wolf"
+                }
+              ],
+              "id": 23,
+              "name": "Silt Gate watch",
+              "participants": [
+                {
+                  "ac": 18,
+                  "hp": 11,
+                  "id": 24,
+                  "initiative": 16,
+                  "max_hp": 11,
+                  "name": "Sable Reed",
+                  "source": "Character snapshot",
+                  "xp": 0
+                },
+                {
+                  "ac": 12,
+                  "creature": "Wolf",
+                  "hp": 11,
+                  "id": 26,
+                  "initiative": 14,
+                  "max_hp": 11,
+                  "name": "Cornered wolf",
+                  "source": "SRD creature",
+                  "xp": 50
+                },
+                {
+                  "ac": 15,
+                  "hp": 10,
+                  "id": 25,
+                  "initiative": 12,
+                  "max_hp": 10,
+                  "name": "Neri Vale",
+                  "source": "Character snapshot",
+                  "xp": 0
+                }
+              ],
+              "round": 1,
+              "turn": null
+            }
+          ],
+          "id": 1,
+          "maps": [
+            {
+              "encounter": 23,
+              "feet": 5,
+              "fog": [
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                true,
+                true
+              ],
+              "height": 6,
+              "id": 27,
+              "name": "Silt Gate crossing",
+              "terrain": [
+                0,
+                0,
+                2,
+                2,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                2,
+                2,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                2,
+                2,
+                0,
+                1,
+                1,
+                0,
+                0,
+                0,
+                2,
+                2,
+                0,
+                1,
+                1,
+                0,
+                0,
+                0,
+                2,
+                2,
+                0,
+                0,
+                0,
+                0
+              ],
+              "tokens": [
+                {
+                  "color": "ally",
+                  "id": 28,
+                  "name": "Sable",
+                  "participant": 24,
+                  "shared": true,
+                  "size": 1,
+                  "x": 0,
+                  "y": 2
+                },
+                {
+                  "color": "ally",
+                  "id": 29,
+                  "name": "Neri",
+                  "participant": 25,
+                  "shared": true,
+                  "size": 1,
+                  "x": 1,
+                  "y": 2
+                },
+                {
+                  "color": "enemy",
+                  "id": 30,
+                  "name": "Wolf",
+                  "participant": 26,
+                  "size": 1,
+                  "x": 6,
+                  "y": 3
+                }
+              ],
+              "width": 8
+            }
+          ],
+          "name": "The Ferry at Reedwater",
+          "notes": "Original short adventure for two level-1 adventurers. The notes and NPC secrets are DM-only. The journal dates are sample planning slots, not a record of completed play.",
+          "npcs": [
+            {
+              "id": 13,
+              "profile": {
+                "attitude": "friendly",
+                "faction_id": 12,
+                "location": "Lantern Dock",
+                "location_id": 9,
+                "name": "Bera Knot",
+                "notes": "Saw the lantern go out. Offers a spare rope if asked.",
+                "party_member": null,
+                "role": "Dockhand"
+              }
+            },
+            {
+              "id": 14,
+              "profile": {
+                "attitude": "neutral",
+                "faction_id": 12,
+                "location": "Silt Gate",
+                "location_id": 10,
+                "name": "Tovin Vail",
+                "notes": "SECRET: opened the sluice without warning; can be persuaded to admit it and help.",
+                "party_member": null,
+                "role": "Salvage worker"
+              }
+            },
+            {
+              "id": 15,
+              "profile": {
+                "attitude": "friendly",
+                "faction_id": 12,
+                "location": "Bell House",
+                "location_id": 11,
+                "name": "Nella Moor",
+                "notes": "Alive and cold, sheltered upstairs; wants help repairing the ferry rather than revenge.",
+                "party_member": null,
+                "role": "Ferry keeper"
+              }
+            }
+          ],
+          "party": [
+            {
+              "character_id": 1,
+              "id": 2,
+              "name": "Sable Reed"
+            },
+            {
+              "character_id": 2,
+              "id": 3,
+              "name": "Neri Vale"
+            }
+          ],
+          "prep": {
+            "agenda": "DM ONLY: Last night Tovin opened the sluice to clear floating timber without warning Nella. The surge tore the ferry loose. Nella sheltered in the bell house across the river; she is alive. Tovin is frightened of losing his livelihood, not a villain. Bera saw the lantern go out. Start by letting the players talk to Bera and inspect the broken rope. Offer a choice: repair the crossing, borrow a skiff, or wait for the water to fall. A frightened wolf is cornered at the gate; calming it or finding another route works just as well as fighting. Suggested DC 10 Perception to spot the spare rope, DC 12 Athletics to secure it, DC 12 Persuasion to earn Tovin's help. On a failure, add a delay or a lost supply, not an automatic death. Session 2: rescue Nella, decide whether Tovin admits his mistake, and help restore the ferry. Award 50 XP total for resolving the gate and 12 gp total from the village for returning Nella. Award only once through the reward panel; do not award twice for talking and fighting. The map and encounter are manual aids; update character-sheet HP separately from encounter snapshots.",
+            "brief": "The village ferry at Reedwater has broken loose overnight. Nella, the ferry keeper, has not returned. Bera is waiting at Lantern Dock with a coil of rope and a worried look. Find a way across the swollen river, look for Nella, and bring everyone home before the evening rain.",
+            "tasks": [
+              {
+                "done": false,
+                "id": 4,
+                "title": "Read the brief aloud and ask what the adventurers do first"
+              },
+              {
+                "done": false,
+                "id": 5,
+                "title": "Offer repair, skiff or waiting; keep failure costs proportionate"
+              },
+              {
+                "done": false,
+                "id": 6,
+                "title": "Resolve the frightened wolf without requiring combat"
+              },
+              {
+                "done": false,
+                "id": 7,
+                "title": "Let the adventurers choose how to settle Tovin's mistake"
+              },
+              {
+                "done": false,
+                "id": 8,
+                "title": "Record the actual outcome, XP and reward once"
+              }
+            ]
+          },
+          "quests": [
+            {
+              "id": 16,
+              "objectives": [
+                {
+                  "done": false,
+                  "id": 17,
+                  "title": "Speak with Bera"
+                },
+                {
+                  "done": false,
+                  "id": 18,
+                  "title": "Investigate the broken mooring"
+                },
+                {
+                  "done": false,
+                  "id": 19,
+                  "title": "Reach the bell house"
+                },
+                {
+                  "done": false,
+                  "id": 20,
+                  "title": "Bring Nella home"
+                }
+              ],
+              "profile": {
+                "name": "Bring the ferry keeper home",
+                "notes": "Follow the clues and decide how to cross. Nella is alive in the bell house; Tovin can help if approached without accusation.",
+                "reward": "Village offers 12 gp total for rescue; award only after the group chooses the outcome.",
+                "status": "open"
+              }
+            },
+            {
+              "id": 21,
+              "objectives": [
+                {
+                  "done": false,
+                  "id": 22,
+                  "title": "Choose and resolve a safe passage"
+                }
+              ],
+              "profile": {
+                "name": "Pass Silt Gate safely",
+                "notes": "The wolf is scared and cornered. Offer a nonviolent route, calming it with food, or combat. Any successful resolution counts.",
+                "reward": "50 XP total, split once among participating adventurers.",
+                "status": "open"
+              }
+            }
+          ],
+          "sessions": [
+            {
+              "date": "2027-01-03",
+              "events": [
+                {
+                  "id": 33,
+                  "profile": {
+                    "encounter": null,
+                    "notes": "Ask each adventurer what they noticed when they arrived.",
+                    "quest": 16,
+                    "title": "Planned opening: Lantern Dock",
+                    "world_time": "Morning"
+                  }
+                },
+                {
+                  "id": 34,
+                  "profile": {
+                    "encounter": 23,
+                    "notes": "Use the tactical map. The wolf can be avoided, calmed or fought.",
+                    "quest": 21,
+                    "title": "Planned obstacle: Silt Gate",
+                    "world_time": "Midday"
+                  }
+                }
+              ],
+              "handouts": [
+                {
+                  "id": 40,
+                  "profile": {
+                    "body": "Ferry closed. Spare rope at the rack. Ask Bera before borrowing the skiff.",
+                    "private_notes": "DM ONLY: Tovin caused the surge; reveal through conversation, never this note.",
+                    "title": "Dock notice"
+                  },
+                  "shared": false
+                }
+              ],
+              "id": 31,
+              "notes": "Begin at Lantern Dock. Let the party question Bera, then choose a route to Silt Gate. Record what actually happens in the timeline; this entry is a plan, not a played session.",
+              "scenes": [
+                {
+                  "done": false,
+                  "id": 36,
+                  "profile": {
+                    "encounter": 23,
+                    "minutes": 15,
+                    "notes": "Ask who secures each end. DC 12 Athletics; failure loses a supply or time. Bera can help; leave the wolf room to retreat.",
+                    "title": "Route A · Repair the rope"
+                  }
+                },
+                {
+                  "done": false,
+                  "id": 37,
+                  "profile": {
+                    "encounter": null,
+                    "minutes": 15,
+                    "notes": "Ask Tovin for help (DC 12 Persuasion). Failure means he asks for a witness or repayment, not a dead end. Land downstream and bypass the wolf.",
+                    "title": "Route B · Borrow the skiff"
+                  }
+                },
+                {
+                  "done": false,
+                  "id": 38,
+                  "profile": {
+                    "encounter": null,
+                    "minutes": 15,
+                    "notes": "Shelter with Bera; offer food or conversation. Let the current ease; cost daylight, not an automatic fight. Nella is still safe.",
+                    "title": "Route C · Wait on high ground"
+                  }
+                }
+              ],
+              "title": "Plan · The broken mooring"
+            },
+            {
+              "date": "2027-01-10",
+              "events": [
+                {
+                  "id": 35,
+                  "profile": {
+                    "encounter": null,
+                    "notes": "Adapt to the party's choices; Nella asks for help fixing the ferry.",
+                    "quest": 16,
+                    "title": "Planned finale: Bell House",
+                    "world_time": "Before dusk"
+                  }
+                }
+              ],
+              "handouts": [
+                {
+                  "id": 41,
+                  "profile": {
+                    "body": "Two short bell strokes mean someone is waiting safely upstairs.",
+                    "private_notes": "DM ONLY: Nella is alive; share when the party reaches or sights the bell house.",
+                    "title": "Bell-house signal"
+                  },
+                  "shared": false
+                }
+              ],
+              "id": 32,
+              "notes": "Pick up at the gate or the bell house depending on session 1. Rescue Nella and decide together what Tovin should do next. Record the actual outcome and grant rewards once.",
+              "scenes": [
+                {
+                  "done": false,
+                  "id": 39,
+                  "profile": {
+                    "encounter": null,
+                    "minutes": 20,
+                    "notes": "Rescue Nella by the side door or window. Let her decide whether to accept Tovin's apology. Choose repair, mediation or wait until morning; grant only the agreed reward.",
+                    "title": "Finale · The village decides"
+                  }
+                }
+              ],
+              "title": "Plan · The evening bell"
+            }
+          ],
+          "world": [
+            {
+              "id": 9,
+              "profile": {
+                "kind": "location",
+                "name": "Lantern Dock",
+                "notes": "Starting location. A sheltered rope rack holds a spare line; Bera waits beneath it.",
+                "related": null,
+                "relationship": ""
+              }
+            },
+            {
+              "id": 10,
+              "profile": {
+                "kind": "location",
+                "name": "Silt Gate",
+                "notes": "A narrow stone crossing with a rushing sluice. Water is hazardous; adjudicate movement manually.",
+                "related": 9,
+                "relationship": "East of the dock"
+              }
+            },
+            {
+              "id": 11,
+              "profile": {
+                "kind": "location",
+                "name": "Bell House",
+                "notes": "Nella sheltered here above the water. The shutter sticks but the side door opens.",
+                "related": 10,
+                "relationship": "Across the crossing"
+              }
+            },
+            {
+              "id": 12,
+              "profile": {
+                "kind": "faction",
+                "name": "Reedwater Watch",
+                "notes": "Villagers organizing repairs, food and a rescue. They prefer cooperation to punishment.",
+                "related": 9,
+                "relationship": "Meet at the dock"
+              }
+            }
+          ]
+        }
+      ],
+      "next_id": 42
+    },
+    "characters": [
+      {
+        "character": {
+          "ancestry": "Human",
+          "armor": "chain_mail",
+          "background": "River traveler",
+          "class": "fighter",
+          "class_training": [],
+          "combat": {
+            "attacks": [
+              {
+                "dexterity": false,
+                "magic_bonus": 0,
+                "training_override": null,
+                "versatile": false,
+                "weapon": 21
+              }
+            ],
+            "coins": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "conditions": [],
+            "dead": false,
+            "exhaustion": 0,
+            "failures": 0,
+            "features": [],
+            "heroic_inspiration": false,
+            "hit_dice_spent": 0,
+            "stable": false,
+            "successes": 0,
+            "temporary_hp": 0
+          },
+          "hp": 11,
+          "inventory": [
+            {
+              "name": "Rope (50 ft)",
+              "quantity": 1
+            },
+            {
+              "name": "Lantern",
+              "quantity": 1
+            },
+            {
+              "name": "Rations",
+              "quantity": 1
+            }
+          ],
+          "name": "Sable Reed",
+          "origin": null,
+          "proficient": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "progression": {
+            "experience": 0,
+            "level": 1
+          },
+          "scores": [
+            15,
+            14,
+            13,
+            10,
+            12,
+            8
+          ],
+          "shield": true,
+          "spellbook": {
+            "concentration": null,
+            "entries": [],
+            "spent": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "version": 1
+        },
+        "id": 1
+      },
+      {
+        "character": {
+          "ancestry": "Human",
+          "armor": "chain_shirt",
+          "background": "River traveler",
+          "class": "cleric",
+          "class_training": [],
+          "combat": {
+            "attacks": [
+              {
+                "dexterity": false,
+                "magic_bonus": 0,
+                "training_override": null,
+                "versatile": false,
+                "weapon": 6
+              }
+            ],
+            "coins": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "conditions": [],
+            "dead": false,
+            "exhaustion": 0,
+            "failures": 0,
+            "features": [],
+            "heroic_inspiration": false,
+            "hit_dice_spent": 0,
+            "stable": false,
+            "successes": 0,
+            "temporary_hp": 0
+          },
+          "hp": 10,
+          "inventory": [
+            {
+              "name": "Holy symbol",
+              "quantity": 1
+            },
+            {
+              "name": "Healer's kit",
+              "quantity": 1
+            },
+            {
+              "name": "Rations",
+              "quantity": 1
+            }
+          ],
+          "name": "Neri Vale",
+          "origin": null,
+          "proficient": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "progression": {
+            "experience": 0,
+            "level": 1
+          },
+          "scores": [
+            12,
+            10,
+            14,
+            8,
+            15,
+            13
+          ],
+          "shield": true,
+          "spellbook": {
+            "concentration": null,
+            "entries": [
+              {
+                "name": "Sacred Flame",
+                "prepared": true
+              },
+              {
+                "name": "Cure Wounds",
+                "prepared": true
+              },
+              {
+                "name": "Bless",
+                "prepared": true
+              }
+            ],
+            "spent": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "version": 1
+        },
+        "id": 2
+      }
+    ],
+    "library": {
+      "bookmarks": [],
+      "homebrew": [],
+      "next_id": 1,
+      "version": 1
+    },
+    "next_id": 3,
+    "version": 1
+  },
+  "format": "wayfarer-campaign",
+  "version": 1
+}

@@ -1,0 +1,107 @@
+[
+  {
+    "key": "d20-checks",
+    "name": "D20 checks",
+    "text": "Roll a d20 and add the relevant ability modifier and proficiency if applicable. Meet or exceed the DC to succeed. The GM determines which check and DC apply."
+  },
+  {
+    "key": "advantage",
+    "name": "Advantage and disadvantage",
+    "text": "Roll twice, keeping the higher result for Advantage or lower for Disadvantage. Multiple instances do not stack; both present cancel."
+  },
+  {
+    "key": "critical-hit",
+    "name": "Critical hit",
+    "text": "A natural 20 attack roll hits regardless of modifiers and rolls attack damage dice twice; fixed modifiers are added once."
+  },
+  {
+    "key": "short-rest",
+    "name": "Short rest",
+    "text": "An hour of rest starting with at least 1 HP. Spend available Hit Dice, adding Constitution to each roll (minimum 1 HP gained). Some features and Pact Magic recharge."
+  },
+  {
+    "key": "long-rest",
+    "name": "Long rest",
+    "text": "Eight hours of rest starting with at least 1 HP. Restore HP and spent Hit Dice, reduce Exhaustion by one level, restore resources as their features specify."
+  },
+  {
+    "key": "death-saves",
+    "name": "Death saving throws",
+    "text": "At 0 HP a living unstable character rolls d20. 10+ succeeds; three successes stabilize and reset counters, three failures kill. Natural 1 counts as two failures; natural 20 restores 1 HP."
+  },
+  {
+    "key": "concentration",
+    "name": "Concentration",
+    "text": "Maintain one concentration spell at a time. Casting another ends the first. Damage can require a Constitution save (DC 10 or half damage, whichever is higher, capped at 30)."
+  },
+  {
+    "key": "blinded",
+    "name": "Blinded",
+    "text": "Cannot see, automatically fails checks requiring sight, attacks against the creature have Advantage and its attacks have Disadvantage."
+  },
+  {
+    "key": "charmed",
+    "name": "Charmed",
+    "text": "Cannot attack or harm the charmer; the charmer has Advantage on social ability checks involving the creature."
+  },
+  {
+    "key": "deafened",
+    "name": "Deafened",
+    "text": "Cannot hear and automatically fails checks requiring hearing."
+  },
+  {
+    "key": "frightened",
+    "name": "Frightened",
+    "text": "Disadvantage on checks and attacks while the source of fear is in sight; cannot willingly move closer to it."
+  },
+  {
+    "key": "grappled",
+    "name": "Grappled",
+    "text": "Speed becomes 0. Disadvantage on attacks against targets other than the grappler; movement with the grappler has restrictions."
+  },
+  {
+    "key": "incapacitated",
+    "name": "Incapacitated",
+    "text": "Cannot take actions, Bonus Actions or Reactions, loses concentration, cannot speak and has Disadvantage on Initiative."
+  },
+  {
+    "key": "invisible",
+    "name": "Invisible",
+    "text": "Advantage on Initiative and attacks, Disadvantage on attacks against it unless seen; effects requiring sight cannot target it unless seen."
+  },
+  {
+    "key": "paralyzed",
+    "name": "Paralyzed",
+    "text": "Incapacitated, speed 0, automatically fails Strength and Dexterity saves; attacks against it have Advantage and hits from within 5 feet are critical."
+  },
+  {
+    "key": "petrified",
+    "name": "Petrified",
+    "text": "Transformed into a solid substance, Incapacitated, speed 0, automatically fails Strength and Dexterity saves, resistance to all damage and immunity to Poisoned."
+  },
+  {
+    "key": "poisoned",
+    "name": "Poisoned",
+    "text": "Disadvantage on attack rolls and ability checks."
+  },
+  {
+    "key": "prone",
+    "name": "Prone",
+    "text": "Crawl or spend movement to stand; attacks have Disadvantage. Attacks against it have Advantage from within 5 feet, otherwise Disadvantage."
+  },
+  {
+    "key": "restrained",
+    "name": "Restrained",
+    "text": "Speed becomes 0, Disadvantage on attacks and Dexterity saves, Advantage on attacks against it."
+  },
+  {
+    "key": "stunned",
+    "name": "Stunned",
+    "text": "Incapacitated; automatically fails Strength and Dexterity saves, attacks against it have Advantage."
+  },
+  {
+    "key": "unconscious",
+    "name": "Unconscious",
+    "text": "Incapacitated and prone, speed 0, unaware, drops held items, fails Strength and Dexterity saves, attacks against it have Advantage and hits within 5 feet are critical."
+  }
+]

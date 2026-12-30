@@ -1,5 +1,24 @@
 //! Generated canonical names from the attributed SRD index.
-pub const CREATURE_NAMES: &[&str] = &[
+const fn ranges<const N: usize>(names: &[&str; N]) -> [(u16, u16); N] {
+    let mut result = [(0, 0); N];
+    let mut offset = 0usize;
+    let mut i = 0;
+    while i < N {
+        let end = offset + names[i].len();
+        assert!(end <= u16::MAX as usize);
+        result[i] = (offset as u16, end as u16);
+        offset = end;
+        i += 1;
+    }
+    result
+}
+macro_rules! names {
+    ($($name:literal),+ $(,)?) => {
+        const TEXT: &str = concat!($($name),+);
+        const RANGES: &[(u16, u16)] = &ranges(&[$($name),+]);
+    };
+}
+names!(
     "Aboleth",
     "Adult Black Dragon",
     "Adult Blue Dragon",
@@ -330,4 +349,27 @@ pub const CREATURE_NAMES: &[&str] = &[
     "Young Silver Dragon",
     "Young White Dragon",
     "Zombie",
-];
+);
+pub(crate) fn contains(name: &str) -> bool {
+    RANGES
+        .binary_search_by(|&(start, end)| TEXT[usize::from(start)..usize::from(end)].cmp(name))
+        .is_ok()
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn indexed_names_round_trip() {
+        assert_eq!(
+            ranges(std::hint::black_box(&["é", "abc", ""])),
+            [(0, 2), (2, 5), (5, 5)]
+        );
+        assert_eq!(RANGES.len(), 330);
+        for &(start, end) in RANGES {
+            assert!(contains(&TEXT[usize::from(start)..usize::from(end)]));
+        }
+        for missing in ["", "Abolep", "aboleth", "Aboleth ", "ZZZZ"] {
+            assert!(!contains(missing));
+        }
+    }
+}

@@ -152,7 +152,9 @@ impl Gpu {
         let h = self.cfg.height as usize;
         self.pixels.resize(w * h, 0);
         self.pixels.fill(0);
-        let size = (h as f32 / 29.).clamp(14., 30.);
+        // The reader wraps content to 40 characters; width also limits
+        // font size so a narrow, tall window does not clip each page.
+        let size = (h as f32 / 29.).min((w as f32 - 30.) / 24.).clamp(12., 30.);
         let mut baseline = (size * 1.8) as i32;
         for line in lines {
             let mut x = 20.0f32;

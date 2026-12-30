@@ -5,6 +5,15 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+web-catalog-assets = []
+
 [dependencies]
 serde.workspace = true
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 serde_json.workspace = true
+base64 = "0.22.1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
+base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }

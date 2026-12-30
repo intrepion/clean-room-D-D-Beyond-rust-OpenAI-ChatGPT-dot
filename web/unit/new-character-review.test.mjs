@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {previewNewCharacter,reviewedNewCharacter} from '../src/lib/new-character-review.mjs';
+const spec=()=>({name:'Mira',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]});
+const scope=()=>({version:1,next_id:2,active:1,characters:[{id:1,character:{name:'Existing'}}]});
+const sheet={character:{...spec(),progression:{level:1},hp:11},derived:{max_hp:11,ac:12,initiative:2,proficiency:2}};
+test('preview invokes only native budget/create and binds exact identity, method and collection',()=>{
+ const calls=[],request=cmd=>{calls.push(cmd);return cmd.action==='ability_budget'?{kind:'budget'}:{kind:'sheet',sheet}};
+ const data=spec(),saved=scope(),copy=structuredClone(saved),input=structuredClone(data);
+ const review=previewNewCharacter(data,'standard_array',saved,request);
+ assert.deepEqual(calls,[{action:'ability_budget',mode:'standard_array',scores:data.scores},{action:'create',...data}]);
+ assert.match(review.text,/Mira · fighter · level 1/);assert.match(review.text,/Scores: 15 \/ 14 \/ 13 \/ 10 \/ 12 \/ 8 · Standard array/);assert.match(review.text,/HP 11\/11 · AC 12 · Initiative 2 · Proficiency 2/);
+ assert.deepEqual(data,input);assert.deepEqual(saved,copy);
+ assert.equal(reviewedNewCharacter(review,data,'standard_array',saved),sheet);
+ assert.equal(reviewedNewCharacter(review,{...data,name:'Other'},'standard_array',saved),null);
+ assert.equal(reviewedNewCharacter(review,{...data,scores:[14,14,13,10,12,8]},'standard_array',saved),null);
+ assert.equal(reviewedNewCharacter(review,data,'manual',saved),null);
+ assert.equal(reviewedNewCharacter(review,data,'standard_array',{...saved,next_id:3}),null);
+ assert.equal(reviewedNewCharacter(review,data,'standard_array',{...saved,characters:[{id:1,character:{name:'Different'}}]}),null);
+ assert.equal(reviewedNewCharacter(null,data,'standard_array',saved),null);
+ calls.length=0;assert.match(previewNewCharacter(data,'manual',saved,request).text,/Manual final scores/);assert.deepEqual(calls,[{action:'create',...data}]);
+ assert.match(previewNewCharacter(data,'point_buy',saved,request).text,/Point buy/);
+});
+test('preview fails closed on rejected or unexpected native response, never calls create after rejected budget',()=>{
+ const d=spec(),s=scope();let called=0;
+ assert.throws(()=>previewNewCharacter(d,'point_buy',s,()=>{called++;throw Error('Native invalid scores')}),/Native invalid scores/);assert.equal(called,1);
+ called=0;assert.throws(()=>previewNewCharacter(d,'point_buy',s,()=>{called++;return {kind:'other'}}),/Unable to review ability scores/);assert.equal(called,1);
+ assert.throws(()=>previewNewCharacter(d,'manual',s,()=>({kind:'other'})),/Unable to review character/);
+ assert.throws(()=>previewNewCharacter(d,'manual',s,()=>{throw Error('Native name validation')}),/Native name validation/);
+});
