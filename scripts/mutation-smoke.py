@@ -2,6 +2,13 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("collection.rs","journal mutation requires existing character","\n            | crate::campaign::Change::SetPlayerJournal { character: id, .. }\n            | crate::campaign::Change::AcknowledgePlayerRecap { character: id, .. } => {"," => {"),
+ ("collection.rs","journal projection requires existing character","self.validate()?;\n        self.index(character)?;","self.validate()?; let _ = character;"),
+ ("campaign.rs","journal projection selects exact owner","let entry = self.journals.iter().find(|j| j.member == member);","let entry = self.journals.iter().find(|j| j.member != member);"),
+ ("campaign.rs","journal rejects stale recap acknowledgment","r.revision == revision && !r.text.trim().is_empty()","!r.text.trim().is_empty()"),
+ ("campaign.rs","journal import remaps membership","entry.member = ids[&entry.member];","let _ = entry.member;"),
+ ("campaign.rs","journal removal follows removed member","s.journals.retain(|j| j.member != id);","s.journals.retain(|_| true);"),
+ ("campaign.rs","journal recap revision advances","map_or(0, |r| r.revision)\n                        .checked_add(1)","map_or(0, |r| r.revision)\n                        .checked_add(0)"),
  ("campaign.rs","DM pin capacity","pins.len() > 12","pins.len() > 13"),
  ("campaign.rs","DM pin known rule","!crate::library::RULES.iter().any(|r| r.key == key)","false"),
  ("campaign.rs","DM pin duplicate rule","!rules.insert(key)","!rules.insert(key) && false"),

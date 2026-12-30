@@ -256,6 +256,68 @@ pub struct Session {
     pub scenes: Vec<Scene>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub handouts: Vec<Handout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recap: Option<PlayerRecap>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub journals: Vec<JournalEntry>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlayerRecap {
+    pub text: String,
+    pub revision: u32,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JournalEntry {
+    pub member: u32,
+    pub notes: String,
+    pub acknowledged: Option<u32>,
+}
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PlayerJournal {
+    pub format: &'static str,
+    pub version: u8,
+    pub recap: String,
+    pub revision: u32,
+    pub notes: String,
+    pub acknowledged: Option<u32>,
+}
+impl Session {
+    fn journal_mut(&mut self, member: u32) -> &mut JournalEntry {
+        if let Some(index) = self.journals.iter().position(|j| j.member == member) {
+            return &mut self.journals[index];
+        }
+        self.journals.push(JournalEntry {
+            member,
+            notes: String::new(),
+            acknowledged: None,
+        });
+        self.journals.last_mut().unwrap()
+    }
+    pub(crate) fn journal_projection(&self, member: u32) -> PlayerJournal {
+        let entry = self.journals.iter().find(|j| j.member == member);
+        PlayerJournal {
+            format: "wayfarer-player-journal",
+            version: 1,
+            recap: self
+                .recap
+                .as_ref()
+                .map_or_else(String::new, |r| r.text.clone()),
+            revision: self.recap.as_ref().map_or(0, |r| r.revision),
+            notes: entry.map_or_else(String::new, |j| j.notes.clone()),
+            acknowledged: entry.and_then(|j| j.acknowledged),
+        }
+    }
+}
+impl Campaign {
+    pub(crate) fn linked_member(&self, character: u32) -> Result<u32, Error> {
+        self.party
+            .iter()
+            .find(|m| m.character_id == Some(character))
+            .map(|m| m.id)
+            .ok_or(Error::Invalid("Character is not linked to this campaign"))
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -659,8 +721,27 @@ impl Campaigns {
                     || session.events.len() > 20
                     || session.scenes.len() > 20
                     || session.handouts.len() > 12
+                    || session.journals.len() > 10
                 {
                     return Err(Error::Invalid("Invalid session entry"));
+                }
+                let revision = session.recap.as_ref().map_or(0, |r| r.revision);
+                if session
+                    .recap
+                    .as_ref()
+                    .is_some_and(|r| r.revision == 0 || !notes_ok(&r.text, 1200))
+                {
+                    return Err(Error::Invalid("Invalid player recap"));
+                }
+                let mut members = BTreeSet::new();
+                for entry in &session.journals {
+                    if !members.insert(entry.member)
+                        || !c.party.iter().any(|m| m.id == entry.member)
+                        || !notes_ok(&entry.notes, 1200)
+                        || entry.acknowledged.is_some_and(|r| r == 0 || r > revision)
+                    {
+                        return Err(Error::Invalid("Invalid player journal"));
+                    }
                 }
                 for handout in &session.handouts {
                     let p = &handout.profile;
@@ -989,6 +1070,9 @@ impl Campaigns {
             }
             for scene in &mut s.scenes {
                 remap(&mut scene.profile.encounter);
+            }
+            for entry in &mut s.journals {
+                entry.member = ids[&entry.member];
             }
         }
         self.campaigns.push(c);
@@ -1376,11 +1460,56 @@ impl Campaigns {
                     .position(|m| m.id == id)
                     .ok_or(Error::Invalid("Unknown party member"))?;
                 c.party.remove(index);
+                for s in &mut c.sessions {
+                    s.journals.retain(|j| j.member != id);
+                }
                 for n in &mut c.npcs {
                     if n.profile.party_member == Some(id) {
                         n.profile.party_member = None;
                     }
                 }
+            }
+            Change::SetPlayerRecap {
+                campaign,
+                session,
+                text,
+            } => {
+                let s = next.session(campaign, session)?;
+                if s.recap.as_ref().map_or("", |r| r.text.as_str()) != text {
+                    let revision = s
+                        .recap
+                        .as_ref()
+                        .map_or(0, |r| r.revision)
+                        .checked_add(1)
+                        .ok_or(Error::Invalid("Recap revision limit exceeded"))?;
+                    s.recap = Some(PlayerRecap { text, revision });
+                }
+            }
+            Change::SetPlayerJournal {
+                campaign,
+                session,
+                character,
+                notes,
+            } => {
+                let member = next.campaign(campaign)?.linked_member(character)?;
+                next.session(campaign, session)?.journal_mut(member).notes = notes;
+            }
+            Change::AcknowledgePlayerRecap {
+                campaign,
+                session,
+                character,
+                revision,
+            } => {
+                let member = next.campaign(campaign)?.linked_member(character)?;
+                let s = next.session(campaign, session)?;
+                if !s
+                    .recap
+                    .as_ref()
+                    .is_some_and(|r| r.revision == revision && !r.text.trim().is_empty())
+                {
+                    return Err(Error::Invalid("Player recap changed or is unavailable"));
+                }
+                s.journal_mut(member).acknowledged = Some(revision);
             }
             Change::SetHandout {
                 campaign,
@@ -1547,6 +1676,8 @@ impl Campaigns {
                     events: Vec::new(),
                     scenes: Vec::new(),
                     handouts: Vec::new(),
+                    recap: None,
+                    journals: Vec::new(),
                 });
                 c.sessions
                     .sort_by(|a, b| session_order(a).cmp(&session_order(b)));
@@ -2077,6 +2208,23 @@ pub enum Change {
     RemovePartyMember {
         campaign: u32,
         id: u32,
+    },
+    SetPlayerRecap {
+        campaign: u32,
+        session: u32,
+        text: String,
+    },
+    SetPlayerJournal {
+        campaign: u32,
+        session: u32,
+        character: u32,
+        notes: String,
+    },
+    AcknowledgePlayerRecap {
+        campaign: u32,
+        session: u32,
+        character: u32,
+        revision: u32,
     },
     SetHandout {
         campaign: u32,

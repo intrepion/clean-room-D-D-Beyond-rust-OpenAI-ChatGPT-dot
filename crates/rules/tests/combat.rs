@@ -449,6 +449,8 @@ fn maximum_collection_payload_fits_protocol() {
                     events: Vec::new(),
                     scenes: Vec::new(),
                     handouts: Vec::new(),
+                    recap: None,
+                    journals: Vec::new(),
                 })
                 .collect(),
             encounters: (0..4)

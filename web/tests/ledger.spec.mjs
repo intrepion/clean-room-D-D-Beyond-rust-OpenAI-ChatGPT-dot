@@ -1365,3 +1365,47 @@ test('private DM screen pins notes licensed rules and dice shortcuts without exp
   expect((await read()).campaigns.campaigns[0]).toEqual(before.campaigns.campaigns[0]);
  }finally{await context.setOffline(false)}
 });
+
+test('player journals keep character notes separate and acknowledge only the current public recap offline',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
+ await expect(page.locator('#recap-session')).toBeVisible();
+ await context.setOffline(true);try{
+  await page.locator('#public-recap').fill('We reached Lantern Dock.');await page.getByRole('button',{name:'Publish player recap',exact:true}).click();
+  await expect(page.locator('#recap-status')).toHaveText('Published revision 1');
+  await page.getByRole('button',{name:'Player tools',exact:true}).click();
+  await expect(page.locator('#player-journal-session')).toBeDisabled();
+  await page.locator('#roster').selectOption({label:'Sable Reed · fighter'});
+  await expect(page.locator('#player-recap-text')).toHaveText('We reached Lantern Dock.');
+  await expect(page.locator('#player-journal-session')).not.toContainText('broken mooring');
+  await expect(page.locator('#player-journal-form')).toBeVisible();
+  await page.locator('#player-journal-notes').fill('Sable saw a lantern.');await page.getByRole('button',{name:'Save my journal',exact:true}).click();
+  await page.getByRole('button',{name:'Acknowledge recap',exact:true}).click();
+  await expect(page.locator('#player-recap-status')).toHaveText('Revision 1 · acknowledged');
+  await page.locator('#roster').selectOption({label:'Neri Vale · cleric'});await expect(page.locator('#player-journal-notes')).toHaveValue('');
+  await expect(page.locator('#player-recap-status')).toHaveText('Revision 1 · acknowledgment needed');
+  await page.locator('#player-journal-notes').fill('Neri heard the bell.');await page.getByRole('button',{name:'Save my journal',exact:true}).click();
+  await page.locator('#roster').selectOption({label:'Sable Reed · fighter'});await expect(page.locator('#player-journal-notes')).toHaveValue('Sable saw a lantern.');
+  await expect(page.locator('#player-recap-status')).toHaveText('Revision 1 · acknowledged');
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();await page.locator('#public-recap').fill('We reached the gate.');await page.getByRole('button',{name:'Publish player recap',exact:true}).click();
+  await expect(page.locator('#recap-status')).toHaveText('Published revision 2');
+  await page.getByRole('button',{name:'Player tools',exact:true}).click();await expect(page.locator('#player-recap-text')).toHaveText('We reached the gate.');await expect(page.locator('#player-recap-status')).toHaveText('Revision 2 · acknowledgment needed');
+  await page.getByRole('button',{name:'Acknowledge recap',exact:true}).click();await expect(page.locator('#player-recap-status')).toHaveText('Revision 2 · acknowledged');
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#player-journal-notes')).toHaveValue('Sable saw a lantern.');
+  await expect(page.locator('#player-panel')).not.toContainText('Tovin opened');
+  await expect(page.locator('#player-panel')).not.toContainText('Neri heard the bell.');
+  await expect(page.locator('#player-recap-status')).toHaveText('Revision 2 · acknowledged');
+  await page.locator('#player-journal-session').selectOption({index:1});await expect(page.locator('#player-journal-notes')).toHaveValue('');await expect(page.locator('#player-recap-status')).toHaveText('No public recap');
+  await expect(page.getByRole('button',{name:'Acknowledge recap',exact:true})).toBeDisabled();
+  const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();const d=page.waitForEvent('download');await page.locator('#export-campaign').click();const stream=await(await d).createReadStream(),parts=[];for await(const chunk of stream)parts.push(chunk);
+  page.once('dialog',d=>d.accept());await page.locator('#import-campaign').setInputFiles({name:'journal.json',mimeType:'application/json',buffer:Buffer.concat(parts)});
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns.length)).toBe(2);
+  const copy=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  expect(copy.campaigns.campaigns[0]).toEqual(before.campaigns.campaigns[0]);expect(copy.campaigns.campaigns[1].sessions[0].journals[0].member).not.toBe(before.campaigns.campaigns[0].sessions[0].journals[0].member);
+  const copySable=copy.campaigns.campaigns[1].party.find(m=>m.name==='Sable Reed').character_id;
+  await page.locator('#roster').selectOption(String(copySable));await page.getByRole('button',{name:'Player tools',exact:true}).click();
+  await expect(page.locator('#player-journal-notes')).toHaveValue('Sable saw a lantern.');
+  await expect(page.locator('#player-recap-status')).toHaveText('Revision 2 · acknowledged');
+ }finally{await context.setOffline(false)}
+});

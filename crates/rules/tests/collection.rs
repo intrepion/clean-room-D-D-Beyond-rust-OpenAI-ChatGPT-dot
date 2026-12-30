@@ -1562,3 +1562,147 @@ fn dm_screen_pins_are_bounded_private_ordered_and_portable() {
         json!([note, rule, roll])
     );
 }
+
+#[test]
+fn scoped_player_journals_and_public_recap_acknowledgments_are_private_and_revision_checked() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let session = original.campaigns.campaigns[0].sessions[0].id;
+    let op = |c: &Collection, v: Value| try_change(c, json!({"operation":"campaign","change":v}));
+    let recap = |text: &str| json!({"operation":"set_player_recap","campaign":1,"session":session,"text":text});
+    let journal = |character, notes: &str| json!({"operation":"set_player_journal","campaign":1,"session":session,"character":character,"notes":notes});
+    let ack = |character, revision| json!({"operation":"acknowledge_player_recap","campaign":1,"session":session,"character":character,"revision":revision});
+    let view = |c: &Collection, campaign, session, character| {
+        wayfarer_rules::execute(serde_json::from_value(json!({"action":"player_journal","collection":c,"campaign":campaign,"session":session,"character":character})).unwrap()).map(|v|serde_json::to_value(v).unwrap()["journal"].clone())
+    };
+    assert_eq!(
+        view(&original, 1, session, 1).unwrap(),
+        json!({"format":"wayfarer-player-journal","version":1,"recap":"","revision":0,"notes":"","acknowledged":null})
+    );
+    assert!(view(&original, 0, session, 1).is_err());
+    assert!(view(&original, 1, 0, 1).is_err());
+    assert!(view(&original, 1, session, 0).is_err());
+    assert!(op(&original, journal(0, "intruder")).is_err());
+    assert!(op(&original, ack(1, 0)).is_err());
+    assert_eq!(op(&original, recap("")).unwrap(), original);
+    let c = op(&original, recap("We reached Lantern Dock.")).unwrap();
+    let ack_first = op(&c, ack(1, 1)).unwrap();
+    assert_eq!(view(&ack_first, 1, session, 1).unwrap()["notes"], "");
+    assert_eq!(op(&c, recap("We reached Lantern Dock.")).unwrap(), c);
+    let c = op(&c, journal(1, "Sable private note")).unwrap();
+    let c = op(&c, journal(2, "Neri private note")).unwrap();
+    let c = op(&c, ack(1, 1)).unwrap();
+    assert_eq!(
+        view(&c, 1, session, 1).unwrap(),
+        json!({"format":"wayfarer-player-journal","version":1,"recap":"We reached Lantern Dock.","revision":1,"notes":"Sable private note","acknowledged":1})
+    );
+    assert_eq!(
+        view(&c, 1, session, 2).unwrap()["notes"],
+        "Neri private note"
+    );
+    assert_eq!(
+        view(&c, 1, session, 2).unwrap()["acknowledged"],
+        Value::Null
+    );
+    let c = op(&c, journal(1, "Sable amended")).unwrap();
+    assert_eq!(view(&c, 1, session, 1).unwrap()["acknowledged"], 1);
+    let edited = op(&c, recap("We reached the gate.")).unwrap();
+    assert_eq!(view(&edited, 1, session, 1).unwrap()["revision"], 2);
+    assert_eq!(view(&edited, 1, session, 1).unwrap()["acknowledged"], 1);
+    assert!(op(&edited, ack(1, 1)).is_err());
+    assert!(op(&edited, ack(0, 2)).is_err());
+    let accepted = op(&edited, ack(1, 2)).unwrap();
+    assert_eq!(view(&accepted, 1, session, 1).unwrap()["acknowledged"], 2);
+    let blank = op(&accepted, recap("")).unwrap();
+    assert!(op(&blank, ack(1, 3)).is_err());
+    assert!(op(&accepted, recap(&"x".repeat(1201))).is_err());
+    assert!(op(&accepted, journal(1, &"x".repeat(1201))).is_err());
+    assert_eq!(accepted.characters, original.characters);
+    assert_eq!(
+        accepted.campaigns.campaigns[0].sessions[0].notes,
+        original.campaigns.campaigns[0].sessions[0].notes
+    );
+    let absent = accepted
+        .clone()
+        .apply(Change::Delete { id: 1 })
+        .unwrap()
+        .collection;
+    assert!(view(&absent, 1, session, 1).is_err());
+    assert!(op(&absent, journal(1, "missing character")).is_err());
+    assert!(op(&absent, ack(1, 2)).is_err());
+    assert_eq!(
+        serde_json::to_value(&absent.campaigns.campaigns[0].sessions[0]).unwrap()["journals"],
+        serde_json::to_value(&accepted.campaigns.campaigns[0].sessions[0]).unwrap()["journals"]
+    );
+    let copied = original
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(accepted.clone()),
+        })
+        .unwrap()
+        .collection;
+    let copy = &copied.campaigns.campaigns[1];
+    let member = copy.party[0].character_id.unwrap();
+    assert_eq!(
+        view(&copied, copy.id, copy.sessions[0].id, member).unwrap()["notes"],
+        "Sable amended"
+    );
+    assert!(view(&copied, copy.id, copy.sessions[0].id, 1).is_err());
+    let removed=op(&accepted,json!({"operation":"remove_party_member","campaign":1,"id":original.campaigns.campaigns[0].party[0].id})).unwrap();
+    assert!(view(&removed, 1, session, 1).is_err());
+    assert_eq!(
+        view(&removed, 1, session, 2).unwrap()["notes"],
+        "Neri private note"
+    );
+    let mut bad = serde_json::to_value(&accepted).unwrap();
+    bad["campaigns"]["campaigns"][0]["sessions"][0]["journals"][0]["acknowledged"] = json!(3);
+    assert!(
+        serde_json::from_value::<Collection>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    let raw = serde_json::to_value(&accepted).unwrap();
+    for (field, value) in [
+        ("member", json!(0)),
+        (
+            "member",
+            raw["campaigns"]["campaigns"][0]["sessions"][0]["journals"][1]["member"].clone(),
+        ),
+        ("notes", json!("x".repeat(1201))),
+        ("acknowledged", json!(0)),
+    ] {
+        let mut bad = raw.clone();
+        bad["campaigns"]["campaigns"][0]["sessions"][0]["journals"][0][field] = value;
+        assert!(
+            serde_json::from_value::<Collection>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    let mut invalid = raw.clone();
+    invalid["campaigns"]["campaigns"][0]["sessions"][0]["journals"] =
+        json!(vec![raw["campaigns"]["campaigns"][0]["sessions"][0]["journals"][0].clone(); 11]);
+    assert!(
+        serde_json::from_value::<Collection>(invalid)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    for (field, value) in [("revision", json!(0)), ("text", json!("x".repeat(1201)))] {
+        let mut bad = raw.clone();
+        bad["campaigns"]["campaigns"][0]["sessions"][0]["recap"][field] = value;
+        assert!(
+            serde_json::from_value::<Collection>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    let mut max = raw;
+    max["campaigns"]["campaigns"][0]["sessions"][0]["recap"]["revision"] = json!(u32::MAX);
+    let max: Collection = serde_json::from_value(max).unwrap();
+    assert!(op(&max, recap("Too many revisions")).is_err());
+}

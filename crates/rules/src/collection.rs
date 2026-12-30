@@ -63,6 +63,28 @@ struct PlayerStats {
     ac: i16,
 }
 impl Collection {
+    pub fn player_journal(
+        &self,
+        campaign: u32,
+        session: u32,
+        character: u32,
+    ) -> Result<crate::campaign::PlayerJournal, Error> {
+        self.validate()?;
+        self.index(character)?;
+        let c = self
+            .campaigns
+            .campaigns
+            .iter()
+            .find(|c| c.id == campaign)
+            .ok_or(Error::Invalid("Unknown campaign ID"))?;
+        let member = c.linked_member(character)?;
+        let s = c
+            .sessions
+            .iter()
+            .find(|s| s.id == session)
+            .ok_or(Error::Invalid("Unknown session"))?;
+        Ok(s.journal_projection(member))
+    }
     /// A preview is available to the local DM; the player view/export requires
     /// an explicit shared state. This is not a server authorization mechanism.
     pub fn player_handout(
@@ -251,12 +273,16 @@ impl Collection {
         change: crate::campaign::Change,
         timestamp_ms: Option<u64>,
     ) -> Result<(), Error> {
-        if let crate::campaign::Change::AddPartyMember {
-            character_id: Some(id),
-            ..
-        } = &change
-        {
-            self.index(*id)?;
+        match &change {
+            crate::campaign::Change::AddPartyMember {
+                character_id: Some(id),
+                ..
+            }
+            | crate::campaign::Change::SetPlayerJournal { character: id, .. }
+            | crate::campaign::Change::AcknowledgePlayerRecap { character: id, .. } => {
+                self.index(*id)?;
+            }
+            _ => {}
         }
         self.campaigns.apply_at(change, timestamp_ms)
     }

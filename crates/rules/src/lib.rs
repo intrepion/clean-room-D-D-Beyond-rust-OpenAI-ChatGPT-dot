@@ -628,6 +628,12 @@ pub fn roll(
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    PlayerJournal {
+        collection: collection::Collection,
+        campaign: u32,
+        session: u32,
+        character: u32,
+    },
     PlayerHandout {
         collection: collection::Collection,
         campaign: u32,
@@ -771,6 +777,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    PlayerJournal {
+        journal: campaign::PlayerJournal,
+    },
     PlayerHandout {
         handout: campaign::PlayerHandout,
     },
@@ -826,6 +835,14 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::PlayerJournal {
+            collection,
+            campaign,
+            session,
+            character,
+        } => Ok(Response::PlayerJournal {
+            journal: collection.player_journal(campaign, session, character)?,
+        }),
         Command::PlayerHandout {
             collection,
             campaign,
