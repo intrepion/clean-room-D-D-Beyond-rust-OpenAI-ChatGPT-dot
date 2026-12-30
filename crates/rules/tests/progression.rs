@@ -527,3 +527,120 @@ fn multiclass_transport_legacy_and_roundtrip() {
     );
     assert_eq!(invalid["kind"], "error");
 }
+
+#[test]
+fn guided_origin_feat_choices_are_validated_derived_and_reversible() {
+    use wayfarer_rules::origin::{Background, Language, Origin, Size, Species};
+    use wayfarer_rules::progression::{AdvancementChange as A, apply_choice};
+    let mut c = character(Class::Fighter);
+    c.set_progression(Progression {
+        level: 16,
+        experience: 0,
+    })
+    .unwrap();
+    let choose = |c: &mut Character, level, choice: Value| {
+        apply_choice(
+            c,
+            A::Select {
+                level,
+                choice: serde_json::from_value(choice).unwrap(),
+            },
+        )
+    };
+    let alert = json!({"kind":"alert"});
+    let savage = json!({"kind":"savage_attacker"});
+    let skilled = |skills: [usize; 3]| json!({"kind":"skilled","skills":skills});
+    let baseline = c.clone();
+    choose(&mut c, 4, alert.clone()).unwrap();
+    assert_eq!(
+        c.derived().initiative,
+        baseline.derived().initiative + c.derived().proficiency
+    );
+    assert!(choose(&mut c, 6, alert.clone()).is_err());
+    choose(&mut c, 6, savage.clone()).unwrap();
+    assert!(choose(&mut c, 8, savage.clone()).is_err());
+    choose(&mut c, 8, skilled([0, 2, 5])).unwrap();
+    assert_eq!(c.scores, baseline.scores);
+    assert_eq!(c.hp, baseline.hp);
+    for n in [0, 2, 5] {
+        assert!(c.derived().automatic_proficient[n]);
+        assert_eq!(
+            c.derived().skills[n],
+            baseline.derived().skills[n] + c.derived().proficiency
+        );
+    }
+    for bad in [
+        [0, 3, 4],
+        [1, 1, 4],
+        [1, 3, 1],
+        [1, 3, 3],
+        [18, 3, 4],
+        [1, 18, 4],
+        [1, 3, 18],
+    ] {
+        assert!(choose(&mut c, 12, skilled(bad)).is_err());
+    }
+    let mut manual = c.clone();
+    manual.proficient[7] = true;
+    assert!(choose(&mut manual, 12, skilled([1, 3, 7])).is_err());
+    choose(&mut c, 12, skilled([1, 3, 4])).unwrap();
+    assert!(c.derived().automatic_proficient[4]);
+    let mut conflict = c.clone();
+    conflict.proficient[0] = true;
+    assert!(conflict.validate().is_err());
+    let restored: Character = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
+    assert_eq!(restored, c);
+    apply_choice(&mut c, A::UndoLast).unwrap();
+    assert!(!c.derived().automatic_proficient[4]);
+    assert!(c.derived().automatic_proficient[0]);
+    apply_choice(&mut c, A::UndoLast).unwrap();
+    assert!(!c.derived().automatic_proficient[0]);
+    apply_choice(&mut c, A::UndoLast).unwrap();
+    apply_choice(&mut c, A::UndoLast).unwrap();
+    assert_eq!(c, baseline);
+    let origin = |background, bonuses| Origin {
+        species: Species::Human,
+        size: Size::Medium,
+        elf_lineage: None,
+        background,
+        languages: [Language::Dwarvish, Language::Elvish],
+        base_scores: [14; 6],
+        bonuses,
+        feature_notes: vec![],
+    };
+    let mut criminal = baseline.clone();
+    criminal
+        .apply_origin(origin(Background::Criminal, [0, 2, 1, 0, 0, 0]))
+        .unwrap();
+    assert!(choose(&mut criminal, 4, alert).is_err());
+    let mut soldier = baseline.clone();
+    soldier
+        .apply_origin(origin(Background::Soldier, [2, 1, 0, 0, 0, 0]))
+        .unwrap();
+    assert!(choose(&mut soldier, 4, savage).is_err());
+    let granted = soldier.origin.as_ref().unwrap().background.skills()[0];
+    let free = (0..18)
+        .filter(|&n| !soldier.derived().effective_proficient[n])
+        .take(2)
+        .collect::<Vec<_>>();
+    assert!(choose(&mut soldier, 4, skilled([granted, free[0], free[1]])).is_err());
+    let mut trained = baseline.clone();
+    let (_, options) = wayfarer_rules::origin::class_skill_options(Class::Fighter);
+    trained.class_training = options[..2].to_vec();
+    let non = (0..18)
+        .filter(|n| !trained.class_training.contains(n))
+        .take(2)
+        .collect::<Vec<_>>();
+    let trained_first = trained.class_training[0];
+    assert!(choose(&mut trained, 4, skilled([trained_first, non[0], non[1]])).is_err());
+    let mut allowed = soldier.clone();
+    choose(&mut allowed, 4, json!({"kind":"alert"})).unwrap();
+    let mut allowed = criminal.clone();
+    choose(&mut allowed, 4, json!({"kind":"savage_attacker"})).unwrap();
+    let mut raw = baseline.clone();
+    raw.feat_decisions.push(
+        serde_json::from_value(json!({"level":4,"choice":{"kind":"skilled","skills":[0,0,1]}}))
+            .unwrap(),
+    );
+    assert!(raw.validate().is_err());
+}

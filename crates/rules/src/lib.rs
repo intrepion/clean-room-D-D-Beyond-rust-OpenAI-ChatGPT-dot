@@ -373,6 +373,7 @@ impl Character {
                     .origin
                     .as_ref()
                     .is_some_and(|o| o.background.skills().contains(&i))
+                || progression::skilled_skill(&self.feat_decisions, i)
         });
         let effective_proficient =
             std::array::from_fn(|i| self.proficient[i] || automatic_proficient[i]);
@@ -435,6 +436,7 @@ impl Character {
                     .origin
                     .as_ref()
                     .is_some_and(|o| o.background == origin::Background::Criminal)
+                    || progression::has_alert(&self.feat_decisions)
                 {
                     proficiency
                 } else {
@@ -464,6 +466,7 @@ impl Character {
         self.combat.validate(self)?;
         spellcasting::validate(self)?;
         origin::validate_training(self.class, self.origin.as_ref(), &self.class_training)?;
+        progression::validate_feat_context(self)?;
         if let Some(origin) = &self.origin {
             origin.validate()?;
             if self.ancestry != origin.species.label()

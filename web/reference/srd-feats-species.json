@@ -8,7 +8,7 @@
       "prerequisite": "None",
       "summary": "Add proficiency to initiative; after rolling, a willing ally can swap initiative with you.",
       "repeatable": false,
-      "support": "Partial: initiative proficiency for guided Criminal background only; swap is manual"
+      "support": "Partial: initiative proficiency from guided Criminal or validated Alert advancement; initiative swap manual"
     },
     {
       "name": "Magic Initiate",
@@ -26,7 +26,7 @@
       "prerequisite": "None",
       "summary": "Once per turn on a weapon hit, roll its damage dice twice and use either result.",
       "repeatable": false,
-      "support": "Manual"
+      "support": "Validated nonrepeatable advancement choice; damage dice choice manual"
     },
     {
       "name": "Skilled",
@@ -35,7 +35,7 @@
       "prerequisite": "None",
       "summary": "Choose three skill or tool proficiencies in any combination.",
       "repeatable": true,
-      "support": "Manual"
+      "support": "Partial: choose three distinct previously untrained skills; repeated choices allowed for different skills; mixed tool choices manual"
     },
     {
       "name": "Ability Score Improvement",

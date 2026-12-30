@@ -684,7 +684,7 @@ test('licensed species and feat references distinguish actual Alert and Resource
  await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#inspiration-summary')).toHaveText('No heroic inspiration');
  await page.locator('#species').selectOption('human');await page.locator('#origin-background').selectOption('criminal');await page.locator('.origin-bonus').nth(1).selectOption('2');await page.locator('.origin-bonus').nth(2).selectOption('1');
  await page.getByRole('button',{name:'Apply guided origin'}).click();await expect(page.locator('#origin-feat')).toContainText('Alert · Initiative proficiency applied');await expect(page.locator('#initiative')).toHaveText('+5');
- await expect(page.locator('#feat-reference-content')).toContainText('Partial: initiative proficiency for guided Criminal background only');
+ await expect(page.locator('#feat-reference-content')).toContainText('Partial: initiative proficiency from guided Criminal or validated Alert advancement');
  await page.getByRole('button',{name:'Complete short rest'}).click();await expect(page.locator('#inspiration-summary')).toHaveText('No heroic inspiration');
  await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#inspiration-summary')).toHaveText('Heroic Inspiration available');
  await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.getByRole('button',{name:'Grant Heroic Inspiration'})).toBeDisabled();
@@ -1467,5 +1467,28 @@ test('character biography and normalized portrait persist independently offline 
   await page.locator('#roster').selectOption(String(before.characters[0].id));await expect(page.locator('#bio-portrait')).toBeVisible();await expect(page.locator('#bio-backstory')).toHaveValue(bio.backstory);
   await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');if(!(await page.locator('#biography-panel').evaluate(d=>d.open)))await page.locator('#biography-panel summary').click();
   await expect(page.locator('#bio-bonds')).toHaveValue('Ferry crew');await expect(page.locator('#bio-portrait')).toBeVisible();await expect(page.locator('#hp')).toHaveText('11 / 11');
+ }finally{await context.setOffline(false)}
+});
+
+test('guided advancement feats preview Alert and repeatable Skilled choices without double-counting proficiency',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await page.locator('#level').fill('12');await page.getByRole('button',{name:'Update advancement'}).click();
+ const prior=await page.locator('#initiative').textContent();const feat=page.getByRole('button',{name:'Preview feat decision'});
+ await page.locator('#feat-kind').selectOption('alert');
+ page.once('dialog',async d=>{expect(d.message()).toContain('Initiative');await d.dismiss()});await feat.click();await expect(page.locator('#initiative')).toHaveText(prior);
+ page.once('dialog',d=>d.accept());await feat.click();await expect(page.locator('#initiative')).toHaveText('+6');
+ await feat.click();await expect(page.locator('#status')).toContainText('Alert is not repeatable');
+ await page.locator('#feat-kind').selectOption('skilled');for(const id of ['feat-skill-a','feat-skill-b','feat-skill-c'])await page.locator('#'+id).selectOption('0');
+ await feat.click();await expect(page.locator('#status')).toContainText('three different known skills');
+ await page.locator('#feat-skill-b').selectOption('2');await page.locator('#feat-skill-c').selectOption('5');
+ page.once('dialog',async d=>{expect(d.message()).toContain('Acrobatics');expect(d.message()).toContain('Arcana');await d.accept()});await feat.click();
+ for(const i of [0,2,5]){await expect(page.locator('.skill[data-index="'+i+'"]')).toBeChecked();await expect(page.locator('.skill[data-index="'+i+'"]')).toBeDisabled();}
+ await page.locator('#feat-kind').selectOption('savage_attacker');page.once('dialog',d=>d.accept());await feat.click();
+ await expect(page.locator('#feat-decisions')).toContainText('Savage Attacker');
+ await context.setOffline(true);try{
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('.skill[data-index="0"]')).toBeChecked();
+  for(let i=0;i<2;i++){page.once('dialog',d=>d.accept());await page.locator('#feat-undo').click();}
+  await expect(page.locator('.skill[data-index="0"]')).not.toBeChecked();await expect(page.locator('#initiative')).toHaveText('+6');
+  page.once('dialog',d=>d.accept());await page.locator('#feat-undo').click();await expect(page.locator('#initiative')).toHaveText(prior);
  }finally{await context.setOffline(false)}
 });

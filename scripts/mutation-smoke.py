@@ -2,6 +2,13 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("progression.rs","guided feat Alert nonrepeatable","if alert {","if alert && false {"),
+ ("progression.rs","guided feat Savage Attacker nonrepeatable","if savage {","if savage && false {"),
+ ("progression.rs","guided feat Skilled grants distinct skills across choices","if skilled[skill] {","if skilled[skill] && false {"),
+ ("progression.rs","guided feat Skilled cannot overlap manual proficiency","if c.proficient[i]","if false"),
+ ("progression.rs","guided feat Alert cannot duplicate background","background == Some(crate::origin::Background::Criminal)","background == Some(crate::origin::Background::Sage)"),
+ ("lib.rs","guided feat Skilled adds automatic proficiency","|| progression::skilled_skill(&self.feat_decisions, i)","|| false"),
+ ("lib.rs","guided feat Alert adds initiative proficiency","|| progression::has_alert(&self.feat_decisions)","|| false"),
  ("lib.rs","biography personality bound","!notes_ok(&b.personality, 500)","!notes_ok(&b.personality, 501)"),
  ("lib.rs","biography backstory bound","!notes_ok(&b.backstory, 4000)","!notes_ok(&b.backstory, 4001)"),
  ("lib.rs","biography portrait rejects invalid PNG","is_some_and(|png| !handout_image::valid_png(png))","is_some_and(|_| false)"),

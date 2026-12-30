@@ -46,7 +46,7 @@ assert len(traits['feats'])==17
 for cat,names in expected_feats.items():
     assert {f['name'] for f in traits['feats'] if f['category']==cat}==names
 assert all(f['page'] in [87,88] and f['summary'] and f['prerequisite'] and f['support'] and isinstance(f['repeatable'],bool) for f in traits['feats'])
-assert {f['name'] for f in traits['feats'] if f['support']!='Manual'}=={'Alert','Ability Score Improvement','Grappler'}
+assert {f['name'] for f in traits['feats'] if f['support']!='Manual'}=={'Alert','Ability Score Improvement','Grappler','Savage Attacker','Skilled'}
 for s in traits['species']:
     assert s['traits'] and len({t['name'] for t in s['traits']})==len(s['traits'])
     assert all(84<=t['page']<=86 and t['summary'] and t['support'] for t in s['traits'])

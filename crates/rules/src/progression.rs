@@ -97,6 +97,9 @@ pub fn feat_slot(class: Class, level: u8) -> bool {
 pub enum FeatChoice {
     Asi { bonuses: [u8; 6] },
     Grappler { ability: usize },
+    Alert,
+    SavageAttacker,
+    Skilled { skills: [usize; 3] },
     Manual { name: String },
 }
 impl FeatChoice {
@@ -117,6 +120,15 @@ impl FeatChoice {
                 let mut bonuses = [0; 6];
                 bonuses[*ability] = 1;
                 Ok(bonuses)
+            }
+            Self::Alert | Self::SavageAttacker => Ok([0; 6]),
+            Self::Skilled { skills: [a, b, c] } => {
+                if *a >= 18 || *b >= 18 || *c >= 18 || a == b || a == c || b == c {
+                    return Err(Error::Invalid(
+                        "Skilled requires three different known skills",
+                    ));
+                }
+                Ok([0; 6])
             }
             Self::Manual { name } => {
                 if !crate::text_ok(name, 80) {
@@ -141,6 +153,9 @@ pub(crate) fn validate_decisions(
     decisions: &[FeatDecision],
 ) -> Result<(), Error> {
     let mut grappler = false;
+    let mut alert = false;
+    let mut savage = false;
+    let mut skilled = [false; 18];
     for (i, decision) in decisions.iter().enumerate() {
         if decision.level > level
             || !feat_slot(class, decision.level)
@@ -156,6 +171,72 @@ pub(crate) fn validate_decisions(
                 return Err(Error::Invalid("Grappler is not repeatable"));
             }
             grappler = true;
+        }
+        match &decision.choice {
+            FeatChoice::Alert => {
+                if alert {
+                    return Err(Error::Invalid("Alert is not repeatable"));
+                }
+                alert = true;
+            }
+            FeatChoice::SavageAttacker => {
+                if savage {
+                    return Err(Error::Invalid("Savage Attacker is not repeatable"));
+                }
+                savage = true;
+            }
+            FeatChoice::Skilled { skills } => {
+                for &skill in skills {
+                    if skilled[skill] {
+                        return Err(Error::Invalid("Skill already granted by Skilled"));
+                    }
+                    skilled[skill] = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+pub(crate) fn has_alert(decisions: &[FeatDecision]) -> bool {
+    decisions
+        .iter()
+        .any(|d| matches!(d.choice, FeatChoice::Alert))
+}
+pub(crate) fn skilled_skill(decisions: &[FeatDecision], skill: usize) -> bool {
+    decisions
+        .iter()
+        .any(|d| matches!(&d.choice,FeatChoice::Skilled{skills} if skills.contains(&skill)))
+}
+// Decisions have already passed structural validation; these checks preserve
+// the exact mechanical grant when changes to origin or training would overlap.
+pub(crate) fn validate_feat_context(c: &crate::Character) -> Result<(), Error> {
+    let background = c.origin.as_ref().map(|o| o.background);
+    for d in &c.feat_decisions {
+        match &d.choice {
+            FeatChoice::Alert if background == Some(crate::origin::Background::Criminal) => {
+                return Err(Error::Invalid("Alert already granted by guided background"));
+            }
+            FeatChoice::SavageAttacker
+                if background == Some(crate::origin::Background::Soldier) =>
+            {
+                return Err(Error::Invalid(
+                    "Savage Attacker already granted by guided background",
+                ));
+            }
+            FeatChoice::Skilled { skills } => {
+                for &i in skills {
+                    if c.proficient[i]
+                        || c.class_training.contains(&i)
+                        || background.is_some_and(|b| b.skills().contains(&i))
+                    {
+                        return Err(Error::Invalid(
+                            "Skilled selection overlaps another proficiency; undo or choose different skills",
+                        ));
+                    }
+                }
+            }
+            _ => {}
         }
     }
     Ok(())
