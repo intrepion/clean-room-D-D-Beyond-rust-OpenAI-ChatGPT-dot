@@ -1,7 +1,7 @@
 //! Local campaign notes and isolated encounter snapshots.
 use crate::Error;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -397,6 +397,71 @@ impl Campaigns {
             .checked_add(1)
             .ok_or(Error::Invalid("Campaign ID space exhausted"))?;
         Ok(id)
+    }
+    // Only called with a validated standalone campaign.
+    pub(crate) fn import(&mut self, mut c: Campaign) -> Result<(), Error> {
+        let mut ids = BTreeMap::new();
+        let mut assign = |old: &mut u32| -> Result<(), Error> {
+            let new = self.allocate()?;
+            ids.insert(*old, new);
+            *old = new;
+            Ok(())
+        };
+        assign(&mut c.id)?;
+        for member in &mut c.party {
+            assign(&mut member.id)?;
+        }
+        if let Some(prep) = &mut c.prep {
+            for task in &mut prep.tasks {
+                assign(&mut task.id)?;
+            }
+        }
+        for n in &mut c.npcs {
+            assign(&mut n.id)?;
+        }
+        for w in &mut c.world {
+            assign(&mut w.id)?;
+        }
+        for q in &mut c.quests {
+            assign(&mut q.id)?;
+            for o in &mut q.objectives {
+                assign(&mut o.id)?;
+            }
+        }
+        for e in &mut c.encounters {
+            assign(&mut e.id)?;
+            for p in &mut e.participants {
+                assign(&mut p.id)?;
+            }
+        }
+        for s in &mut c.sessions {
+            assign(&mut s.id)?;
+            for e in &mut s.events {
+                assign(&mut e.id)?;
+            }
+        }
+        let remap = |link: &mut Option<u32>| {
+            *link = link.map(|old| ids[&old]);
+        };
+        for w in &mut c.world {
+            remap(&mut w.profile.related);
+        }
+        for n in &mut c.npcs {
+            remap(&mut n.profile.party_member);
+            remap(&mut n.profile.location_id);
+            remap(&mut n.profile.faction_id);
+        }
+        for e in &mut c.encounters {
+            remap(&mut e.turn);
+        }
+        for s in &mut c.sessions {
+            for e in &mut s.events {
+                remap(&mut e.profile.quest);
+                remap(&mut e.profile.encounter);
+            }
+        }
+        self.campaigns.push(c);
+        self.validate()
     }
     fn campaign(&mut self, id: u32) -> Result<&mut Campaign, Error> {
         self.campaigns

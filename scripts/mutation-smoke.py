@@ -2,6 +2,8 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","import link remapping","*link = link.map(|old| ids[&old]);","*link = link.map(|old| {let _=ids[&old];old});"),
+ ("collection.rs","import keeps active character","self.active = active.or(self.active);","self.active = self.active.or(active);"),
  ("campaign.rs","timeline capacity","session.events.len() > 20","session.events.len() > 21"),
  ("campaign.rs","timeline quest unlink","event.profile.quest = None;","event.profile.quest = Some(id);"),
  ("campaign.rs","session edit preserves events","entry.notes = notes;","entry.events.clear(); entry.notes = notes;"),

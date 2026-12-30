@@ -1,7 +1,7 @@
 //! Versioned offline collection with stable identities and atomic validated commands.
 use crate::{Character, Error, Sheet};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_CHARACTERS: usize = 20;
 // Leave space for the JSON command envelope; preserve readable legacy collections
@@ -84,6 +84,58 @@ impl Collection {
         self.active = Some(id);
         Ok(())
     }
+    fn import_campaign(&mut self, mut bundle: Collection) -> Result<(), Error> {
+        bundle.validate()?;
+        if bundle.campaigns.campaigns.len() != 1
+            || bundle.library != crate::library::Library::default()
+        {
+            return Err(Error::Invalid(
+                "Expected a single campaign bundle with no global library",
+            ));
+        }
+        let mut campaign = bundle
+            .campaigns
+            .campaigns
+            .pop()
+            .expect("single campaign invariant");
+        let linked = campaign
+            .party
+            .iter()
+            .filter_map(|m| m.character_id)
+            .collect::<BTreeSet<_>>();
+        if linked.iter().any(|id| *id >= bundle.next_id)
+            || bundle
+                .characters
+                .iter()
+                .any(|entry| !linked.contains(&entry.id))
+        {
+            return Err(Error::Invalid("Invalid campaign character references"));
+        }
+        let active = self.active;
+        let mut characters = BTreeMap::new();
+        for entry in bundle.characters {
+            let new = self.next_id;
+            self.add(entry.character)?;
+            characters.insert(entry.id, new);
+        }
+        for member in &mut campaign.party {
+            if let Some(old) = member.character_id {
+                let new = if let Some(id) = characters.get(&old) {
+                    *id
+                } else {
+                    // Reserve a fresh identity for a missing/deleted linked character.
+                    let id = self.next_id;
+                    self.next_id = id
+                        .checked_add(1)
+                        .ok_or(Error::Invalid("Character ID space exhausted"))?;
+                    id
+                };
+                member.character_id = Some(new);
+            }
+        }
+        self.active = active.or(self.active);
+        self.campaigns.import(campaign)
+    }
     pub fn apply(mut self, change: Change) -> Result<CollectionView, Error> {
         self.validate()?;
         let before = serde_json::to_vec(&self)
@@ -102,6 +154,7 @@ impl Collection {
                 self.campaigns.apply(change)?;
             }
             Change::Library { change } => self.library.apply(change)?,
+            Change::ImportCampaign { bundle } => self.import_campaign(*bundle)?,
             Change::Add { character } => self.add(character)?,
             Change::Select { id } => {
                 self.index(id)?;
@@ -162,6 +215,7 @@ impl Collection {
 pub enum Change {
     Campaign { change: crate::campaign::Change },
     Library { change: crate::library::Change },
+    ImportCampaign { bundle: Box<Collection> },
     Inspect,
     Add { character: Character },
     Select { id: u32 },

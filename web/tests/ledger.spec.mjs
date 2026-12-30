@@ -303,3 +303,25 @@ test('session timeline records world time, links and edits without losing histor
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#timeline-list')).toContainText('Opened the bridge');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete quest Find the key'}).click();await expect(page.locator('#timeline-list')).not.toContainText('Quest: Find the key');await expect(page.locator('#timeline-list')).toContainText('Encounter: Bridge ambush');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete encounter',exact:true}).click();await expect(page.locator('#timeline-list')).not.toContainText('Encounter: Bridge ambush');await expect(page.locator('#timeline-list')).toContainText('Opened the bridge')}finally{await context.setOffline(false)}
 });
+
+test('private campaign bundle excludes unrelated characters, imports independent copies and preserves secrets',async({page,context})=>{
+ await create(page);await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.getByRole('button',{name:'Link adventurer'}).click();
+ await page.locator('#prep-agenda').fill('SECRET agenda');await page.locator('#prep-brief').fill('Public brief');await page.getByRole('button',{name:'Save preparation'}).click();
+ await page.locator('#npc-name').fill('Arin');await page.locator('#npc-role').fill('Guide');await page.locator('#npc-location').fill('Inn');await page.locator('#npc-related').selectOption({label:'Mira Thorn'});await page.locator('#npc-notes').fill('SECRET NPC');await page.getByRole('button',{name:'Add NPC',exact:true}).click();
+ await page.locator('#quest-name').fill('Find the key');await page.locator('#quest-notes').fill('SECRET quest');await page.getByRole('button',{name:'Add quest',exact:true}).click();
+ await page.locator('#name').fill('Unrelated');await page.getByRole('button',{name:'Save as new'}).click();await expect(page.locator('#sheet-name')).toHaveText('Unrelated');
+ await page.getByText('Player brief preview',{exact:true}).click();const playerDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Export player brief'}).click();const playerParts=[];for await(const part of await (await playerDownload).createReadStream())playerParts.push(part);expect(Buffer.concat(playerParts).toString()).toBe('Public brief');
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Export private campaign'}).click();const d=await downloading;const parts=[];for await(const part of await d.createReadStream())parts.push(part);const bytes=Buffer.concat(parts),bundle=JSON.parse(bytes);
+ expect(bundle.collection.characters.map(x=>x.character.name)).toEqual(['Mira Thorn']);
+ expect(bytes.toString()).toContain('SECRET agenda');expect(bytes.toString()).toContain('SECRET NPC');expect(bytes.toString()).toContain('SECRET quest');
+ const oldID=bundle.collection.campaigns.campaigns[0].id;
+ const canceled=page.waitForEvent('dialog').then(d=>d.dismiss());await page.locator('#import-campaign').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:bytes});await canceled;await expect(page.locator('#import-campaign')).toHaveValue('');await expect(page.locator('#campaign-select option')).toHaveCount(1);
+ page.once('dialog',d=>d.accept());await page.locator('#import-campaign').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:bytes});await expect(page.locator('#campaign-select option')).toHaveCount(2);await expect(page.locator('#campaign-select')).not.toHaveValue(String(oldID));await expect(page.locator('#roster option')).toHaveCount(3);await expect(page.locator('#sheet-name')).toHaveText('Unrelated');
+ await expect(page.locator('#prep-agenda')).toHaveValue('SECRET agenda');await expect(page.locator('#npc-list')).toContainText('Related to Mira Thorn');
+ await page.locator('#campaign-edit-name').fill('Copy');await page.getByRole('button',{name:'Save campaign notes'}).click();
+ await page.locator('#campaign-select').selectOption(String(oldID));await expect(page.locator('#campaign-edit-name')).toHaveValue('Lantern Road');
+ const bad=structuredClone(bundle);bad.collection.campaigns.campaigns[0].npcs[0].profile.party_member=999;
+ await page.locator('#import-campaign').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});await expect(page.locator('#status')).toContainText('Invalid NPC');await expect(page.locator('#campaign-select option')).toHaveCount(2);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#campaign-select option')).toHaveCount(2);await page.locator('#campaign-select').selectOption({label:'Copy'});await expect(page.locator('#npc-list')).toContainText('SECRET NPC')}finally{await context.setOffline(false)}
+});

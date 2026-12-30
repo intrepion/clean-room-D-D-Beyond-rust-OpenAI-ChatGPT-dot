@@ -161,3 +161,248 @@ fn command_and_json_backup() {
     let restored: Collection = serde_json::from_value(v["view"]["collection"].clone()).unwrap();
     assert_eq!(restored, c);
 }
+
+#[test]
+fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
+    use wayfarer_rules::campaign::Change as CC;
+    fn command(c: Collection, change: Value) -> Collection {
+        c.apply(Change::Campaign {
+            change: serde_json::from_value::<CC>(change).unwrap(),
+        })
+        .unwrap()
+        .collection
+    }
+    let mut source = add(add(Collection::default(), "Mira"), "Absent");
+    source = command(
+        source,
+        json!({"operation":"add_campaign","name":"Lantern Road"}),
+    );
+    for (name, id) in [("Mira", 1), ("Absent", 2)] {
+        source = command(
+            source,
+            json!({"operation":"add_party_member","campaign":1,"name":name,"character_id":id}),
+        );
+    }
+    source = source.apply(Change::Delete { id: 2 }).unwrap().collection;
+    source = command(
+        source,
+        json!({"operation":"add_party_member","campaign":1,"name":"Guest","character_id":null}),
+    );
+    source = command(
+        source,
+        json!({"operation":"set_prep","campaign":1,"agenda":"SECRET agenda","brief":"Public brief"}),
+    );
+    source = command(
+        source,
+        json!({"operation":"add_prep_task","campaign":1,"title":"Map"}),
+    );
+    source = command(
+        source,
+        json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":{"kind":"location","name":"Inn","notes":"","related":null,"relationship":""}}),
+    );
+    let loc = source.campaigns.campaigns[0].world[0].id;
+    source = command(
+        source,
+        json!({"operation":"set_world_entry","campaign":1,"id":null,"profile":{"kind":"faction","name":"Keepers","notes":"","related":loc,"relationship":"Meet here"}}),
+    );
+    let faction = source.campaigns.campaigns[0].world[1].id;
+    let member = source.campaigns.campaigns[0].party[0].id;
+    source = command(
+        source,
+        json!({"operation":"set_npc","campaign":1,"id":null,"profile":{"name":"Arin","role":"Guide","location":"Old town","attitude":"friendly","notes":"SECRET NPC","party_member":member,"location_id":loc,"faction_id":faction}}),
+    );
+    source = command(
+        source,
+        json!({"operation":"set_quest","campaign":1,"id":null,"profile":{"name":"Key","notes":"SECRET quest","reward":"50 gp","status":"open"}}),
+    );
+    let quest = source.campaigns.campaigns[0].quests[0].id;
+    source = command(
+        source,
+        json!({"operation":"set_objective","campaign":1,"quest":quest,"id":null,"title":"Find it","done":true}),
+    );
+    source = command(
+        source,
+        json!({"operation":"add_encounter","campaign":1,"name":"Bridge"}),
+    );
+    let enc = source.campaigns.campaigns[0].encounters[0].id;
+    source = command(
+        source,
+        json!({"operation":"add_participant","campaign":1,"encounter":enc,"name":"Mira","ac":12,"max_hp":8,"hp":7,"initiative":17,"source":"Character snapshot"}),
+    );
+    source = command(
+        source,
+        json!({"operation":"start","campaign":1,"encounter":enc}),
+    );
+    source = command(
+        source,
+        json!({"operation":"add_session","campaign":1,"date":"2026-12-29","title":"Bridge","notes":"Recap"}),
+    );
+    let session = source.campaigns.campaigns[0].sessions[0].id;
+    source = command(
+        source,
+        json!({"operation":"set_event","campaign":1,"session":session,"id":null,"profile":{"title":"Found","world_time":"Dusk","notes":"","quest":quest,"encounter":enc}}),
+    );
+    let original = source.clone();
+    let target = source
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(source.clone()),
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(target.active, source.active);
+    assert_eq!(
+        target.campaigns.campaigns[0],
+        original.campaigns.campaigns[0]
+    );
+    assert_eq!(target.characters.len(), 2);
+    let imported = &target.campaigns.campaigns[1];
+    assert_ne!(imported.id, original.campaigns.campaigns[0].id);
+    assert_eq!(imported.prep.as_ref().unwrap().agenda, "SECRET agenda");
+    assert_eq!(
+        imported.party[0].character_id,
+        Some(target.characters[1].id)
+    );
+    assert_ne!(imported.party[1].character_id, Some(2));
+    assert!(
+        !target
+            .characters
+            .iter()
+            .any(|e| Some(e.id) == imported.party[1].character_id)
+    );
+    assert_eq!(
+        imported.npcs[0].profile.party_member,
+        Some(imported.party[0].id)
+    );
+    assert_eq!(
+        imported.npcs[0].profile.location_id,
+        Some(imported.world[0].id)
+    );
+    assert_eq!(
+        imported.npcs[0].profile.faction_id,
+        Some(imported.world[1].id)
+    );
+    assert_eq!(
+        imported.world[1].profile.related,
+        Some(imported.world[0].id)
+    );
+    assert_eq!(
+        imported.sessions[0].events[0].profile.quest,
+        Some(imported.quests[0].id)
+    );
+    assert_eq!(
+        imported.sessions[0].events[0].profile.encounter,
+        Some(imported.encounters[0].id)
+    );
+    assert_eq!(
+        imported.encounters[0].turn,
+        Some(imported.encounters[0].participants[0].id)
+    );
+    assert!(imported.quests[0].objectives[0].done);
+    assert!(target.validate().is_ok());
+    let empty = Collection::default()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(source.clone()),
+        })
+        .unwrap()
+        .collection;
+    assert_ne!(empty.active, None);
+    let mut malformed = source.clone();
+    malformed.campaigns.campaigns[0].party[0].character_id = Some(999);
+    assert!(
+        target
+            .clone()
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(malformed)
+            })
+            .is_err()
+    );
+    let unrelated = add(source.clone(), "Unrelated");
+    assert!(
+        target
+            .clone()
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(unrelated)
+            })
+            .is_err()
+    );
+    let mut malformed = source.clone();
+    malformed
+        .library
+        .homebrew
+        .push(wayfarer_rules::library::HomebrewEntry {
+            id: 1,
+            name: "Extra".into(),
+            description: "Extra rule".into(),
+            data: wayfarer_rules::library::HomebrewData::Rule,
+        });
+    malformed.library.next_id = 2;
+    assert!(malformed.validate().is_ok());
+    assert!(
+        target
+            .clone()
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(malformed)
+            })
+            .is_err()
+    );
+    assert!(
+        target
+            .clone()
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(Collection::default())
+            })
+            .is_err()
+    );
+    let simple = command(
+        Collection::default(),
+        json!({"operation":"add_campaign","name":"Empty"}),
+    );
+    assert!(
+        target
+            .clone()
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(simple)
+            })
+            .is_ok()
+    );
+    let mut exhausted = target.clone();
+    exhausted.campaigns.next_id = u32::MAX;
+    assert!(
+        exhausted
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(source.clone())
+            })
+            .is_err()
+    );
+    let mut exhausted = target.clone();
+    exhausted.next_id = u32::MAX - 1;
+    assert!(
+        exhausted
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(source.clone())
+            })
+            .is_err()
+    );
+    let mut full = target.clone();
+    while full.characters.len() < MAX_CHARACTERS {
+        full = add(full, "Other");
+    }
+    assert!(
+        full.apply(Change::ImportCampaign {
+            bundle: Box::new(source.clone())
+        })
+        .is_err()
+    );
+    let mut crowded = target;
+    while crowded.campaigns.campaigns.len() < 10 {
+        crowded = command(crowded, json!({"operation":"add_campaign","name":"Extra"}));
+    }
+    assert!(
+        crowded
+            .apply(Change::ImportCampaign {
+                bundle: Box::new(source)
+            })
+            .is_err()
+    );
+}
