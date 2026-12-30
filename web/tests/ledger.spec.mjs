@@ -2671,3 +2671,26 @@ test('advancement receipt distinguishes a quota-failed candidate from saved adva
  await expect(page.locator('#advancement-draft-receipt')).toContainText('Not yet saved');await expect(page.locator('#recovery-panel')).toBeVisible();expect(await read()).toEqual(before);
  await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem});await page.getByRole('button',{name:'Retry saving'}).click();await expect(page.locator('#recovery-panel')).toBeHidden();expect((await read()).characters[0].character.progression.level).toBe(3);
 });
+test('one exact reviewed advancement undo restores prior sheet offline and expires on later gameplay',async({page,context})=>{
+ await create(page);await page.locator('#campaign-name').fill('Undo fixture');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),undo=page.locator('#advancement-undo'),receipt=page.locator('#advancement-draft-receipt');
+ await page.locator('#advancement-draft-panel summary').click();
+ const advance=async()=>{await page.locator('#level').fill('3');await page.locator('#advancement-draft-review').click();page.once('dialog',d=>d.accept());await page.locator('#advancement-draft-commit').click();await expect(undo).toBeEnabled();await expect(page.locator('#current-level')).toHaveValue('3')};
+ await advance();const after=await read();
+ page.once('dialog',async d=>{expect(d.message()).toContain('Undo the exact last reviewed advancement');expect(d.message()).toContain('Level 3 → 1');await d.dismiss()});await undo.click();expect(await read()).toEqual(after);await expect(undo).toBeEnabled();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{page.once('dialog',d=>d.accept());await undo.click();await expect(receipt).toContainText('Restored Mira Thorn');await expect(undo).toBeDisabled();expect(await read()).toEqual(before);
+ await advance();await page.getByRole('button',{name:'Take one damage'}).click();await expect(undo).toBeDisabled();const played=await read();expect(played.characters[0].character.progression.level).toBe(3);
+ await page.reload();await expect(page.locator('#current-level')).toHaveValue('3');await page.locator('#advancement-draft-panel summary').click();await expect(undo).toBeDisabled();expect(await read()).toEqual(played);
+ }finally{await context.setOffline(false)}
+});
+test('undurable advancement or newer tab state cannot receive an unsafe undo',async({page,context})=>{
+ await create(page);await page.locator('#advancement-draft-panel summary').click();await page.locator('#level').fill('3');await page.locator('#advancement-draft-review').click();
+ await page.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException('Full','QuotaExceededError')}});
+ page.once('dialog',d=>d.accept());await page.locator('#advancement-draft-commit').click();await expect(page.locator('#advancement-undo')).toBeDisabled();await expect(page.locator('#advancement-draft-receipt')).toContainText('Not yet saved');
+ await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem});await page.getByRole('button',{name:'Retry saving'}).click();
+ await page.locator('#level').fill('4');await page.locator('#advancement-draft-review').click();page.once('dialog',d=>d.accept());await page.locator('#advancement-draft-commit').click();await expect(page.locator('#advancement-undo')).toBeEnabled();
+ const other=await context.newPage();await other.goto('./');await expect(other.locator('#status')).toHaveText('Saved ledger restored');await other.getByRole('button',{name:'Take one damage'}).click();
+ const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));page.once('dialog',d=>d.accept());await page.locator('#advancement-undo').click();await expect(page.locator('#status')).toContainText('Reload before editing');
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);await other.close();
+});

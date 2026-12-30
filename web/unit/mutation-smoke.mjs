@@ -4,7 +4,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['advancement-commit',[
+const groups=[['advancement-undo',[
+ ['advancement undo durable save only','if(!saved)return null;','if(false)return null;'],
+ ['advancement undo existing prior entry','!entry||',''],
+ ['advancement undo prior identity','before.active!==plan.id','false'],
+ ['advancement undo post identity','plan.view.collection.active!==plan.id','false'],
+ ['advancement undo isolated prior','structuredClone(entry.character)','entry.character'],
+ ['advancement undo stale exact collection','JSON.stringify(current)!==receipt.expected','false'],
+ ['advancement undo truthful receipt',"saved?'Saved on this device.'","true?'Saved on this device.'"],
+]],['advancement-commit',[
  ['advancement commit active identity','next.active!==id','false'],
  ['advancement commit existing version','next.version!==collection.version','false'],
  ['advancement commit next ID unchanged','next.next_id!==collection.next_id','false'],
