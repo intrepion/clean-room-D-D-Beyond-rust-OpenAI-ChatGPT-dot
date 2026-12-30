@@ -2694,3 +2694,32 @@ test('undurable advancement or newer tab state cannot receive an unsafe undo',as
  const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));page.once('dialog',d=>d.accept());await page.locator('#advancement-undo').click();await expect(page.locator('#status')).toContainText('Reload before editing');
  expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);await other.close();
 });
+test('integrated guided advancement preserves a two-character campaign and independently restores offline',async({page,context,browser})=>{
+ await create(page);
+ await page.locator('#campaign-name').fill('North ferry');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ await page.locator('#name').fill('Lumen Reed');await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Save as new'}).click();await expect(page.locator('#sheet-name')).toHaveText('Lumen Reed');
+ await addSpell(page,'Fog Cloud');await addSpell(page,'Magic Missile');await page.getByRole('button',{name:'Cast Fog Cloud',exact:true}).click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),initial=await read(),[fighter,wizard]=initial.characters.map(e=>e.id);
+ await page.locator('#party-character').selectOption(String(wizard));await page.locator('#party-link').click();
+ await page.locator('#encounter-name').fill('Ferry crossing');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const id of [fighter,wizard]){await page.locator('#encounter-character').selectOption(String(id));await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click()}
+ const before=await read(),campaigns=structuredClone(before.campaigns);
+ await page.locator('#roster').selectOption(String(fighter));await page.locator('#advancement-draft-panel summary').click();
+ const commit=page.locator('#advancement-draft-commit'),review=page.locator('#advancement-draft-review'),undo=page.locator('#advancement-undo');
+ await page.locator('#level').fill('4');await review.click();await page.locator('#advancement-subclass-choice').selectOption('champion');await page.locator('#advancement-subclass-review').click();
+ await page.locator('#advancement-feat-kind').selectOption('alert');await page.locator('#advancement-feat-review').click();
+ page.once('dialog',d=>d.dismiss());await commit.click();await expect(commit).toBeEnabled();expect((await read()).characters).toEqual(before.characters);
+ page.once('dialog',d=>d.accept());await commit.click();await expect(undo).toBeEnabled();let state=await read();expect(state.characters[0].character.subclasses).toEqual(['champion']);expect(state.campaigns).toEqual(campaigns);
+ page.once('dialog',d=>d.accept());await undo.click();await expect(undo).toBeDisabled();expect((await read()).characters).toEqual(before.characters);
+ await page.locator('#level').fill('4');await review.click();await page.locator('#advancement-subclass-choice').selectOption('champion');await page.locator('#advancement-subclass-review').click();await page.locator('#advancement-feat-kind').selectOption('alert');await page.locator('#advancement-feat-review').click();page.once('dialog',d=>d.accept());await commit.click();
+ await page.locator('#roster').selectOption(String(wizard));await expect(undo).toBeDisabled();await page.locator('#level').fill('3');await review.click();await page.locator('#advancement-subclass-choice').selectOption('evoker');await page.locator('#advancement-subclass-review').click();
+ await page.getByRole('button',{name:'Remove advancement spell Magic Missile',exact:true}).click();await page.locator('#advancement-spell-search').fill('Shield');await page.locator('#advancement-spell-select').selectOption('Shield');await page.locator('#advancement-spell-add').click();await page.locator('#advancement-spell-review').click();
+ await expect(page.locator('#advancement-spell-result')).toContainText('5 slots remaining');page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#slot-1')).toHaveText('3 / 4');
+ const saved=await read();expect(saved.characters[0].character.progression.level).toBe(4);expect(saved.characters[0].character.feat_decisions[0].choice.kind).toBe('alert');expect(saved.characters[1].character.progression.level).toBe(3);expect(saved.characters[1].character.subclasses).toEqual(['evoker']);expect(saved.characters[1].character.spellbook.concentration).toBe('Fog Cloud');expect(saved.characters[1].character.spellbook.spent).toEqual(before.characters[1].character.spellbook.spent);expect(saved.campaigns).toEqual(campaigns);
+ const download=page.waitForEvent('download');await page.locator('#export-collection').click();const file=await download,stream=await file.createReadStream(),parts=[];for await(const part of stream)parts.push(part);const bytes=Buffer.concat(parts);expect(JSON.parse(bytes)).toEqual(saved);
+ const restored=await browser.newContext();try{
+  const other=await restored.newPage();await other.goto(page.url());await expect(other.locator('#status')).toHaveText('Ready · create your character');other.once('dialog',d=>d.accept());await other.locator('#import-collection').setInputFiles({name:'verified-advancement.json',mimeType:'application/json',buffer:bytes});await expect(other.locator('#sheet-name')).toHaveText('Lumen Reed');
+  await other.evaluate(()=>navigator.serviceWorker.ready);await other.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await restored.setOffline(true);await other.reload();await expect(other.locator('#slot-1')).toHaveText('3 / 4');expect(await other.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')))).toEqual(saved);
+ }finally{await restored.close()}
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);await page.reload();await expect(page.locator('#slot-1')).toHaveText('3 / 4');expect(await read()).toEqual(saved);await context.setOffline(false);
+});
