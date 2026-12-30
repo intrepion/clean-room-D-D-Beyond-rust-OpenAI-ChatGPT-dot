@@ -14,7 +14,22 @@ export function groupDamagePreview(campaign,e,targets,type,baseText,mitigate){
   const adjusted=effectTotal(base,t.outcome);
   const amount=mitigate({action:'damage_preview',damage_type:type,amount:adjusted,resistant:t.resistant,vulnerable:t.vulnerable,immune:t.immune});
   if(!Number.isInteger(amount)||amount<0||amount>20000)throw Error('Damage preview unavailable.');
-  rows.push({id:p.id,name:p.name,base,adjusted,amount,manual:amount>10000||Boolean(p.vitality?.dead)});
+  rows.push({id:p.id,name:p.name,base,adjusted,amount,critical:t.critical===true,manual:amount>10000||Boolean(p.vitality?.dead)});
  }
  return {signature:JSON.stringify([campaign,e,targets,type,base]),rows};
+}
+
+// Exact native CombatUndo-shaped before/after snapshots. Health reversal
+// changes HP and vitality only; no other participant property is restored.
+function healthSnapshot(p){
+ return {id:p.id,hp:p.hp,initiative:p.initiative,vitality:{temporary_hp:0,successes:0,failures:0,stable:false,dead:false,...p.vitality},death_saves:p.death_saves??null,economy:p.economy??null};
+}
+export function groupDamageCommand(preview,campaign,e,targets,type,baseText){
+ if(!preview||!e||e.completion||baseText===''||preview.rows.some(row=>row.manual)||preview.signature!==JSON.stringify([campaign,e,targets,type,Number(baseText)]))return null;
+ const reviewed=[];
+ for(const row of preview.rows){
+  const p=e.participants.find(p=>p.id===row.id);if(!p)return null;
+  reviewed.push({expected:healthSnapshot(p),amount:row.amount,critical:row.critical});
+ }
+ return {operation:'apply_group_damage',campaign,encounter:e.id,round:e.round,turn:e.turn,targets:reviewed};
 }

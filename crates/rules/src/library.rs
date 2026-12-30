@@ -293,13 +293,13 @@ impl HomebrewEntry {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Library {
     pub version: u8,
     pub next_id: u32,
     pub bookmarks: Vec<ReferenceKey>,
     pub homebrew: Vec<HomebrewEntry>,
+}
 }
 impl Default for Library {
     fn default() -> Self {

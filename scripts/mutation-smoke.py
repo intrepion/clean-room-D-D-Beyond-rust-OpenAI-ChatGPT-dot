@@ -2,6 +2,14 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","group health stale round rejected","if self.round != round\n            || self.turn != turn","if self.turn != turn"),
+ ("campaign.rs","group health stale turn rejected","if self.round != round\n            || self.turn != turn","if self.round != round"),
+ ("campaign.rs","group health count bounded","!(1..=10).contains(&count)","!(1..=11).contains(&count)"),
+ ("campaign.rs","group health duplicate identities rejected","ids.len() != count","false"),
+ ("campaign.rs","group health exact snapshot required","if CombatUndo::from(&*p) != expected","if false"),
+ ("campaign.rs","group damage uses reviewed amount","amount: target.amount,","amount: 0,"),
+ ("campaign.rs","group damage critical death saves","critical: target.critical,","critical: false,"),
+ ("campaign.rs","group health partial undo forbidden","fn clear_partial_group_undo(&mut self, changed: bool) {\n        if changed {","fn clear_partial_group_undo(&mut self, changed: bool) {\n        if false {"),
  ("campaign.rs","group condition rejects empty selection","!(1..=30).contains(&selected_count)","false"),
  ("campaign.rs","group condition rejects duplicate identities","unique.len() != selected_count","false"),
  ("campaign.rs","group condition edits every selected target","for id in unique {","for id in unique.into_iter().take(1) {"),

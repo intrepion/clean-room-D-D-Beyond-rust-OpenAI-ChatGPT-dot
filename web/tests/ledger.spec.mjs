@@ -2070,3 +2070,24 @@ test('multi-target damage preview uses native defenses after independent outcome
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#group-damage-panel summary').click();await expect(results.locator('li')).toHaveCount(0);await cb.check();await base.fill('3');await type.selectOption('cold');const offlineBefore=await read();await preview.click();await expect(results).toContainText('3 cold → 3 after outcome → 3 after defenses');expect(await read()).toEqual(offlineBefore);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('reviewed group damage applies atomically including temporary HP and critical death saves, exact stale rejection',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Group damage');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative] of [['Mira','20'],['Rowan','10'],['Other','5']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.getByRole('button',{name:'Add participant'}).click()}
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns[0].encounters[0]),initial=await read(),[a,b]=initial.participants.map(p=>p.id);
+ const mira=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Mira',exact:true})}),rowan=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Rowan',exact:true})});
+ await mira.locator('details[data-health] > summary').click();await rowan.locator('details[data-health] > summary').click();
+ await page.getByRole('spinbutton',{name:'Temporary HP for Mira',exact:true}).fill('3');await page.getByRole('button',{name:'Set temporary HP Mira'}).click();
+ await page.getByRole('checkbox',{name:'Track death saves for Rowan'}).check();await page.getByRole('spinbutton',{name:'HP adjustment for Rowan',exact:true}).fill(String(initial.participants[1].hp));await page.getByRole('button',{name:'Damage Rowan',exact:true}).click();await expect(rowan).toContainText('Unstable at 0 HP');
+ await page.locator('#encounter-start').click();await page.locator('#group-damage-panel summary').click();
+ const ca=page.getByRole('checkbox',{name:'Damage target Mira (#'+a+')',exact:true}),cb=page.getByRole('checkbox',{name:'Damage target Rowan (#'+b+')',exact:true}),base=page.locator('#group-damage-base'),preview=page.locator('#group-damage-review'),apply=page.locator('#group-damage-apply');
+ async function configure(){await ca.check();await cb.check();await base.fill('5');await page.locator('#group-damage-type').selectOption('fire');await page.getByRole('checkbox',{name:'Critical (death-save rules) for Rowan (#'+b+')',exact:true}).check();await preview.click();}
+ const before=await read();await configure();await expect(page.locator('#group-damage-results')).toContainText('critical death-save rule');await expect(apply).toBeEnabled();expect(await read()).toEqual(before);
+ await base.fill('10000');await page.getByRole('checkbox',{name:'Vulnerability for Mira (#'+a+')',exact:true}).check();await preview.click();await expect(apply).toBeDisabled();expect(await read()).toEqual(before);
+ await page.getByRole('checkbox',{name:'Vulnerability for Mira (#'+a+')',exact:true}).uncheck();await base.fill('5');await preview.click();await apply.click();
+ const changed=await read();expect(changed.participants[0].hp).toBe(before.participants[0].hp-2);expect(changed.participants[0].vitality?.temporary_hp??0).toBe(0);expect(changed.participants[1].hp).toBe(0);expect(changed.participants[1].vitality.failures).toBe(2);expect(changed.participants[2]).toEqual(before.participants[2]);expect(changed.turn).toBe(before.turn);await expect(page.locator('#encounter-undo')).toBeDisabled();
+ await configure();await page.locator('#encounter-next').click();await expect(apply).toBeDisabled();
+ const saved=await read();await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#group-damage-panel summary').click();expect(await read()).toEqual(saved);await expect(apply).toBeDisabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

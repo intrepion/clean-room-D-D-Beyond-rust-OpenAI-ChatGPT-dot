@@ -260,8 +260,7 @@ pub struct PartyMember {
     pub name: String,
     pub character_id: Option<u32>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Session {
     pub id: u32,
     pub date: String,
@@ -277,6 +276,7 @@ pub struct Session {
     pub recap: Option<PlayerRecap>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub journals: Vec<JournalEntry>,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -502,8 +502,8 @@ impl ActionEconomy {
         self.movement_limit <= 1000 && self.movement_used <= self.movement_limit
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
+#[derive(Copy)]
 pub struct CombatUndo {
     pub id: u32,
     pub hp: u16,
@@ -514,6 +514,14 @@ pub struct CombatUndo {
     pub death_saves: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub economy: Option<ActionEconomy>,
+}
+}
+compact_record! {
+pub struct GroupDamageTarget {
+    pub expected: CombatUndo,
+    pub amount: u16,
+    pub critical: bool,
+}
 }
 impl From<&Participant> for CombatUndo {
     fn from(p: &Participant) -> Self {
@@ -719,6 +727,35 @@ impl Encounter {
             .iter_mut()
             .find(|p| p.id == id)
             .ok_or(invalid!("Unknown participant"))
+    }
+    fn group_health_review(
+        &self,
+        round: u32,
+        turn: Option<u32>,
+        count: usize,
+        ids: BTreeSet<u32>,
+    ) -> Result<(), Error> {
+        if self.round != round
+            || self.turn != turn
+            || !(1..=10).contains(&count)
+            || ids.len() != count
+        {
+            return Err(invalid!("Invalid or stale group health review"));
+        }
+        Ok(())
+    }
+    fn reviewed_health_target(&mut self, expected: CombatUndo) -> Result<&mut Participant, Error> {
+        let p = self.participant_mut(expected.id)?;
+        if CombatUndo::from(&*p) != expected {
+            return Err(invalid!("Reviewed health target changed"));
+        }
+        Ok(p)
+    }
+    fn clear_partial_group_undo(&mut self, changed: bool) {
+        if changed {
+            self.undo_edit = None;
+            self.redo_edit = None;
+        }
     }
     fn edit_participant(
         &mut self,
@@ -2401,6 +2438,31 @@ impl Campaigns {
                 next.encounter(campaign, encounter)?
                     .edit_participant(id, |p| p.apply_vitality(change))?;
             }
+            Change::ApplyGroupDamage {
+                campaign,
+                encounter,
+                round,
+                turn,
+                targets,
+            } => {
+                let e = next.encounter(campaign, encounter)?;
+                e.group_health_review(
+                    round,
+                    turn,
+                    targets.len(),
+                    targets.iter().map(|t| t.expected.id).collect(),
+                )?;
+                let mut changed = false;
+                for target in targets {
+                    let p = e.reviewed_health_target(target.expected)?;
+                    p.apply_vitality(VitalityChange::Damage {
+                        amount: target.amount,
+                        critical: target.critical,
+                    })?;
+                    changed |= CombatUndo::from(&*p) != target.expected;
+                }
+                e.clear_partial_group_undo(changed);
+            }
             Change::RemoveParticipant {
                 campaign,
                 encounter,
@@ -2925,6 +2987,13 @@ pub enum Change {
         id: u32,
         change: VitalityChange,
     },
+    ApplyGroupDamage {
+        campaign: u32,
+        encounter: u32,
+        round: u32,
+        turn: Option<u32>,
+        targets: Vec<GroupDamageTarget>,
+    },
     RemoveParticipant {
         campaign: u32,
         encounter: u32,
@@ -3028,6 +3097,18 @@ impl Change {
                 } else {
                     format!("Added {quantity} × {name}")
                 },
+                NoActor,
+                false,
+            ),
+            ApplyGroupDamage {
+                campaign,
+                encounter,
+                targets,
+                ..
+            } => (
+                *campaign,
+                *encounter,
+                format!("Reviewed damage for {} participants", targets.len()),
                 NoActor,
                 false,
             ),

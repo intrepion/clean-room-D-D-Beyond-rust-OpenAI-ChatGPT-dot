@@ -3160,3 +3160,127 @@ fn group_conditions_are_explicit_atomic_and_keep_individual_state() {
             .all(|p| serde_json::to_value(&p.conditions).unwrap() == json!([["prone", 99]]))
     );
 }
+
+#[test]
+fn group_damage_is_atomic_and_checks_exact_health_review() {
+    use wayfarer_rules::campaign::CombatUndo;
+    let mut c = setup();
+    apply(&mut c, participant("Guard", 20));
+    apply(&mut c, participant("Guard", 10));
+    apply(&mut c, participant("Other", 5));
+    let vitality = |id, change| json!({"operation":"vitality","campaign":1,"encounter":2,"id":id,"change":change});
+    apply(
+        &mut c,
+        vitality(3, json!({"operation":"temporary_hp","amount":3})),
+    );
+    apply(
+        &mut c,
+        vitality(4, json!({"operation":"track_death_saves","enabled":true})),
+    );
+    apply(
+        &mut c,
+        vitality(
+            4,
+            json!({"operation":"override_health","hp":0,"life":"unstable"}),
+        ),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    let snapshots = |c: &Campaigns| {
+        c.campaigns[0].encounters[0]
+            .participants
+            .iter()
+            .map(CombatUndo::from)
+            .collect::<Vec<_>>()
+    };
+    let before = c.clone();
+    let old = snapshots(&c);
+    let item = |expected: CombatUndo, amount, critical| json!({"expected":expected,"amount":amount,"critical":critical});
+    let first = item(old[0], 5, false);
+    let second = item(old[1], 1, true);
+    let command = |targets: Vec<Value>| json!({"operation":"apply_group_damage","campaign":1,"encounter":2,"round":1,"turn":3,"targets":targets});
+    apply(&mut c, command(vec![item(old[0], 0, false)]));
+    assert_eq!(c, before);
+    reject(
+        &mut c,
+        command(vec![item(old[0], 0, false), item(old[0], 0, false)]),
+    );
+    let mut dead = c.clone();
+    apply(
+        &mut dead,
+        vitality(
+            5,
+            json!({"operation":"override_health","hp":0,"life":"dead"}),
+        ),
+    );
+    let dead_snapshot = snapshots(&dead)[2];
+    reject(
+        &mut dead,
+        command(vec![first.clone(), item(dead_snapshot, 1, false)]),
+    );
+    reject(&mut c, command(vec![]));
+    reject(&mut c, command(vec![first.clone(), first.clone()]));
+    let mut unknown = second.clone();
+    unknown["expected"]["id"] = json!(999);
+    reject(&mut c, command(vec![first.clone(), unknown]));
+    let mut stale = second.clone();
+    stale["expected"]["hp"] = json!(1);
+    reject(&mut c, command(vec![first.clone(), stale]));
+    let mut too_big = second.clone();
+    too_big["amount"] = json!(10001);
+    reject(&mut c, command(vec![first.clone(), too_big]));
+    let mut round = command(vec![first.clone(), second.clone()]);
+    round["round"] = json!(2);
+    reject(&mut c, round);
+    let mut turn = command(vec![first.clone(), second.clone()]);
+    turn["turn"] = json!(4);
+    reject(&mut c, turn);
+    apply(&mut c, command(vec![first, second]));
+    let e = &c.campaigns[0].encounters[0];
+    assert_eq!(e.participants[0].hp, 6);
+    assert_eq!(e.participants[0].vitality.temporary_hp, 0);
+    assert_eq!(e.participants[1].vitality.failures, 2);
+    assert_eq!(
+        e.participants[2],
+        before.campaigns[0].encounters[0].participants[2]
+    );
+    assert_eq!(e.turn, Some(3));
+    assert_eq!(e.round, 1);
+    assert!(e.undo_edit.is_none() && e.redo_edit.is_none());
+    let mut mob = setup();
+    let mut spec = participant("Mote", 10);
+    spec["quantity"] = json!(11);
+    apply(&mut mob, spec);
+    apply(
+        &mut mob,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    let items = snapshots(&mob)
+        .into_iter()
+        .map(|p| item(p, 0, false))
+        .collect::<Vec<_>>();
+    reject(&mut mob, command(items.clone()));
+    let same = mob.clone();
+    apply(&mut mob, command(items[..10].to_vec()));
+    assert_eq!(mob, same);
+    let mut finished = before.clone();
+    apply(
+        &mut finished,
+        json!({"operation":"finish_encounter","campaign":1,"encounter":2,"notes":"Done"}),
+    );
+    reject(&mut finished, command(vec![item(old[0], 1, false)]));
+    let mut redo = before.clone();
+    apply(
+        &mut redo,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":3,"delta":-1}),
+    );
+    apply(
+        &mut redo,
+        json!({"operation":"undo_combat_edit","campaign":1,"encounter":2}),
+    );
+    assert!(redo.campaigns[0].encounters[0].redo_edit.is_some());
+    apply(&mut redo, command(vec![item(old[0], 1, false)]));
+    assert!(redo.campaigns[0].encounters[0].redo_edit.is_none());
+}

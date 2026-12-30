@@ -380,3 +380,30 @@ the real v0.10 offline upgrade passed. Standard medians 63.84/244.41 ms
 295.62/295.87 ms and 27.07/32.80 ms encoding, identical tagged response
 digests. Browser-only turn review does not mutate game state until the
 explicit ordinary next-turn command. Budgets unchanged.
+
+## Session and Library transient tuples (v0.83)
+
+Exact v0.82 isolated source: v9 Session/Library typed positional records
+896,819 B → 892,904 B (3,915 B saved). Native/saved object JSON preserved.
+Existing v4–v8 benchmark encoders retained. Exact tagged roll and populated
+campaign response digests, baseline/candidate warm serial medians
+63.44/65.05 ms for 50,000 rolls; 293.26/290.84 ms for 1,000 campaign edits;
+38.35/37.27 ms per 1,000 encodings. Adopt for size headroom subject to final
+native/compact schema validation, regression and exact old-save migration.
+
+The combined apply-plus-paired-reversal candidate exceeded both gates
+(907,184 B WASM, 1,503,185 B offline), so v0.83 deliberately ships the
+independently useful atomic reviewed damage apply only, with no batch
+undo claim and no partial encounter-only undo. A future milestone can
+add exact paired reversal after measured savings. The accepted candidate
+also compacts transient CombatUndo and GroupDamageTarget records at
+their exact encounter and campaign command locations, retaining native
+object defaults and strict malformed-record rejection. Final application
+candidate root preflight: 897,946 B WASM and 1,493,153 B offline;
+existing budgets unchanged.
+
+Final v0.83: 897,946 B WASM, 1,493,895 B offline payload; 105/105
+browser cases on both paths, all native/compact gates and actual v0.10
+offline migration passed. Standard medians 63.00/242.02 ms. Tagged
+baseline/current medians 64.70/65.18 ms roll, 294.26/294.01 ms campaign,
+32.89/38.50 ms encoding, with identical tagged response digests.

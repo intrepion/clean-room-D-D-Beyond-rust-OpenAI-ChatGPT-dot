@@ -147,3 +147,27 @@ test('v8 compacts nested Combat and Spellbook records including omitted native d
  const partial=encodeCommand({action:'inspect',character:{...hero,combat:{coins:[1,2,3,4,5]},spellbook:{concentration:'Ward'}}},8).inspect.character;
  assert.deepEqual(partial[8],[0,0,0,0,false,false,0,[],[1,2,3,4,5],[],false,[],[]]);assert.deepEqual(partial[9],[[],Array(9).fill(0),'Ward']);
 });
+
+test('v9 session and library tuples preserve legacy defaults and enum data without changing backups',()=>{
+ const session={id:4,date:'2026-12-30',title:'Road',notes:'Private'},campaign={id:1,name:'Road',notes:'',encounters:[],sessions:[session]};
+ const collection={version:1,next_id:1,active:null,characters:[],campaigns:{next_id:5,campaigns:[campaign]}};
+ const old=JSON.stringify(collection),wire=encodeCommand({action:'collection',collection,change:{operation:'inspect'}},9).collection.collection;
+ assert.ok(Array.isArray(wire));assert.deepEqual(wire[4],[1,1,[],[]]);assert.deepEqual(wire[5][1][0][6],[[4,'2026-12-30','Road','Private',[],[],[],null,[]]]);
+ const previous=encodeCommand({action:'collection',collection,change:{operation:'inspect'}},8).collection.collection;assert.deepEqual(previous[5][1][0][6],[session]);assert.deepEqual(previous[4],{version:1,next_id:1,bookmarks:[],homebrew:[]});
+ const full={...collection,library:{version:1,next_id:2,bookmarks:[{kind:'homebrew',id:1}],homebrew:[{id:1,name:'Ward',description:'Original',data:{kind:'rule'}}]}};
+ const withLib=encodeCommand({action:'collection',collection:full,change:{operation:'inspect'}},9).collection.collection;
+ assert.deepEqual(withLib[4],[1,2,[{homebrew:{id:1}}],[{id:1,name:'Ward',description:'Original',data:'rule'}]]);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:full}},9).collection.change.import_campaign.bundle,withLib);assert.equal(JSON.stringify(collection),old);
+ const unknown={...collection,campaigns:{next_id:5,campaigns:[{...campaign,sessions:[{...session,unknown:true}]}]}};
+ assert.deepEqual(encodeCommand({action:'collection',collection:unknown,change:{operation:'inspect'}},9).collection.collection[5][1][0][6][0],{...session,unknown:true});
+ assert.equal(encodeCommand({action:'player_journal',collection,campaign:1,session:4,character:7},9).player_journal.character,7);
+});
+
+test('v9 compact combat undo and reviewed damage target preserve defaults and prior wire snapshots',()=>{
+ const expected={id:3,hp:8,initiative:20},undo=[3,8,20,{temporary_hp:0,successes:0,failures:0,stable:false,dead:false},null,null];
+ const campaign={id:1,name:'Road',notes:'',encounters:[{id:2,name:'Bridge',round:1,turn:null,participants:[],undo_edit:expected,redo_edit:null}]};
+ const collection={version:1,next_id:1,active:null,characters:[],campaigns:{next_id:3,campaigns:[campaign]}};
+ const cmd={action:'collection',collection,change:{operation:'campaign',change:{operation:'apply_group_damage',campaign:1,encounter:2,round:1,turn:null,targets:[{expected,amount:5,critical:false}]}}};
+ const wire=encodeCommand(cmd,9).collection;assert.deepEqual(wire.collection[5][1][0][5][0][6],undo);assert.equal(wire.collection[5][1][0][5][0][7],null);assert.deepEqual(wire.change.campaign.change.apply_group_damage.targets,[[undo,5,false]]);
+ const previous=encodeCommand(cmd,8).collection;assert.deepEqual(previous.collection[5][1][0][5][0][6],expected);assert.deepEqual(previous.change.campaign.change.apply_group_damage.targets,[{expected,amount:5,critical:false}]);
+});
