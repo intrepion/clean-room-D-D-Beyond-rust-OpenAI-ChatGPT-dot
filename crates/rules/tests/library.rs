@@ -1,0 +1,255 @@
+use serde_json::Value;
+use wayfarer_rules::{
+    collection::{Change as CollectionChange, Collection},
+    library::{Change, HomebrewData, HomebrewEntry, Library, RULES, ReferenceKey},
+};
+fn add(l: &mut Library, data: HomebrewData) {
+    l.apply(Change::Add {
+        name: "Original".into(),
+        description: "A local note.\r\nSecond\tline.".into(),
+        data,
+    })
+    .unwrap();
+}
+#[test]
+fn structured_homebrew_bookmarks_and_stable_ids() {
+    let mut l = Library::default();
+    add(
+        &mut l,
+        HomebrewData::Spell {
+            level: 2,
+            school: "Evocation".into(),
+            ritual: false,
+            concentration: true,
+        },
+    );
+    add(
+        &mut l,
+        HomebrewData::Item {
+            weight_quarters: 4,
+            cost_cp: 100,
+        },
+    );
+    add(
+        &mut l,
+        HomebrewData::Creature {
+            ac: 12,
+            hp: 8,
+            initiative: -1,
+        },
+    );
+    add(&mut l, HomebrewData::Rule);
+    for key in [
+        ReferenceKey::Spell {
+            name: "Fireball".into(),
+        },
+        ReferenceKey::Weapon { index: 1 },
+        ReferenceKey::Rule {
+            key: "d20-checks".into(),
+        },
+        ReferenceKey::Homebrew { id: 1 },
+    ] {
+        l.apply(Change::Bookmark {
+            key: key.clone(),
+            enabled: true,
+        })
+        .unwrap();
+        l.apply(Change::Bookmark {
+            key: key.clone(),
+            enabled: true,
+        })
+        .unwrap();
+        assert!(l.bookmarks.contains(&key));
+    }
+    assert_eq!(l.bookmarks.len(), 4);
+    l.apply(Change::Edit {
+        id: 1,
+        name: "New title".into(),
+        description: "New original description".into(),
+        data: HomebrewData::Rule,
+    })
+    .unwrap();
+    assert_eq!(l.homebrew[0].id, 1);
+    assert!(l.bookmarks.contains(&ReferenceKey::Homebrew { id: 1 }));
+    l.apply(Change::Delete { id: 1 }).unwrap();
+    assert!(!l.bookmarks.contains(&ReferenceKey::Homebrew { id: 1 }));
+    add(&mut l, HomebrewData::Rule);
+    assert_eq!(l.homebrew.last().unwrap().id, 5);
+    l.apply(Change::Bookmark {
+        key: ReferenceKey::Rule {
+            key: "d20-checks".into(),
+        },
+        enabled: false,
+    })
+    .unwrap();
+    assert_eq!(l.bookmarks.len(), 2);
+}
+#[test]
+fn malformed_records_are_atomic() {
+    let mut l = Library::default();
+    add(&mut l, HomebrewData::Rule);
+    for data in [
+        HomebrewData::Spell {
+            level: 10,
+            school: "Evocation".into(),
+            ritual: false,
+            concentration: false,
+        },
+        HomebrewData::Spell {
+            level: 0,
+            school: "".into(),
+            ritual: false,
+            concentration: false,
+        },
+        HomebrewData::Item {
+            weight_quarters: 40001,
+            cost_cp: 0,
+        },
+        HomebrewData::Item {
+            weight_quarters: 0,
+            cost_cp: 100000001,
+        },
+        HomebrewData::Creature {
+            ac: 0,
+            hp: 10,
+            initiative: 0,
+        },
+        HomebrewData::Creature {
+            ac: 10,
+            hp: 0,
+            initiative: 0,
+        },
+        HomebrewData::Creature {
+            ac: 10,
+            hp: 10,
+            initiative: 31,
+        },
+    ] {
+        let before = l.clone();
+        assert!(
+            l.apply(Change::Add {
+                name: "x".into(),
+                description: "y".into(),
+                data
+            })
+            .is_err()
+        );
+        assert_eq!(l, before);
+    }
+    for (name, description) in [
+        ("".into(), "x".into()),
+        ("x".into(), " ".into()),
+        ("x".into(), "a".repeat(2001)),
+        ("x".into(), "bad\u{0000}".into()),
+    ] {
+        assert!(
+            l.apply(Change::Add {
+                name,
+                description,
+                data: HomebrewData::Rule
+            })
+            .is_err()
+        );
+    }
+    for key in [
+        ReferenceKey::Spell {
+            name: "Unknown".into(),
+        },
+        ReferenceKey::Weapon { index: 999 },
+        ReferenceKey::Rule {
+            key: "bogus".into(),
+        },
+        ReferenceKey::Homebrew { id: 999 },
+    ] {
+        assert!(l.apply(Change::Bookmark { key, enabled: true }).is_err());
+    }
+    assert!(
+        l.apply(Change::Edit {
+            id: 999,
+            name: "x".into(),
+            description: "y".into(),
+            data: HomebrewData::Rule
+        })
+        .is_err()
+    );
+    assert!(l.apply(Change::Delete { id: 999 }).is_err());
+}
+#[test]
+fn validation_limits_duplicate_ids_and_backups() {
+    let mut l = Library::default();
+    add(&mut l, HomebrewData::Rule);
+    let key = ReferenceKey::Rule {
+        key: "d20-checks".into(),
+    };
+    l.apply(Change::Bookmark {
+        key: key.clone(),
+        enabled: true,
+    })
+    .unwrap();
+    let changes: [fn(&mut Library); 10] = [
+        |x| x.version = 2,
+        |x| x.next_id = 0,
+        |x| x.bookmarks = vec![ReferenceKey::Weapon { index: 0 }; 501],
+        |x| x.homebrew = vec![x.homebrew[0].clone(); 101],
+        |x| x.homebrew[0].id = 0,
+        |x| x.homebrew[0].id = x.next_id,
+        |x| x.homebrew.push(x.homebrew[0].clone()),
+        |x| x.homebrew[0].name = "".into(),
+        |x| x.bookmarks.push(x.bookmarks[0].clone()),
+        |x| x.bookmarks.push(ReferenceKey::Weapon { index: 999 }),
+    ];
+    for f in changes {
+        let mut b = l.clone();
+        f(&mut b);
+        assert!(b.validate().is_err());
+    }
+    let mut x = Library {
+        next_id: u32::MAX,
+        ..Library::default()
+    };
+    assert!(
+        x.apply(Change::Add {
+            name: "x".into(),
+            description: "y".into(),
+            data: HomebrewData::Rule
+        })
+        .is_err()
+    );
+    let c = Collection {
+        library: l.clone(),
+        ..Collection::default()
+    };
+    let v = c
+        .clone()
+        .apply(CollectionChange::Library {
+            change: Change::Bookmark {
+                key,
+                enabled: false,
+            },
+        })
+        .unwrap();
+    assert!(v.collection.library.bookmarks.is_empty());
+    assert!(v.sheet.is_none());
+    let mut bad = c.clone();
+    bad.library.version = 0;
+    assert!(bad.apply(CollectionChange::Inspect).is_err());
+    let mut old = serde_json::to_value(&c).unwrap();
+    old.as_object_mut().unwrap().remove("library");
+    assert_eq!(
+        serde_json::from_value::<Collection>(old).unwrap().library,
+        Library::default()
+    );
+    let r: Value = serde_json::from_slice(&wayfarer_rules::execute_json(
+        b"{\"action\":\"rule_catalog\"}",
+    ))
+    .unwrap();
+    assert_eq!(r["rules"].as_array().unwrap().len(), RULES.len());
+    let mut b = Library::default();
+    b.homebrew.push(HomebrewEntry {
+        id: 1,
+        name: "x".into(),
+        description: "y".into(),
+        data: HomebrewData::Rule,
+    });
+    assert!(b.validate().is_err());
+}

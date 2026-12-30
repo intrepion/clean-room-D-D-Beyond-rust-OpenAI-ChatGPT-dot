@@ -22,6 +22,9 @@ mutations=[
  ("spellcasting/mod.rs","spell slot expenditure","next.spellbook.spent[index] += 1","next.spellbook.spent[index] += 0"),
  ("spellcasting/mod.rs","pact recovery","if long || casting(c).is_some_and(|p| p.pact)","if long"),
  ("spellcasting/mod.rs","concentration replacement","&& !replace_concentration","&& replace_concentration"),
+ ("library.rs","homebrew stable identity",".checked_add(1)",".checked_add(0)"),
+ ("library.rs","duplicate bookmark prevention","!next.bookmarks.contains(&key)","true"),
+ ("library.rs","homebrew bookmark deletion","*k != ReferenceKey::Homebrew { id }","*k == ReferenceKey::Homebrew { id }"),
 ]
 with tempfile.TemporaryDirectory(prefix="wayfarer-mutations-") as tmp:
     copy=pathlib.Path(tmp)

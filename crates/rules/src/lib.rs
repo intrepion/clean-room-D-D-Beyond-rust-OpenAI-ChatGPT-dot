@@ -3,10 +3,11 @@ use serde::{Deserialize, Serialize};
 
 pub mod collection;
 pub mod combat;
+pub mod library;
 pub mod origin;
 pub mod progression;
 pub mod spellcasting;
-pub const MAX_DOCUMENT: usize = 2 * 1024 * 1024;
+pub const MAX_DOCUMENT: usize = 4 * 1024 * 1024;
 pub const ABILITIES: [&str; 6] = [
     "Strength",
     "Dexterity",
@@ -446,6 +447,7 @@ pub fn roll(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    RuleCatalog,
     SpellCatalog,
     Spellbook {
         character: Character,
@@ -542,6 +544,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    RuleCatalog {
+        rules: &'static [library::Rule],
+    },
     SpellCatalog {
         spells: &'static [spellcasting::SpellDef],
     },
@@ -569,6 +574,9 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::RuleCatalog => Ok(Response::RuleCatalog {
+            rules: library::RULES,
+        }),
         Command::SpellCatalog => Ok(Response::SpellCatalog {
             spells: spellcasting::SPELLS,
         }),
