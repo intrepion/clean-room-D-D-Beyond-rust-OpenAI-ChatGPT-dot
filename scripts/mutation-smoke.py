@@ -2,6 +2,12 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("combat.rs","temporary modifiers actually affect derived bonus",".map(|m| i16::from(m.bonus))",".map(|_| 0i16)"),
+ ("combat.rs","temporary modifiers preserve index bound","self.index.is_some_and(|i| i < 18)","self.index.is_some_and(|i| i <= 18)"),
+ ("combat.rs","temporary modifiers reject duplicate source","old.source.eq_ignore_ascii_case(&effect.source)","false"),
+ ("combat.rs","temporary modifiers cap records","self.modifiers.len() > 12","self.modifiers.len() > 13"),
+ ("spellcasting/mod.rs","temporary modifiers spell DC independent","crate::combat::ModifierTarget::SpellDc, None","crate::combat::ModifierTarget::SpellAttack, None"),
+
  ("campaign.rs","companion directory capacity","c.companions.len() > 20","c.companions.len() > 21"),
  ("campaign.rs","companion duplicate snapshot rejected","!linked_companions.insert(id)","{linked_companions.insert(id); false}"),
  ("campaign.rs","companion removal detaches snapshot","p.companion = None;","p.companion = Some(id);"),

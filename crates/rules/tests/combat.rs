@@ -1178,3 +1178,114 @@ fn damage_mitigation_is_ordered_typed_bounded_and_pure() {
     assert_eq!(preview("fire", 10001, false, false, false)["kind"], "error");
     assert_eq!(preview("unknown", 12, false, false, false)["kind"], "error");
 }
+
+#[test]
+fn named_temporary_modifiers_adjust_exact_stats_and_rolls_without_base_changes() {
+    use combat::{EffectModifier, ModifierTarget::*};
+    let mut c = hero();
+    apply(
+        &mut c,
+        Change::AddAttack {
+            attack: atk(0, false, false),
+        },
+    );
+    let base = c.derived();
+    let make = |source: &str, target, index, bonus| Change::AddModifier {
+        modifier: EffectModifier {
+            source: source.into(),
+            target,
+            index,
+            bonus,
+        },
+    };
+    for change in [
+        make("Ward", ArmorClass, None, 2),
+        make("Fatigue", Initiative, None, -2),
+        make("Focus", SavingThrow, Some(1), 3),
+        make("Focus", SavingThrow, Some(0), -1),
+        make("Focus", Skill, Some(11), 2),
+        make("Aim", WeaponAttack, None, 1),
+    ] {
+        apply(&mut c, change);
+    }
+    let d = c.derived();
+    assert_eq!(d.ac, base.ac + 2);
+    assert_eq!(d.initiative, base.initiative - 2);
+    assert_eq!(d.saves[1], base.saves[1] + 3);
+    assert_eq!(d.saves[0], base.saves[0] - 1);
+    assert_eq!(d.skills[11], base.skills[11] + 2);
+    assert_eq!(d.passive_perception, base.passive_perception + 2);
+    assert_eq!(d.modifiers, base.modifiers);
+    assert_eq!(d.max_hp, base.max_hp);
+    assert_eq!(d.proficiency, base.proficiency);
+    assert_eq!(d.attacks[0].attack_bonus, base.attacks[0].attack_bonus + 1);
+    assert_eq!(d.attacks[0].damage_bonus, base.attacks[0].damage_bonus);
+    assert_eq!(
+        combat::attack_roll(&c, 0, RollMode::Normal, &[19])
+            .unwrap()
+            .total,
+        20 + i64::from(d.attacks[0].attack_bonus)
+    );
+    let before = c.clone();
+    for change in [
+        make("ward", ArmorClass, None, 1),
+        make("", ArmorClass, None, 1),
+        make(" Bad", ArmorClass, None, 1),
+        make("Invalid", ArmorClass, Some(1), 1),
+        make("Invalid", SavingThrow, None, 1),
+        make("Invalid", SavingThrow, Some(6), 1),
+        make("Invalid", Skill, Some(18), 1),
+        make("Invalid", Skill, None, 1),
+        make("Invalid", Initiative, None, 0),
+        make("Invalid", Initiative, None, 11),
+        make("Invalid", Initiative, None, -11),
+        Change::RemoveModifier { index: 99 },
+    ] {
+        assert!(combat::apply(&mut c, change).is_err());
+        assert_eq!(c, before);
+    }
+    for _ in 0..6 {
+        apply(&mut c, Change::RemoveModifier { index: 0 });
+    }
+    assert_eq!(c.derived(), base);
+    c.update(
+        c.name.clone(),
+        Class::Wizard,
+        c.ancestry.clone(),
+        c.background.clone(),
+        c.scores,
+    )
+    .unwrap();
+    let base = c.derived().spellcasting.unwrap();
+    apply(&mut c, make("Wand", SpellAttack, None, 2));
+    apply(&mut c, make("Seal", SpellDc, None, 1));
+    let d = c.derived().spellcasting.unwrap();
+    assert_eq!(d.casting.attack, base.casting.attack + 2);
+    assert_eq!(d.casting.dc, base.casting.dc + 1);
+    let saved = serde_json::to_vec(&c).unwrap();
+    assert_eq!(serde_json::from_slice::<Character>(&saved).unwrap(), c);
+}
+
+#[test]
+fn temporary_modifier_capacity_and_ac_bounds_are_atomic() {
+    use combat::{EffectModifier, ModifierTarget::*};
+    let mut c = hero();
+    c.scores[1] = 3;
+    let make = |source: &str, target, bonus| Change::AddModifier {
+        modifier: EffectModifier {
+            source: source.into(),
+            target,
+            index: None,
+            bonus,
+        },
+    };
+    let old = c.clone();
+    assert!(combat::apply(&mut c, make("Too low", ArmorClass, -10)).is_err());
+    assert_eq!(c, old);
+    for i in 0..12 {
+        apply(&mut c, make(&format!("Source {i}"), Initiative, 1));
+    }
+    let old = c.clone();
+    assert!(combat::apply(&mut c, make("Over capacity", Initiative, 1)).is_err());
+    assert_eq!(c, old);
+}

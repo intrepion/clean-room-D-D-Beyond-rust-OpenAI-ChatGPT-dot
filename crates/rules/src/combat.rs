@@ -590,6 +590,7 @@ impl Attack {
             weapon: self.weapon,
             name: w.name,
             attack_bonus: bonus
+                + c.combat.modifier_bonus(ModifierTarget::WeaponAttack, None)
                 + if trained {
                     c.progression.proficiency()
                 } else {
@@ -840,6 +841,36 @@ pub struct FeatureResource {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<FighterResource>,
 }
+/// Explicit GM-approved flat modifiers, not automatic spell mechanics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModifierTarget {
+    ArmorClass,
+    Initiative,
+    SavingThrow,
+    Skill,
+    WeaponAttack,
+    SpellAttack,
+    SpellDc,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffectModifier {
+    pub source: String,
+    pub target: ModifierTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    pub bonus: i8,
+}
+impl EffectModifier {
+    fn valid_index(&self) -> bool {
+        match self.target {
+            ModifierTarget::SavingThrow => self.index.is_some_and(|i| i < 6),
+            ModifierTarget::Skill => self.index.is_some_and(|i| i < 18),
+            _ => self.index.is_none(),
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Combat {
@@ -855,6 +886,8 @@ pub struct Combat {
     pub attacks: Vec<Attack>,
     pub heroic_inspiration: bool,
     pub features: Vec<FeatureResource>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<EffectModifier>,
 }
 impl Combat {
     pub fn validate(&self, c: &Character) -> Result<(), Error> {
@@ -867,6 +900,7 @@ impl Combat {
             || self.coins.iter().any(|&x| x > 999999)
             || self.attacks.len() > 30
             || self.features.len() > 24
+            || self.modifiers.len() > 12
         {
             return Err(invalid!("Combat resources outside valid range"));
         }
@@ -895,6 +929,27 @@ impl Combat {
                 }
             }
         }
+        for (i, effect) in self.modifiers.iter().enumerate() {
+            if !crate::text_ok(&effect.source, 80)
+                || effect.source.trim() != effect.source
+                || effect.bonus == 0
+                || !(-10..=10).contains(&effect.bonus)
+                || !effect.valid_index()
+                || self.modifiers[..i].iter().any(|old| {
+                    old.target == effect.target
+                        && old.index == effect.index
+                        && old.source.eq_ignore_ascii_case(&effect.source)
+                })
+            {
+                return Err(invalid!("Invalid or duplicate temporary modifier"));
+            }
+        }
+        let ac = c.armor.ac(modifier(c.scores[1]))
+            + if c.shield { 2 } else { 0 }
+            + self.modifier_bonus(ModifierTarget::ArmorClass, None);
+        if !(1..=40).contains(&ac) {
+            return Err(invalid!("Adjusted armor class must be between 1 and 40"));
+        }
         for (i, condition) in self.conditions.iter().enumerate() {
             if self.conditions[..i].contains(condition) {
                 return Err(invalid!("Duplicate condition"));
@@ -904,6 +959,14 @@ impl Combat {
             a.view(c)?;
         }
         Ok(())
+    }
+    pub(crate) fn modifier_bonus(&self, target: ModifierTarget, index: Option<usize>) -> i16 {
+        self.modifiers
+            .iter()
+            .take(12)
+            .filter(|m| m.target == target && m.index == index)
+            .map(|m| i16::from(m.bonus))
+            .sum()
     }
     /// Validate all guided features before changing any of their budgets.
     pub(crate) fn reconcile_fighter_resources(&mut self, level: u8) -> Result<(), Error> {
@@ -984,6 +1047,8 @@ pub enum Change {
     ShortRestDice { dice: Vec<u8> },
     GrantInspiration,
     SpendInspiration,
+    AddModifier { modifier: EffectModifier },
+    RemoveModifier { index: usize },
     AddFeature { resource: FeatureResource },
     AddFighterFeature { preset: FighterResource },
     SpendFeature { name: String },
@@ -1062,6 +1127,13 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
                 return Err(invalid!("No Heroic Inspiration to spend"));
             }
             next.combat.heroic_inspiration = false;
+        }
+        Change::AddModifier { modifier } => next.combat.modifiers.push(modifier),
+        Change::RemoveModifier { index } => {
+            if index >= next.combat.modifiers.len() {
+                return Err(invalid!("Unknown temporary modifier"));
+            }
+            next.combat.modifiers.remove(index);
         }
         Change::AddFeature { resource } => next.combat.features.push(resource),
         Change::AddFighterFeature { preset } => {

@@ -86,8 +86,13 @@ fn base_casting(c: &Character) -> Option<Casting> {
     let attack = modifier(c.scores[ability]) + c.progression.proficiency();
     Some(Casting {
         ability,
-        attack,
-        dc: 8 + attack,
+        attack: attack
+            + c.combat
+                .modifier_bonus(crate::combat::ModifierTarget::SpellAttack, None),
+        dc: 8
+            + attack
+            + c.combat
+                .modifier_bonus(crate::combat::ModifierTarget::SpellDc, None),
         slots,
         pact,
     })

@@ -423,6 +423,11 @@ impl Character {
         for index in self.class.saves() {
             saves[index] += proficiency;
         }
+        for (index, save) in saves.iter_mut().enumerate() {
+            *save += self
+                .combat
+                .modifier_bonus(combat::ModifierTarget::SavingThrow, Some(index));
+        }
         let automatic_proficient = std::array::from_fn(|i| {
             self.class_training.contains(&i)
                 || self
@@ -451,6 +456,9 @@ impl Character {
                 } else {
                     0
                 }
+                + self
+                    .combat
+                    .modifier_bonus(combat::ModifierTarget::Skill, Some(i))
         });
         Derived {
             modifiers,
@@ -487,8 +495,15 @@ impl Character {
             hit_die: self.class.hit_die(),
             spellcasting: spellcasting::view(self),
             multiclass_slots: spellcasting::multiclass_slots(self),
-            ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
+            ac: self.armor.ac(modifiers[1])
+                + self
+                    .combat
+                    .modifier_bonus(combat::ModifierTarget::ArmorClass, None)
+                + if self.shield { 2 } else { 0 },
             initiative: modifiers[1]
+                + self
+                    .combat
+                    .modifier_bonus(combat::ModifierTarget::Initiative, None)
                 + if self
                     .origin
                     .as_ref()

@@ -1612,3 +1612,20 @@ test('companion directory loads creature baseline, links owner, preserves snapsh
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await page.locator('#companion-panel summary').click();await expect(directory).toContainText('Summon · Mira');await page.getByRole('button',{name:'Remove from party Mira'}).click();await expect(directory).toContainText('Summon · Unassigned');page.once('dialog',d=>d.accept());await directory.getByRole('button',{name:'Remove companion Lantern wolf'}).click();await expect(directory).not.toContainText('Lantern wolf');await expect(page.locator('#encounter-roster')).toContainText('8 / 11 HP');await expect(page.locator('#encounter-roster')).not.toContainText('Linked Lantern wolf');}finally{await context.setOffline(false)}
 });
+
+test('named modifiers affect derived checks and remove cleanly offline without altering base scores',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ const baseline={ac:Number(await page.locator('#ac').textContent()),init:Number(await page.locator('#initiative').textContent()),passive:Number(await page.locator('#passive').textContent()),hp:await page.locator('#hp').textContent()};
+ const baseScores=await page.locator('.ability').evaluateAll(es=>es.map(e=>e.value));
+ await page.locator('#temporary-modifiers-panel summary').click();const panel=page.locator('#temporary-modifiers');
+ const add=async(source,target,bonus,index)=>{await panel.getByRole('textbox',{name:'Modifier source'}).fill(source);await panel.getByRole('combobox',{name:'Modifier target'}).selectOption(target);if(index!==undefined)await panel.getByRole('combobox',{name:'Modifier ability or skill'}).selectOption(String(index));await panel.getByRole('spinbutton',{name:'Modifier bonus'}).fill(String(bonus));await panel.getByRole('button',{name:'Add modifier'}).click()};
+ await add('Ward','armor_class',2);await expect(page.locator('#ac')).toHaveText(String(baseline.ac+2));await expect(panel).toContainText('Ward · Armor class +2');
+ await add('Fatigue','initiative',-1);await expect(page.locator('#initiative')).toHaveText('+'+String(baseline.init-1));
+ await add('Focus','skill',3,11);await expect(page.locator('#passive')).toHaveText(String(baseline.passive+3));await expect(page.locator('#hp')).toHaveText(baseline.hp);
+ await page.locator('#quick-roll').selectOption('skill:11');await page.evaluate(()=>{crypto.getRandomValues=a=>{a.fill(0);return a}});await page.locator('#quick-roll-button').click();await expect(page.locator('#quick-result')).toContainText('→ '+String(baseline.passive-6));
+ expect(await page.locator('.ability').evaluateAll(es=>es.map(e=>e.value))).toEqual(baseScores);
+ await add('ward','armor_class',1);await expect(page.locator('#status')).toContainText('Invalid or duplicate temporary modifier');await expect(page.locator('#ac')).toHaveText(String(baseline.ac+2));
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.locator('#temporary-modifiers-panel summary').click();await expect(panel).toContainText('Focus · Skill check · Perception +3');await panel.getByRole('button',{name:'Remove modifier Ward Armor class'}).click();await expect(page.locator('#ac')).toHaveText(String(baseline.ac));await panel.getByRole('button',{name:'Remove modifier Focus Skill check · Perception'}).click();await expect(page.locator('#passive')).toHaveText(String(baseline.passive));}finally{await context.setOffline(false)}
+});
