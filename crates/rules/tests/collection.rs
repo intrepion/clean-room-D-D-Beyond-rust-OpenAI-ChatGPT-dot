@@ -1091,3 +1091,77 @@ fn player_snapshot_is_an_explicit_read_only_allowlist() {
     c.characters[0].character.hp = 999;
     assert_eq!(export(&c, 1, 1)["kind"], "error");
 }
+
+#[test]
+fn original_reedwater_sample_imports_as_independent_playable_campaign() {
+    let doc: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    assert_eq!(doc["format"], "wayfarer-campaign");
+    assert_eq!(doc["version"], 1);
+    let bundle: Collection = serde_json::from_value(doc["collection"].clone()).unwrap();
+    bundle.validate().unwrap();
+    let initial = add(Collection::default(), "Existing adventurer");
+    let imported = initial
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(bundle.clone()),
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(imported.characters[0], initial.characters[0]);
+    assert_eq!(imported.active, initial.active);
+    let c = &imported.campaigns.campaigns[0];
+    assert_eq!(c.name, "The Ferry at Reedwater");
+    assert_eq!(c.party.len(), 2);
+    assert_eq!(c.sessions.len(), 2);
+    assert_eq!(c.quests.len(), 2);
+    let char_id = c.party[0].character_id.unwrap();
+    let projected =
+        serde_json::to_string(&imported.player_snapshot(c.id, char_id).unwrap()).unwrap();
+    assert!(projected.contains("Bera is waiting"));
+    assert!(!projected.contains("Tovin opened"));
+    let map = c.maps.first().unwrap();
+    let view = serde_json::to_value(imported.player_map(c.id, map.id).unwrap()).unwrap();
+    assert_eq!(view["tokens"].as_array().unwrap().len(), 2);
+    assert_eq!(view["terrain"][7], 4);
+    assert_eq!(map.encounter, Some(c.encounters[0].id));
+    assert!(map.tokens.iter().all(|t| {
+        c.encounters[0]
+            .participants
+            .iter()
+            .any(|p| Some(p.id) == t.participant)
+    }));
+    let mut copy = imported
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(bundle),
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(copy.campaigns.campaigns[0], *c);
+    assert_ne!(copy.campaigns.campaigns[1].maps[0].id, map.id);
+    let mut fighter = copy
+        .characters
+        .iter()
+        .find(|e| e.id == char_id)
+        .unwrap()
+        .character
+        .clone();
+    fighter.change_hp(-2);
+    copy = copy
+        .apply(Change::Replace {
+            id: char_id,
+            character: fighter,
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(
+        copy.characters
+            .iter()
+            .find(|e| e.id == copy.campaigns.campaigns[1].party[0].character_id.unwrap())
+            .unwrap()
+            .character
+            .hp,
+        11
+    );
+}

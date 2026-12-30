@@ -1116,3 +1116,56 @@ test('offline status retries a dropped real service worker handshake',async({pag
  expect(await page.evaluate(()=>window.__probeCalls())).toBeGreaterThanOrEqual(2);
  await context.setOffline(true);try{await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});}finally{await context.setOffline(false)}
 });
+
+test('Reedwater sample supports an offline two-session tabletop rehearsal and independent campaign copy',async({page,context})=>{
+ await page.setViewportSize({width:768,height:900});await create(page);
+ const existing=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await expect(page.locator('#offline-status')).toContainText('offline ready');
+ await context.setOffline(true);
+ try{
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();await page.locator('#sample-campaign-panel > summary').click();
+  page.once('dialog',async d=>{expect(d.message()).toContain('The Ferry at Reedwater');await d.dismiss()});
+  await page.getByRole('button',{name:'Load Reedwater sample'}).click();
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')))).toEqual(existing);
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Load Reedwater sample'}).click();
+  await expect(page.locator('#campaign-select')).toHaveValue('1');await expect(page.locator('#party-list')).toContainText('Sable Reed');await expect(page.locator('#party-list')).toContainText('Neri Vale');
+  await expect(page.locator('#prep-agenda')).toHaveValue(/Tovin opened the sluice/);await expect(page.locator('#session-list')).toContainText('Plan · The broken mooring');
+  await page.locator('#roster').selectOption({label:'Sable Reed · fighter'});await page.getByRole('button',{name:'Player tools',exact:true}).click();
+  await expect(page.locator('#player-brief')).toContainText('Bera is waiting at Lantern Dock');await expect(page.locator('#player-panel')).not.toContainText('Tovin opened');
+  await expect(page.locator('#player-health')).toContainText('11 / 11 HP');await page.locator('#player-damage').click();await page.locator('#player-damage').click();await expect(page.locator('#player-health')).toContainText('9 / 11 HP');
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();
+  await page.getByRole('link',{name:'DM map',exact:true}).click();await page.locator('#map-player-preview > summary').click();await expect(page.locator('#map-player-summary')).toContainText('Sable');await expect(page.locator('#map-player-summary')).not.toContainText('Wolf');
+  await page.locator('#encounter-start').click();await expect(page.locator('#map-initiative')).toContainText('Sable Reed');await page.locator('#encounter-next').click();await expect(page.locator('#map-initiative')).toContainText('Cornered wolf');
+  await page.locator('#map-token-select').selectOption({label:'Wolf'});await page.locator('#map-x').fill('7');await page.locator('#map-y').fill('4');await page.locator('#map-fog-reveal').click();await page.locator('#map-share-token').click();await expect(page.locator('#map-player-summary')).toContainText('Wolf (7, 4)');
+  await page.locator('#map-x').fill('8');await page.locator('#map-fog-reveal').click();await page.locator('#map-token-move').click();await expect(page.locator('#map-player-summary')).toContainText('Wolf (8, 4)');
+  const wolf=page.locator('#encounter-roster .encounter-row').filter({hasText:'Cornered wolf'});
+  await wolf.getByText('Monster actions · Wolf',{exact:true}).click();
+  await page.evaluate(()=>{crypto.getRandomValues=function(values){values.fill(5);return values}});
+  await page.getByRole('button',{name:'Roll attack Bite Cornered wolf',exact:true}).click();await expect(page.locator('#monster-roll-result')).toContainText('Cornered wolf · Bite attack:');await expect(page.locator('#monster-roll-result')).toContainText('10');
+  await wolf.locator('details[data-health] > summary').click();await page.getByRole('spinbutton',{name:'HP adjustment for Cornered wolf',exact:true}).fill('3');await page.getByRole('button',{name:'Damage Cornered wolf',exact:true}).click();await expect(wolf).toContainText('8 / 11 HP');
+  await page.locator('#encounter-outcome').fill('The wolf fled across the reeds; the party secured the crossing.');await page.getByRole('button',{name:'Finish encounter',exact:true}).click();
+  await page.locator('#timeline-session').selectOption({label:'2027-01-03 · Plan · The broken mooring'});await page.locator('#timeline-title').fill('Crossing secured');await page.locator('#timeline-time').fill('Day 1, noon');await page.locator('#timeline-quest').selectOption({label:'Pass Silt Gate safely'});await page.locator('#timeline-encounter').selectOption({label:'Silt Gate watch'});await page.locator('#timeline-notes').fill('The wolf escaped. The ferry crew helped secure the line.');await page.getByRole('button',{name:'Add event',exact:true}).click();await expect(page.locator('#timeline-list')).toContainText('Crossing secured');
+  await page.getByRole('checkbox',{name:'Choose and resolve a safe passage',exact:true}).check();
+  await page.getByRole('button',{name:'Edit quest Pass Silt Gate safely',exact:true}).click();await page.locator('#quest-status').selectOption('completed');await page.locator('#quest-save').click();
+  await expect(page.locator('#reward-list')).toBeEmpty();
+  await page.locator('#reward-title').fill('Safe crossing');await page.locator('#reward-xp').fill('50');page.once('dialog',async d=>{expect(d.message()).toContain('Sable Reed: 25 XP');await d.accept()});await page.getByRole('button',{name:'Preview and grant reward'}).click();await expect(page.locator('#reward-list')).toContainText('Safe crossing · Granted');
+  await page.locator('#party-rest-kind').selectOption('long');await page.locator('#party-rest-session').selectOption({label:'Plan · The broken mooring · 2027-01-03'});await page.locator('#party-rest-time').fill('Day 1, dusk');page.once('dialog',d=>d.accept());await page.locator('#party-rest-preview').click();await expect(page.locator('#timeline-list')).toContainText('Party long rest');
+  // Session two: rescue and a settlement recorded as player choices, not scripted automatic effects.
+  await page.locator('#timeline-session').selectOption({label:'2027-01-10 · Plan · The evening bell'});await page.locator('#timeline-title').fill('Nella returned home');await page.locator('#timeline-time').fill('Day 2, dusk');await page.locator('#timeline-quest').selectOption({label:'Bring the ferry keeper home'});await page.locator('#timeline-encounter').selectOption('');await page.locator('#timeline-notes').fill('Tovin admitted the mistake and Nella accepted his help repairing the ferry.');await page.getByRole('button',{name:'Add event',exact:true}).click();
+  for(const label of ['Speak with Bera','Investigate the broken mooring','Reach the bell house','Bring Nella home'])await page.getByRole('checkbox',{name:label,exact:true}).check();
+  await page.getByRole('button',{name:'Edit quest Bring the ferry keeper home',exact:true}).click();await page.locator('#quest-status').selectOption('completed');await page.locator('#quest-save').click();
+  await page.locator('#reward-title').fill('Rescue reward');await page.locator('#reward-xp').fill('0');await page.locator('#reward-coin-3').fill('12');for(const input of await page.locator('#reward-recipients input').all())await input.check();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Preview and grant reward'}).click();await expect(page.locator('#reward-list')).toContainText('Rescue reward · Granted');
+  await expect(page.locator('#timeline-list')).toContainText('Nella returned home');
+  await page.getByRole('button',{name:'Player tools',exact:true}).click();await expect(page.locator('#player-health')).toContainText('11 / 11 HP');await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#player-health')).toContainText('11 / 11 HP');
+  const played=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  expect(played.characters[0]).toEqual(existing.characters[0]);expect(played.characters.slice(1).map(e=>e.character.progression.experience)).toEqual([25,25]);expect(played.characters.slice(1).map(e=>e.character.combat.coins[3])).toEqual([6,6]);
+  expect(played.campaigns.campaigns[0].encounters[0].participants.find(p=>p.name==='Cornered wolf').hp).toBe(8);
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();const downloading=page.waitForEvent('download');await page.locator('#export-campaign').click();const stream=await(await downloading).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);
+  page.once('dialog',d=>d.accept());await page.locator('#import-campaign').setInputFiles({name:'reedwater-played.json',mimeType:'application/json',buffer:Buffer.concat(chunks)});
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns.length)).toBe(2);
+  const copied=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  expect(copied.campaigns.campaigns[0]).toEqual(played.campaigns.campaigns[0]);expect(copied.campaigns.campaigns[1].maps[0].id).not.toBe(played.campaigns.campaigns[0].maps[0].id);
+  expect(copied.campaigns.campaigns[1].maps[0].tokens[0].participant).not.toBe(played.campaigns.campaigns[0].maps[0].tokens[0].participant);
+  expect(copied.characters[0]).toEqual(existing.characters[0]);expect(copied.characters).toHaveLength(5);
+ }finally{await context.setOffline(false)}
+});

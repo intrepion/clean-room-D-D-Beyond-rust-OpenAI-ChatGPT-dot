@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body data-workspace="all" data-has-campaign="false">
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.48 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.49 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections">
  <div class="workspace-controls" role="group" aria-label="Workspace focus"><button type="button" data-workspace-choice="all" aria-pressed="true">All tools</button><button type="button" data-workspace-choice="player" aria-pressed="false">Player tools</button><button type="button" data-workspace-choice="dm" aria-pressed="false">DM tools</button><span id="workspace-description" class="helper" role="status">All tools · local layout, not access control.</span></div>
@@ -79,6 +79,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <button id="homebrew-save" type="submit" disabled>Save homebrew</button> <button id="homebrew-cancel" type="button" hidden>Cancel edit</button></form><p class="helper">Homebrew records are local reference data, not executable rules or automatically castable spells. They are included in collection backups.</p></details><details id="homebrew-portability"><summary>Portable homebrew library</summary><p class="helper">Export all authored records and their homebrew bookmarks only. No character sheets, campaigns or SRD favorites are included. Import makes independent copies with fresh IDs without replacing existing entries.</p><button id="homebrew-export" type="button" disabled>Export homebrew library</button><label class="import">Import homebrew copy<input id="homebrew-import" type="file" accept=".json,application/json" disabled/></label></details></section>
 <section data-view="dm" class="card" id="campaigns" inert aria-labelledby="campaign-title"><h2 id="campaign-title"><span>Campaigns & encounters</span></h2><p class="helper">Keep private session notes and build an initiative order. Encounter health is an independent snapshot, never a change to the character sheet.</p>
 <div class="two"><label>Campaign<select id="campaign-select"></select></label><form id="campaign-add-form"><label>New campaign name<input id="campaign-name" required maxlength="80"/></label><button type="submit">Create campaign</button></form></div>
+<details id="sample-campaign-panel"><summary>Try an original sample adventure</summary><h3>The Ferry at Reedwater</h3><p class="helper">A swollen river, a missing ferry keeper and a crossing that can be resolved by negotiation, exploration or combat. Two premade level-one adventurers, two session plans, an encounter and a fogged map. Adds a private independent campaign copy; never replaces your ledger. Available offline.</p><button id="load-sample-campaign" type="button">Load Reedwater sample</button></details>
 <div class="roster-row"><button id="export-campaign" type="button" disabled>Export private campaign</button><label class="import">Import campaign copy<input id="import-campaign" type="file" accept=".json,application/json"/></label></div><p class="helper">Private campaign copies contain DM notes, NPC/quest secrets and linked character sheets. Use the player brief instead for spoiler-safe sharing. Import creates new independent copies, not a replacement.</p>
 <div id="campaign-body" hidden><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
 <hr/><details id="map-panel"><summary>Tactical maps (private)</summary><p class="helper">Draw a local grid or load an original plain-text layout. Terrain is descriptive only: floor, wall, water or difficult terrain. Movement never changes HP, initiative, speed or actions. Token footprints cannot overlap. Private campaign backups contain maps; the player snapshot does not.</p>
@@ -122,6 +123,7 @@ import {enginePath} from '../generated/engine';
 import {catalogPath} from '../generated/catalog';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
+import reedwaterSample from '../../../crates/rules/tests/fixtures/reedwater-campaign.json';
 import traitReference from '../../reference/srd-feats-species.json';
 import equipmentReference from '../../reference/srd-equipment.json';
 import {resolutionHints,effectExpression,effectTotal} from '../lib/spell-resolution.mjs';
@@ -897,12 +899,17 @@ $('export-campaign').addEventListener('click',()=>{const c=campaign();if(!c)retu
  const bundle:Collection={version:1,next_id:collection.next_id,active:characters[0]?.id??null,characters,library:{version:1,next_id:1,bookmarks:[],homebrew:[]},campaigns:{next_id:collection.campaigns.next_id,campaigns:[c]}};
  downloadText('wayfarer-private-campaign.json',JSON.stringify({format:'wayfarer-campaign',version:1,collection:bundle}));
 });
-$('import-campaign').addEventListener('change',async()=>{const file=$('import-campaign').files?.[0];if(!file)return;try{
- if(file.size>4*1024*1024)throw Error('Campaign document too large');const doc=JSON.parse(await file.text());if(doc?.format!=='wayfarer-campaign'||doc.version!==1)throw Error('Invalid campaign bundle');
+function importCampaignCopy(doc:{format?:string,version?:number,collection?:unknown}){
+ if(doc?.format!=='wayfarer-campaign'||doc.version!==1)throw Error('Invalid campaign bundle');
  const id=collection.campaigns.next_id,view=collectionRequest({operation:'import_campaign',bundle:doc.collection});const imported=view.collection.campaigns.campaigns.find(c=>c.id===id);if(!imported)throw Error('Unable to preview campaign');
- const count=view.collection.characters.length-collection.characters.length;if(confirm('Import a private copy of '+imported.name+' with '+count+' linked character copies? Existing campaigns and characters are unchanged.')){campaignId=id;encounterId=null;store(view,true)}
+ const count=view.collection.characters.length-collection.characters.length;
+ if(confirm('Import a private copy of '+imported.name+' with '+count+' linked character copies? Existing campaigns and characters are unchanged.')){campaignId=id;encounterId=null;store(view,true)}
+}
+$('import-campaign').addEventListener('change',async()=>{const file=$('import-campaign').files?.[0];if(!file)return;try{
+ if(file.size>4*1024*1024)throw Error('Campaign document too large');importCampaignCopy(JSON.parse(await file.text()));
  }catch(e){status(e instanceof Error?e.message:'Invalid campaign bundle')}finally{$('import-campaign').value=''}
 });
+$('load-sample-campaign').addEventListener('click',()=>{try{importCampaignCopy(reedwaterSample)}catch(e){status(e instanceof Error?e.message:'Sample campaign unavailable')}});
 $('campaign-select').addEventListener('change',()=>{campaignId=Number($('campaign-select').value);encounterId=null;renderCampaigns()});
 $('campaign-notes-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId!==null)campaignChange({operation:'edit_campaign',id:campaignId,name:$('campaign-edit-name').value,notes:$('campaign-notes').value})});
 $('campaign-delete').addEventListener('click',()=>{if(campaignId!==null&&confirm('Delete this campaign and its encounters? Any previously granted rewards remain on character sheets; export the campaign or reverse awards first if needed.'))campaignChange({operation:'delete_campaign',id:campaignId})});
