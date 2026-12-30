@@ -2762,3 +2762,25 @@ test('table readiness navigation focuses exact live controls and does not change
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();const saved=await read();await open('Party roster').click();await expect(page.locator('[data-party-id="'+missing.id+'"]')).toBeFocused();expect(await read()).toEqual(saved);}finally{await context.setOffline(false)}
 });
+test('private player packet reviews only explicit native projections, no private data or writes',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
+ const read=()=>page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await page.locator('#public-recap').fill('Public beacon recap.');await page.getByRole('button',{name:'Publish player recap',exact:true}).click();
+ for(const [title,body,share] of [['Packet clue','Look north <not markup>',true],['PRIVATE card','PRIVATE sealed clue',false]]){
+  await page.locator('#handout-title').fill(title);await page.locator('#handout-body').fill(body);await page.locator('#handout-notes').fill('PRIVATE DM notes');await page.locator('#handout-save').click();
+  if(share)await page.getByRole('button',{name:'Share handout '+title,exact:true}).click();
+ }
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('PRIVATE packet map');await page.locator('#map-width').fill('4');await page.locator('#map-height').fill('4');await page.locator('#map-create').click();
+ await page.locator('#map-token-name').fill('Public lantern');await page.locator('#map-token-add').click();await page.locator('#map-share-token').click();
+ await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('4');await page.locator('#map-token-name').fill('PRIVATE guard');await page.locator('#map-token-add').click();await page.locator('#map-fog-hide').click();
+ const c=JSON.parse(await read()).campaigns.campaigns[0],session=c.sessions[0],map=c.maps.at(-1);
+ const panel=page.locator('#player-packet-panel'),preview=page.locator('#packet-preview');
+ await panel.locator('summary').click();await page.locator('#packet-character').selectOption({index:0});await page.locator('#packet-session').selectOption(String(session.id));await page.locator('#packet-map').selectOption(String(map.id));
+ const before=await read();await page.locator('#packet-review').click();
+ await expect(preview).toBeVisible();await expect(preview).toContainText('Public beacon recap.');await expect(preview).toContainText('Look north <not markup>');await expect(preview).toContainText('Public lantern');await expect(preview).not.toContainText('PRIVATE');expect(await read()).toBe(before);
+ await expect(page.locator('#packet-map-canvas')).toHaveJSProperty('width',128);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.locator('#packet-handouts').uncheck();await expect(preview).toBeHidden();await page.locator('#packet-review').click();await expect(preview).not.toContainText('Packet clue');expect(await read()).toBe(before);
+ await page.locator('#packet-character').selectOption({index:1});await expect(preview).toBeHidden();await page.locator('#packet-review').click();await expect(preview).toBeVisible();expect(await read()).toBe(before);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await panel.locator('summary').click();await expect(preview).toBeHidden();await page.locator('#packet-review').click();await expect(preview).toBeVisible();expect(await read()).toBe(before);}finally{await context.setOffline(false)}
+});

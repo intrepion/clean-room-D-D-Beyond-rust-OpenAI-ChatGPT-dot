@@ -4,7 +4,22 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['table-readiness',[
+const groups=[['player-packet',[
+ ['packet exact campaign','c.id===campaignId','true'],
+ ['packet exact linked identity','!campaign.party?.some(m=>m.character_id===characterId)','false'],
+ ['packet requires current character','!collection.characters.some(e=>e.id===characterId)','false'],
+ ['packet exact session','s.id===sessionId','true'],
+ ['packet exact map','m.id===mapId','true'],
+ ['packet only shared handouts','if(!h.shared)continue;','if(false)continue;'],
+ ['packet never uses private preview','preview:false','preview:true'],
+ ['packet no private journal','packet.recap=text(journal.recap)','packet.recap=text(journal.notes)'],
+ ['packet safe primitive text',"typeof value!=='string'","false"],
+ ['packet safe primitive numbers','!Number.isInteger(value)','false'],
+ ['packet safe primitive boolean',"typeof value!=='boolean'","false"],
+ ['packet size bound','new TextEncoder().encode(JSON.stringify(packet)).length>limit','false'],
+ ['packet exact scope and selection','JSON.stringify([collection,selection])','JSON.stringify([selection])'],
+ ['packet exact fresh review','review.signature===signature(collection,selection)','true'],
+]],['table-readiness',[
  ['table navigation exact live scope','JSON.stringify(review)!==JSON.stringify(live)','false'],
  ['table navigation missing roster identity','missingRows[0]?.id??null','null'],
  ['table navigation open task identity','tasks.find(t=>!t.done)?.id??null','null'],
