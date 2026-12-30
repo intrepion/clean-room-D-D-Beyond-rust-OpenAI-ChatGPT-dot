@@ -395,11 +395,18 @@ $('bio-form').addEventListener('submit',e=>{e.preventDefault();if(!sheet||collec
  const empty=bioFields.every(k=>!String(biography[k]).trim())&&!bioPng;
  try{store(collectionRequest({operation:'replace',id:collection.active,character:{...sheet.character,biography:empty?null:biography}}),false)}catch(e){status(e instanceof Error?e.message:'Biography not saved')}
 });
+const readinessTargets:Record<string,string>={identity:'name',abilities:'ability-mode',origin:'species',training:'training-form',equipment:'item',spells:'spell-search'};
+function focusReadinessStep(key:string){
+ const id=readinessTargets[key];if(!id)return;
+ const target=$(id);if(id==='training-form'){const input=target.querySelector<HTMLInputElement>('input:not(:disabled)');if(input){input.closest('details')?.setAttribute('open','');input.focus();input.scrollIntoView({block:'center'});return}}
+ if(target.disabled)return;
+ target.closest('details')?.setAttribute('open','');target.focus();target.scrollIntoView({block:'center'});
+}
 function renderReadiness(current:Sheet|null){
  const list=$('readiness-list');list.replaceChildren();$('readiness-empty').hidden=Boolean(current);
  const names:Record<string,string>={identity:'Identity',abilities:'Abilities',origin:'Origin',training:'Training',equipment:'Equipment',spells:'Spellcasting'};
  const labels:Record<string,string>={recorded:'Recorded',manual:'Manual review',review:'Review', 'not-applicable':'Not applicable'};
- for(const entry of characterReadiness(current)){const row=document.createElement('li');row.dataset.readiness=entry.id;const label=document.createElement('strong');label.textContent=names[entry.id]+' · '+labels[entry.status]+': ';row.append(label,document.createTextNode(entry.text));list.append(row)}
+ for(const entry of characterReadiness(current)){const row=document.createElement('li');row.dataset.readiness=entry.id;const label=document.createElement('strong');label.textContent=names[entry.id]+' · '+labels[entry.status]+': ';row.append(label,document.createTextNode(entry.text));if(entry.status!=='not-applicable'){const open=document.createElement('button');open.type='button';open.className='readiness-jump';open.textContent='Open '+names[entry.id];open.addEventListener('click',()=>focusReadinessStep(entry.id));row.append(document.createTextNode(' '),open)}list.append(row)}
 }
 function render(next:Sheet,syncIdentity=false){
  sheet=next;const c=next.character,d=next.derived;renderBiography(c);renderReadiness(next);
@@ -2684,4 +2691,4 @@ body[data-workspace="player"] #application{display:none!important}
 /* File pickers need their own row instead of shrinking beside export buttons. */
 @media(max-width:460px){.roster-row>.import{flex:1 1 100%;margin:0;min-width:0;overflow-wrap:anywhere}.roster-row>.import input{min-width:0;max-width:100%}}
 @media(max-width:500px){html{scroll-padding-top:154px}.workspace-controls{gap:4px;padding-inline:10px}.workspace-controls button{flex:1;min-width:0;padding-inline:5px}.workspace-controls .helper{flex-basis:100%;margin:0}.nav-inner{padding-block:5px}}
-#readiness-list li{display:block;overflow-wrap:anywhere;line-height:1.45;font-size:.9rem}</style></body></html>
+#readiness-list li{display:block;overflow-wrap:anywhere;line-height:1.45;font-size:.9rem}.readiness-jump{display:block;margin-top:6px;min-height:42px}</style></body></html>

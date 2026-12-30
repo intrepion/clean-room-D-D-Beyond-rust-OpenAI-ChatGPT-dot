@@ -2381,3 +2381,16 @@ test('saved character readiness distinguishes optional and manual choices, follo
  const before=await read();await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await expect(row('identity')).toContainText('Neri');expect(await read()).toEqual(before);
  await page.locator('#roster').selectOption({label:'Mira Thorn · fighter'});await expect(row('identity')).toContainText('Mira Thorn');await expect(row('training')).toContainText('2 / 2 guided');expect((await read()).characters).toEqual(before.characters);await context.setOffline(false);
 });
+
+test('readiness links focus the actual accessible controls without changing saved sheets',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),initial=await read();
+ for(const [label,target] of [['Identity','#name'],['Abilities','#ability-mode'],['Origin','#species'],['Equipment','#item']]){
+  const button=page.getByRole('button',{name:'Open '+label,exact:true});await button.focus();await page.keyboard.press('Enter');await expect(page.locator(target)).toBeFocused();expect(await read()).toEqual(initial);
+ }
+ await page.locator('#training-form').locator('xpath=ancestor::details').locator('summary').click();await expect(page.locator('#training-form')).toBeHidden();await page.getByRole('button',{name:'Open Training',exact:true}).click();await expect(page.locator('#training-form')).toBeVisible();await expect(page.locator('#class-training input:not(:disabled)').first()).toBeFocused();expect(await read()).toEqual(initial);
+ await expect(page.getByRole('button',{name:'Open Spellcasting',exact:true})).toHaveCount(0);
+ await page.locator('#name').fill('Wizard draft');await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Save as new'}).click();const two=await read();
+ await page.getByRole('button',{name:'Open Spellcasting',exact:true}).click();await expect(page.locator('#spell-search')).toBeFocused();expect(await read()).toEqual(two);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
