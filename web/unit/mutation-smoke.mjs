@@ -5,6 +5,10 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const groups=[['group-save',[
+ ['private save record requires timeline capacity','(session.events??[]).length>=20','(session.events??[]).length>=21'],
+ ['private save record preserves byte limit','new TextEncoder().encode(notes).length>2048','new TextEncoder().encode(notes).length>4096'],
+ ['private save record uses explicit session identity','session:session.id','session:0'],
+
  ['condition handoff uses only failing saves','filter(row=>!row.succeeded)','filter(row=>row.succeeded)'],
  ['condition handoff rejects all-success selection','return ids.length?ids:null','return ids'],
 

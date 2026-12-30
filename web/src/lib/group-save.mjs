@@ -36,3 +36,12 @@ export function groupSaveConditionPlan(review,campaign,e,targets,ability,dcText)
  const ids=review.rows.filter(row=>!row.succeeded).map(row=>row.id);
  return ids.length?ids:null;
 }
+
+
+// Explicit private timeline entry; no automatic action or condition effects.
+export function groupSaveJournalPlan(review,campaign,e,targets,ability,dcText,session){
+ if(!currentGroupSaveReview(review,campaign,e,targets,ability,dcText)||!session||(session.events??[]).length>=20)return null;
+ const notes=review.rows.map(row=>row.name+' (#'+row.id+') · '+row.mode+' ['+row.dice.join(', ')+'] '+(row.bonus>=0?'+':'')+row.bonus+' = '+row.total+' · '+(row.succeeded?'success':'failure')).join('\n');
+ if(new TextEncoder().encode(notes).length>2048)return null;
+ return {operation:'set_event',campaign,session:session.id,id:null,profile:{title:'Group '+review.ability+' saves (DC '+review.dc+')',world_time:'Round '+e.round,notes,quest:null,encounter:e.id}};
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupSaveReview,saveAbilities,groupSaveDamagePlan,groupSaveConditionPlan} from '../src/lib/group-save.mjs';
+import {groupSaveReview,saveAbilities,groupSaveDamagePlan,groupSaveConditionPlan,groupSaveJournalPlan} from '../src/lib/group-save.mjs';
 const enc=()=>({id:8,turn:3,participants:[{id:3,name:'Guard',hp:8},{id:4,name:'Guard',hp:10},{id:5,name:'Other',hp:0}]});
 const target=(id,bonus='0',mode='normal')=>({id,bonus,mode});
 test('independent ordinary saves use exact native totals, including natural 1 or 20 without special outcome',()=>{
@@ -41,4 +41,14 @@ test('condition handoff only copies failed exact IDs, never outcomes or state',(
  assert.deepEqual(plan(),[4,5]);assert.equal(plan(null),null);assert.equal(plan(review,2),null);assert.equal(plan(review,1,{...e,completion:{}}),null);assert.equal(plan(review,1,{...e,turn:4}),null);assert.equal(plan(review,1,e,[target(3)]),null);assert.equal(plan(review,1,e,selected,'strength'),null);assert.equal(plan(review,1,e,selected,'wisdom','16'),null);
  const all=groupSaveReview(1,e,selected,'wisdom','15',()=>({dice:[20],total:20}));assert.equal(plan(all),null);
  assert.deepEqual(review,before);assert.equal(calls,3);
+});
+
+test('private group save timeline record keeps explicit session identity, exact outcomes and bounded notes',()=>{
+ const e={...enc(),round:4},selected=[target(3,'0'),target(4,'-2','advantage')],values=[{dice:[15],total:15},{dice:[8,16],total:14}];let calls=0;
+ const review=groupSaveReview(1,e,selected,'wisdom','15',()=>values[calls++]),session={id:19,events:[]},before=structuredClone(review);
+ const plan=(a=review,b=1,c=e,d=selected,f='wisdom',g='15',h=session)=>groupSaveJournalPlan(a,b,c,d,f,g,h);
+ assert.deepEqual(plan(),{operation:'set_event',campaign:1,session:19,id:null,profile:{title:'Group wisdom saves (DC 15)',world_time:'Round 4',notes:'Guard (#3) · normal [15] +0 = 15 · success\nGuard (#4) · advantage [8, 16] -2 = 14 · failure',quest:null,encounter:8}});
+ assert.equal(plan(null),null);assert.equal(plan(review,2),null);assert.equal(plan(review,1,{...e,round:5}),null);assert.equal(plan(review,1,e,selected,'wisdom','15',null),null);assert.equal(plan(review,1,e,selected,'wisdom','15',{id:19,events:Array(20).fill({})}),null);
+ assert.equal(plan({...review,rows:[{...review.rows[0],name:'🐚'.repeat(512)}]}),null);assert.equal(plan(review,1,e,selected,'wisdom','15',{id:20}).session,20);
+ assert.deepEqual(review,before);assert.equal(calls,2);assert.deepEqual(session,{id:19,events:[]});
 });
