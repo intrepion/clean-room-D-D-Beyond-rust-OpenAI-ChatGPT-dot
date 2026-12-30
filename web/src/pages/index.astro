@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.11 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.12 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -63,6 +63,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <section class="card" id="campaigns" inert aria-labelledby="campaign-title"><h2 id="campaign-title"><span>Campaigns & encounters</span></h2><p class="helper">Keep private session notes and build an initiative order. Encounter health is an independent snapshot, never a change to the character sheet.</p>
 <div class="two"><label>Campaign<select id="campaign-select"></select></label><form id="campaign-add-form"><label>New campaign name<input id="campaign-name" required maxlength="80"/></label><button type="submit">Create campaign</button></form></div>
 <div id="campaign-body" hidden><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
+<hr/><section aria-labelledby="party-heading"><h3 id="party-heading">Campaign party</h3><p class="helper">Link an existing adventurer or add a named guest or NPC. Deleting a character preserves the roster entry with its last saved name.</p><p id="party-summary" role="status" class="helper"></p><div id="party-list"></div><div class="two"><label>Adventurer to link<select id="party-character"></select></label><button id="party-link" type="button">Link adventurer</button></div><form id="party-custom-form"><label>Guest or NPC name<input id="party-custom-name" required maxlength="80"/></label><button type="submit">Add guest or NPC</button></form></section>
 <hr/><section aria-labelledby="session-heading"><h3 id="session-heading">Session journal</h3><p class="helper">Keep private dated notes for this campaign. Up to 24 entries, 1,200 UTF-8 bytes per entry. Export your ledger to back them up.</p>
 <div id="session-list"></div><form id="session-form"><div class="two"><label>Session date<input id="session-date" type="date" required min="0001-01-01" max="9999-12-31"/></label><label>Session title<input id="session-title" required maxlength="80"/></label></div><label>Session recap<textarea id="session-recap" maxlength="1200" rows="4"></textarea></label><button id="session-save" type="submit">Add session</button> <button id="session-cancel" type="button" hidden>Cancel edit</button></form></section>
 <hr/><div class="two"><label>Encounter<select id="encounter-select"></select></label><form id="encounter-add-form"><label>New encounter name<input id="encounter-name" required maxlength="80"/></label><button type="submit">Create encounter</button></form></div>
@@ -101,7 +102,8 @@ type RefEntry={key:RefKey,title:string,meta:string,body:string};
 type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string};
 type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[]};
 type JournalSession={id:number,date:string,title:string,notes:string};
-type Campaign={id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[]};
+type PartyMember={id:number,name:string,character_id:number|null};
+type Campaign={id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[]};
 type Campaigns={next_id:number,campaigns:Campaign[]};
 type Creature={name:string,kind:string,ac:number,hp:number,initiative:number,cr:string,xp:number,stats:string};
 type Collection={version:number,campaigns:Campaigns,library:Library,next_id:number,active:number|null,characters:{id:number,character:Character}[]};
@@ -185,11 +187,32 @@ $('session-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId
  if(campaignChange(sessionEdit===null?{operation:'add_session',...fields}:{operation:'edit_session',id:sessionEdit,...fields}))clearSessionForm();
 });
 $('session-cancel').addEventListener('click',clearSessionForm);
+function renderParty(c:Campaign){
+ const members=c.party??[],list=$('party-list');list.replaceChildren();
+ let linked=0,totalLevel=0;
+ for(const m of members){
+  const char=collection.characters.find(e=>e.id===m.character_id);
+  const row=document.createElement('div');row.className='encounter-row';
+  const name=document.createElement('strong');name.textContent=char?.character.name??m.name;
+  const detail=document.createElement('span');detail.className='helper';
+  if(char){linked++;totalLevel+=char.character.progression.level;detail.textContent='Level '+char.character.progression.level+' '+char.character.class+' · '+char.character.hp+' HP'}
+  else detail.textContent=m.character_id===null?'Guest or NPC':'Missing character · roster name preserved';
+  const actions=document.createElement('div');actions.className='roster-row';
+  if(char){const open=document.createElement('button');open.type='button';open.textContent='Open sheet';open.setAttribute('aria-label','Open sheet '+char.character.name);open.addEventListener('click',()=>{changeCollection({operation:'select',id:char.id});$('sheet-panel').scrollIntoView()});actions.append(open)}
+  const remove=document.createElement('button');remove.type='button';remove.textContent='Remove from party';remove.setAttribute('aria-label','Remove from party '+name.textContent);remove.addEventListener('click',()=>campaignChange({operation:'remove_party_member',campaign:c.id,id:m.id}));actions.append(remove);
+  row.append(name,detail,actions);list.append(row);
+ }
+ $('party-summary').textContent=members.length+'/10 party members · '+linked+' linked adventurers'+(linked?' · average level '+(totalLevel/linked).toFixed(1):'');
+ const candidates=collection.characters.filter(e=>!members.some(m=>m.character_id===e.id));selectRows('party-character',candidates.map(e=>({id:String(e.id),name:e.character.name})));
+ $('party-link').disabled=candidates.length===0||members.length>=10;
+}
+$('party-link').addEventListener('click',()=>{const c=campaign();const char=collection.characters.find(e=>String(e.id)===$('party-character').value);if(c&&char)campaignChange({operation:'add_party_member',campaign:c.id,character_id:char.id,name:char.character.name})});
+$('party-custom-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId!==null&&campaignChange({operation:'add_party_member',campaign:campaignId,character_id:null,name:$('party-custom-name').value}))$('party-custom-name').value=''});
 function renderCampaigns(){
  const campaigns=collection.campaigns.campaigns;if(!campaign())campaignId=campaigns[0]?.id??null;
  selectRows('campaign-select',campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
  const c=campaign();$('campaign-body').hidden=!c;if(!c){notesFor=null;encounterId=null;journalCampaign=null;clearSessionForm();return;}
- renderJournal(c);
+ renderJournal(c);renderParty(c);
  if(notesFor!==c.id){$('campaign-edit-name').value=c.name;$('campaign-notes').value=c.notes;notesFor=c.id;}
  if(!encounter())encounterId=c.encounters[0]?.id??null;
  selectRows('encounter-select',c.encounters.map(e=>({id:String(e.id),name:e.name})),String(encounterId));

@@ -26,6 +26,15 @@ pub struct Campaign {
     pub encounters: Vec<Encounter>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sessions: Vec<Session>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub party: Vec<PartyMember>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartyMember {
+    pub id: u32,
+    pub name: String,
+    pub character_id: Option<u32>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -139,6 +148,20 @@ impl Campaigns {
                     return Err(Error::Invalid("Invalid session entry"));
                 }
             }
+            if c.party.len() > 10 {
+                return Err(Error::Invalid("Party capacity exceeded"));
+            }
+            let mut linked = BTreeSet::new();
+            for member in &c.party {
+                if !id(member.id)
+                    || !crate::text_ok(&member.name, 80)
+                    || member
+                        .character_id
+                        .is_some_and(|n| n == 0 || !linked.insert(n))
+                {
+                    return Err(Error::Invalid("Invalid or duplicate party member"));
+                }
+            }
             for e in &c.encounters {
                 if !id(e.id)
                     || !crate::text_ok(&e.name, 80)
@@ -199,6 +222,7 @@ impl Campaigns {
                     notes: String::new(),
                     encounters: Vec::new(),
                     sessions: Vec::new(),
+                    party: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -209,6 +233,27 @@ impl Campaigns {
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
                 next.campaigns.retain(|c| c.id != id);
+            }
+            Change::AddPartyMember {
+                campaign,
+                name,
+                character_id,
+            } => {
+                let id = next.allocate()?;
+                next.campaign(campaign)?.party.push(PartyMember {
+                    id,
+                    name,
+                    character_id,
+                });
+            }
+            Change::RemovePartyMember { campaign, id } => {
+                let c = next.campaign(campaign)?;
+                let index = c
+                    .party
+                    .iter()
+                    .position(|m| m.id == id)
+                    .ok_or(Error::Invalid("Unknown party member"))?;
+                c.party.remove(index);
             }
             Change::AddSession {
                 campaign,
@@ -384,6 +429,15 @@ pub enum Change {
         notes: String,
     },
     DeleteCampaign {
+        id: u32,
+    },
+    AddPartyMember {
+        campaign: u32,
+        name: String,
+        character_id: Option<u32>,
+    },
+    RemovePartyMember {
+        campaign: u32,
         id: u32,
     },
     AddSession {

@@ -354,3 +354,120 @@ fn journal_preserves_old_campaigns_and_validates_atomic_edits() {
         json!({"operation":"add_session","campaign":1,"date":"2026-01-01","title":"Full","notes":""}),
     );
 }
+
+#[test]
+fn party_membership_isolated_stable_and_bounded() {
+    let mut c = setup();
+    assert!(c.campaigns[0].party.is_empty());
+    apply(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Mira","character_id":4}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Guide","character_id":null}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Duplicate","character_id":4}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Bad","character_id":0}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"","character_id":5}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_campaign","name":"Elsewhere"}),
+    );
+    let other = c.campaigns[1].id;
+    apply(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":other,"name":"Mira","character_id":4}),
+    );
+    assert_eq!(c.campaigns[1].party.len(), 1);
+    reject(
+        &mut c,
+        json!({"operation":"remove_party_member","campaign":other,"id":3}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"remove_party_member","campaign":1,"id":3}),
+    );
+    assert_eq!(c.campaigns[0].party[0].name, "Guide");
+    let good = serde_json::to_value(&c).unwrap();
+    let mut bad = good.clone();
+    bad["campaigns"][0]["party"][0]["id"] = json!(1);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    let mut bad = good.clone();
+    bad["campaigns"][0]["party"][0]["name"] = json!("");
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    for _ in 1..10 {
+        apply(
+            &mut c,
+            json!({"operation":"add_party_member","campaign":1,"name":"Guest","character_id":null}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Full","character_id":null}),
+    );
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+}
+
+#[test]
+fn linked_party_member_remains_after_character_deletion() {
+    use wayfarer_rules::{Character, Class};
+    let hero = Character::new(
+        "Mira".into(),
+        Class::Cleric,
+        "Human".into(),
+        "Sage".into(),
+        [10; 6],
+    )
+    .unwrap();
+    let c = Collection::default()
+        .apply(CollectionChange::Add { character: hero })
+        .unwrap()
+        .collection;
+    let c = c
+        .apply(CollectionChange::Campaign {
+            change: Change::AddCampaign {
+                name: "Lantern Road".into(),
+            },
+        })
+        .unwrap()
+        .collection;
+    let add = |character_id| CollectionChange::Campaign {
+        change: Change::AddPartyMember {
+            campaign: 1,
+            name: "Mira".into(),
+            character_id: Some(character_id),
+        },
+    };
+    assert!(c.clone().apply(add(99)).is_err());
+    let c = c.apply(add(1)).unwrap().collection;
+    assert_eq!(c.campaigns.campaigns[0].party[0].character_id, Some(1));
+    let c = c
+        .apply(CollectionChange::Delete { id: 1 })
+        .unwrap()
+        .collection;
+    assert_eq!(c.campaigns.campaigns[0].party[0].name, "Mira");
+    assert!(c.validate().is_ok());
+}

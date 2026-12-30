@@ -2,6 +2,8 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","party capacity","c.party.len() > 10","c.party.len() > 11"),
+ ("campaign.rs","linked member uniqueness","!linked.insert(n)","{linked.insert(n); false}"),
  ("campaign.rs","session capacity","c.sessions.len() > 24","c.sessions.len() > 25"),
  ("campaign.rs","session chronology","(&s.date, s.id)","(&s.date, u32::MAX-s.id)"),
  ("campaign.rs","leap-year validation","y.is_multiple_of(400)","!y.is_multiple_of(400)"),

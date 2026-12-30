@@ -4,9 +4,9 @@ An independent tabletop role-playing companion with original code and visual ide
 
 **[Open the web app](https://intrepion.github.io/clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/)**
 
-## Development milestone: v0.11 session journal
+## Development milestone: v0.12 campaign party roster
 
-The live app remains v0.10 until the [v0.100 integration](docs/roadmap-v100.md). Each campaign now supports up to 24 dated private journal entries (1,200 UTF-8 bytes each), editable and chronologically ordered with offline backups.
+The live app remains v0.10 until the [v0.100 integration](docs/roadmap-v100.md). Each campaign now supports up to 24 dated private journal entries (1,200 UTF-8 bytes each), editable and chronologically ordered with offline backups. Link up to ten party members per campaign, see live character levels/HP, or add guests/NPCs. Deleted characters retain their roster name.
 - All twelve SRD classes, levels 1–20, fixed hit point advancement, XP and proficiency progression, standard array and 27-point buy or manual final ability scores. Guided SRD species, backgrounds, language choices, ability bonuses and class skill training. Origin feature names and notes are reference material; size, speed, darkvision, Dwarven Toughness and skill effects are calculated. Other special abilities are not yet automated.
 - Derived ability modifiers, saving throws, skill checks, passive perception, initiative and armor class.
 - Hit points, armor/shield and simple inventory.

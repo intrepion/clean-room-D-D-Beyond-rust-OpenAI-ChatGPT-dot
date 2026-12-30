@@ -85,7 +85,16 @@ impl Collection {
         self.validate()?;
         match change {
             Change::Inspect => (),
-            Change::Campaign { change } => self.campaigns.apply(change)?,
+            Change::Campaign { change } => {
+                if let crate::campaign::Change::AddPartyMember {
+                    character_id: Some(id),
+                    ..
+                } = &change
+                {
+                    self.index(*id)?;
+                }
+                self.campaigns.apply(change)?;
+            }
             Change::Library { change } => self.library.apply(change)?,
             Change::Add { character } => self.add(character)?,
             Change::Select { id } => {

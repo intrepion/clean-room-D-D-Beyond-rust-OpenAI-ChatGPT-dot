@@ -410,7 +410,7 @@ fn maximum_collection_payload_fits_protocol() {
             })
             .unwrap();
     }
-    use wayfarer_rules::campaign::{Campaign, Encounter, Participant, Session};
+    use wayfarer_rules::campaign::{Campaign, Encounter, Participant, PartyMember, Session};
     let mut id = 1u32;
     let mut next_id = || {
         let n = id;
@@ -422,6 +422,13 @@ fn maximum_collection_payload_fits_protocol() {
             id: next_id(),
             name: "🧭".repeat(80),
             notes: "🧭".repeat(1000),
+            party: (0..10)
+                .map(|_| PartyMember {
+                    id: next_id(),
+                    name: "🧭".repeat(80),
+                    character_id: None,
+                })
+                .collect(),
             sessions: (0..24)
                 .map(|_| Session {
                     id: next_id(),

@@ -215,3 +215,18 @@ test('dated campaign session journal edits, ordering, isolation and offline rest
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#session-list')).toContainText('Opened the bridge');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete session Tavern'}).click();await expect(page.locator('#session-list')).not.toContainText('Tavern')}finally{await context.setOffline(false)}
 });
+
+test('campaign roster links current sheets, preserves missing members and isolates campaigns',async({page,context})=>{
+ await create(page);await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.getByRole('button',{name:'Link adventurer'}).click();
+ await expect(page.locator('#party-list')).toContainText('Mira Thorn');await expect(page.locator('#party-summary')).toContainText('1 linked adventurers · average level 1.0');
+ await expect(page.getByRole('button',{name:'Link adventurer'})).toBeDisabled();
+ await page.locator('#party-custom-name').fill('Arin the guide');await page.getByRole('button',{name:'Add guest or NPC'}).click();await expect(page.locator('#party-list')).toContainText('Arin the guide');
+ await page.locator('#campaign-name').fill('Other');await page.getByRole('button',{name:'Create campaign'}).click();await expect(page.locator('#party-list')).toBeEmpty();
+ await page.locator('#campaign-select').selectOption({label:'Lantern Road'});await expect(page.locator('#party-list')).toContainText('Arin the guide');
+ await page.getByRole('button',{name:'Open sheet Mira Thorn'}).click();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');
+ await page.getByRole('button',{name:'Take one damage'}).click();await expect(page.locator('#party-list')).toContainText('10 HP');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete character',exact:true}).click();await expect(page.locator('#party-list')).toContainText('Missing character');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#party-list')).toContainText('Mira Thorn');await expect(page.locator('#party-list')).toContainText('Missing character');await page.getByRole('button',{name:'Remove from party Mira Thorn'}).click();await expect(page.locator('#party-list')).not.toContainText('Mira Thorn')}finally{await context.setOffline(false)}
+});
