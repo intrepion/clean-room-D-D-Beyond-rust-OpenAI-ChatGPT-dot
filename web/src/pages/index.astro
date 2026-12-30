@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.18 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.19 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -73,7 +73,8 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div id="session-list"></div><form id="session-form"><div class="two"><label>Session date<input id="session-date" type="date" required min="0001-01-01" max="9999-12-31"/></label><label>Session title<input id="session-title" required maxlength="80"/></label></div><label>Session recap<textarea id="session-recap" maxlength="1200" rows="4"></textarea></label><button id="session-save" type="submit">Add session</button> <button id="session-cancel" type="button" hidden>Cancel edit</button></form></section>
 <hr/><section aria-labelledby="timeline-heading"><h3 id="timeline-heading">Session timeline</h3><p class="helper">Record events in play order, with your world's date or time and optional quest/encounter links. Sessions appear by real-world date.</p><div id="timeline-list"></div><form id="timeline-form"><div class="two"><label>Timeline session<select id="timeline-session" required></select></label><label>Event title<input id="timeline-title" maxlength="80" required/></label><label>In-world date / time<input id="timeline-time" maxlength="80" placeholder="Day 12, dusk" required/></label><label>Linked quest<select id="timeline-quest"></select></label><label>Linked encounter<select id="timeline-encounter"></select></label></div><label>Event notes<textarea id="timeline-notes" maxlength="2048" rows="3"></textarea></label><button id="timeline-save" type="submit">Add event</button> <button id="timeline-cancel" type="button" hidden>Cancel event edit</button></form></section>
 <hr/><div class="two"><label>Encounter<select id="encounter-select"></select></label><form id="encounter-add-form"><label>New encounter name<input id="encounter-name" required maxlength="80"/></label><button type="submit">Create encounter</button></form></div>
-<div id="encounter-body" hidden><div class="roster-row"><p id="encounter-round" role="status">Round 1 · not started</p><button id="encounter-start">Start / reset initiative</button><button id="encounter-next">Next turn</button><button id="encounter-delete">Delete encounter</button></div><div id="encounter-roster"></div>
+<details><summary>Reusable encounter templates</summary><p class="helper">Templates capture a roster at full HP and its initiative order. Starting a copy never alters the original fight or any character sheet.</p><div class="two"><label>Saved template<select id="enc-template-select"></select></label><label>New encounter name (optional)<input id="enc-template-name" maxlength="80"/></label></div><p id="enc-template-preview" class="helper"></p><button id="enc-template-use" type="button">Create from template</button> <button id="enc-template-delete" type="button">Delete template</button></details>
+<div id="encounter-body" hidden><div class="roster-row"><p id="encounter-round" role="status">Round 1 · not started</p><button id="encounter-start">Start / reset initiative</button><button id="encounter-next">Next turn</button><button id="encounter-delete">Delete encounter</button></div><div id="encounter-roster"></div><details><summary>Copy or reset this encounter</summary><label>Copy or template name (optional)<input id="enc-copy-name" maxlength="80"/></label><button id="enc-template-save" type="button">Save as template</button> <button id="enc-duplicate" type="button">Duplicate encounter</button> <button id="enc-reset" type="button">Reset encounter HP and turns</button></details>
 <details open><summary>Add participants</summary><p class="helper">Use a licensed SRD creature, a saved adventurer, a homebrew creature or custom stats. Starting initiative is a manually entered total, or roll a d20 plus the source modifier.</p>
 <label>Search SRD creatures<input id="creature-search" type="search" placeholder="Name or type"/></label><div class="two"><label>Creature<select id="creature-select"></select></label><button id="creature-use" type="button">Use creature stats</button></div><p id="creature-meta" class="helper"></p><details><summary>Creature stat block (SRD)</summary><pre id="creature-stats" class="creature-stats"></pre><p class="helper">Core statistics and traits listed before actions. Refer to the official SRD for actions and special abilities.</p></details>
 <div class="two"><label>Saved adventurer<select id="encounter-character"></select></label><button id="character-use" type="button">Use character snapshot</button><label>Homebrew creature<select id="encounter-homebrew"></select></label><button id="homebrew-use" type="button">Use homebrew stats</button></div>
@@ -119,7 +120,7 @@ type NpcProfile={name:string,role:string,location:string,attitude:string,notes:s
 type Npc={id:number,profile:NpcProfile};
 type QuestProfile={name:string,notes:string,reward:string,status:'open'|'completed'|'failed'};
 type Quest={id:number,profile:QuestProfile,objectives:PrepTask[]};
-type Campaign={id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[],prep?:Preparation|null,npcs?:Npc[],world?:WorldEntry[],quests?:Quest[]};
+type Campaign={id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[],prep?:Preparation|null,npcs?:Npc[],world?:WorldEntry[],quests?:Quest[],templates?:Encounter[]};
 type Campaigns={next_id:number,campaigns:Campaign[]};
 type Creature={name:string,kind:string,ac:number,hp:number,initiative:number,cr:string,xp:number,stats:string};
 type Collection={version:number,campaigns:Campaigns,library:Library,next_id:number,active:number|null,characters:{id:number,character:Character}[]};
@@ -352,11 +353,26 @@ function renderQuests(c:Campaign){
 for(const id of ['quest-search','quest-filter'])$(id).addEventListener(id==='quest-search'?'input':'change',()=>{const c=campaign();if(c)renderQuests(c)});
 $('quest-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId===null)return;if(campaignChange({operation:'set_quest',campaign:campaignId,id:questEdit,profile:{name:$('quest-name').value,notes:$('quest-notes').value,reward:$('quest-reward').value,status:$('quest-status').value}}))clearQuestForm()});
 $('quest-cancel').addEventListener('click',clearQuestForm);
+function chosenTemplate(){return campaign()?.templates?.find(t=>String(t.id)===$('enc-template-select').value)}
+function templatePreview(){const t=chosenTemplate();$('enc-template-preview').textContent=t?t.participants.length+' participants: '+t.participants.map(p=>p.name).join(', '):'No templates saved.';$('enc-template-use').disabled=!t;$('enc-template-delete').disabled=!t}
+function renderTemplates(c:Campaign){selectRows('enc-template-select',(c.templates??[]).map(t=>({id:String(t.id),name:t.name})));templatePreview()}
+function copyEncounter(source:Encounter,fromTemplate:boolean,toTemplate:boolean,name:string){
+ if(campaignId===null)return false;const id=collection.campaigns.next_id;
+ if(!campaignChange({operation:'copy_encounter',campaign:campaignId,source:source.id,from_template:fromTemplate,to_template:toTemplate,name}))return false;
+ if(!toTemplate){encounterId=id;renderCampaigns()}else{$('enc-template-select').value=String(id);templatePreview()}
+ return true
+}
+$('enc-template-select').addEventListener('change',templatePreview);
+$('enc-template-use').addEventListener('click',()=>{const t=chosenTemplate();if(t&&copyEncounter(t,true,false,$('enc-template-name').value.trim()||t.name))$('enc-template-name').value=''});
+$('enc-template-delete').addEventListener('click',()=>{const t=chosenTemplate();if(t&&campaignId!==null&&confirm('Delete this reusable template? Existing encounters remain unchanged.'))campaignChange({operation:'delete_template',campaign:campaignId,id:t.id})});
+$('enc-template-save').addEventListener('click',()=>{const e=encounter();if(e&&copyEncounter(e,false,true,$('enc-copy-name').value.trim()||e.name))$('enc-copy-name').value=''});
+$('enc-duplicate').addEventListener('click',()=>{const e=encounter();if(e&&copyEncounter(e,false,false,$('enc-copy-name').value.trim()||Array.from(e.name+' copy').slice(0,80).join('')))$('enc-copy-name').value=''});
+$('enc-reset').addEventListener('click',()=>{if(confirm('Restore all encounter snapshot HP to maximum and reset the round and turn? Character sheets are unchanged.'))encounterChange('reset_encounter')});
 function renderCampaigns(){
  const campaigns=collection.campaigns.campaigns;if(!campaign())campaignId=campaigns[0]?.id??null;
  selectRows('campaign-select',campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
  const c=campaign();$('export-campaign').disabled=!c;$('campaign-body').hidden=!c;if(!c){notesFor=null;encounterId=null;journalCampaign=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;clearSessionForm();clearNpcForm();clearWorldForm();clearQuestForm();clearTimelineForm();return;}
- renderJournal(c);renderParty(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);renderTimeline(c);
+ renderJournal(c);renderParty(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);renderTimeline(c);renderTemplates(c);
  if(notesFor!==c.id){$('campaign-edit-name').value=c.name;$('campaign-notes').value=c.notes;notesFor=c.id;}
  if(!encounter())encounterId=c.encounters[0]?.id??null;
  selectRows('encounter-select',c.encounters.map(e=>({id:String(e.id),name:e.name})),String(encounterId));

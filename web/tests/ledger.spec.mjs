@@ -325,3 +325,20 @@ test('private campaign bundle excludes unrelated characters, imports independent
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#campaign-select option')).toHaveCount(2);await page.locator('#campaign-select').selectOption({label:'Copy'});await expect(page.locator('#npc-list')).toContainText('SECRET NPC')}finally{await context.setOffline(false)}
 });
+
+test('encounter templates and fresh copies preserve combat snapshots and reset only chosen encounter',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#participant-name').fill('Wolf');await page.locator('#participant-max').fill('10');await page.locator('#participant-hp').fill('8');await page.getByRole('button',{name:'Add participant'}).click();
+ await page.getByRole('button',{name:'Start / reset initiative'}).click();await page.getByRole('button',{name:'Damage Wolf'}).click();await expect(page.locator('#encounter-roster')).toContainText('7 / 10 HP');
+ await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.locator('#enc-copy-name').fill('Bridge template');await page.getByRole('button',{name:'Save as template'}).click();
+ await expect(page.locator('#encounter-roster')).toContainText('7 / 10 HP');await expect(page.locator('#encounter-round')).toContainText('Turn: Wolf');
+ await page.getByText('Reusable encounter templates',{exact:true}).click();await expect(page.locator('#enc-template-preview')).toContainText('Wolf');
+ await page.locator('#enc-template-name').fill('Bridge rematch');await page.getByRole('button',{name:'Create from template'}).click();await expect(page.locator('#encounter-select')).toHaveValue(/\d+/);await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');await expect(page.locator('#encounter-round')).toContainText('Not started');
+ await page.locator('#encounter-select').selectOption({label:'Bridge'});await expect(page.locator('#encounter-roster')).toContainText('7 / 10 HP');
+ await page.locator('#enc-copy-name').fill('Direct copy');await page.getByRole('button',{name:'Duplicate encounter'}).click();await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');
+ await page.locator('#encounter-select').selectOption({label:'Bridge'});page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reset encounter HP and turns'}).click();await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');await expect(page.locator('#encounter-round')).toContainText('Not started');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.getByText('Reusable encounter templates',{exact:true}).click();await expect(page.locator('#enc-template-preview')).toContainText('Wolf');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete template',exact:true}).click();await expect(page.locator('#enc-template-preview')).toHaveText('No templates saved.');await expect(page.locator('#encounter-select option')).toHaveCount(3)}finally{await context.setOffline(false)}
+});

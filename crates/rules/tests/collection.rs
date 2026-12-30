@@ -242,6 +242,10 @@ fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
         source,
         json!({"operation":"set_event","campaign":1,"session":session,"id":null,"profile":{"title":"Found","world_time":"Dusk","notes":"","quest":quest,"encounter":enc}}),
     );
+    source = command(
+        source,
+        json!({"operation":"copy_encounter","campaign":1,"source":enc,"from_template":false,"to_template":true,"name":"Bridge template"}),
+    );
     let original = source.clone();
     let target = source
         .clone()
@@ -299,6 +303,15 @@ fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
         Some(imported.encounters[0].participants[0].id)
     );
     assert!(imported.quests[0].objectives[0].done);
+    assert_ne!(
+        imported.templates[0].id,
+        original.campaigns.campaigns[0].templates[0].id
+    );
+    assert_ne!(
+        imported.templates[0].participants[0].id,
+        original.campaigns.campaigns[0].templates[0].participants[0].id
+    );
+    assert_eq!(imported.templates[0].participants[0].hp, 8);
     assert!(target.validate().is_ok());
     let empty = Collection::default()
         .apply(Change::ImportCampaign {

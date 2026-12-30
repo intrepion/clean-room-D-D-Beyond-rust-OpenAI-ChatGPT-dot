@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","template capacity","c.templates.len() > 12","c.templates.len() > 13"),
+ ("campaign.rs","fresh encounter restores HP","p.id = next.allocate()?;\n                    p.hp = p.max_hp;","p.id = next.allocate()?;"),
+ ("campaign.rs","reset clears active turn","e.round = 1;\n                e.turn = None;","e.round = 1;"),
  ("campaign.rs","import link remapping","*link = link.map(|old| ids[&old]);","*link = link.map(|old| {let _=ids[&old];old});"),
  ("collection.rs","import keeps active character","self.active = active.or(self.active);","self.active = self.active.or(active);"),
  ("campaign.rs","timeline capacity","session.events.len() > 20","session.events.len() > 21"),

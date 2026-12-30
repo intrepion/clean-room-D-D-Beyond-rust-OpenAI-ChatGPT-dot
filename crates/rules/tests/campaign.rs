@@ -1053,3 +1053,103 @@ fn timeline_events_follow_session_and_clear_deleted_links() {
         c
     );
 }
+
+#[test]
+fn reusable_encounter_templates_never_change_original_fight() {
+    let mut c = setup();
+    apply(&mut c, participant("A", 10));
+    apply(&mut c, participant("B", 10));
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":3,"delta":-5}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"next","campaign":1,"encounter":2}),
+    );
+    let original = c.campaigns[0].encounters[0].clone();
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Bridge template"}),
+    );
+    let template = c.campaigns[0].templates[0].clone();
+    assert_eq!(c.campaigns[0].encounters[0], original);
+    assert_eq!((template.round, template.turn), (1, None));
+    assert!(template.participants.iter().all(|p| p.hp == p.max_hp));
+    assert_ne!(template.participants[0].id, original.participants[0].id);
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":template.id,"from_template":true,"to_template":false,"name":"Bridge copy"}),
+    );
+    let copy = c.campaigns[0].encounters[1].clone();
+    assert_ne!(copy.id, template.id);
+    assert_ne!(copy.participants[0].id, template.participants[0].id);
+    assert_eq!(copy.participants[0].name, "A");
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":false,"name":"Direct copy"}),
+    );
+    assert_eq!(c.campaigns[0].encounters.len(), 3);
+    assert_eq!(c.campaigns[0].encounters[0], original);
+    apply(
+        &mut c,
+        json!({"operation":"reset_encounter","campaign":1,"encounter":2}),
+    );
+    let reset = &c.campaigns[0].encounters[0];
+    assert_eq!(reset.id, original.id);
+    assert_eq!((reset.round, reset.turn), (1, None));
+    assert!(reset.participants.iter().all(|p| p.hp == p.max_hp));
+    assert_eq!(reset.participants[0].id, original.participants[0].id);
+    assert_eq!(c.campaigns[0].templates[0], template);
+    for change in [
+        json!({"operation":"copy_encounter","campaign":1,"source":999,"from_template":false,"to_template":false,"name":"Missing"}),
+        json!({"operation":"copy_encounter","campaign":1,"source":999,"from_template":true,"to_template":false,"name":"Missing"}),
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":""}),
+        json!({"operation":"delete_template","campaign":1,"id":999}),
+        json!({"operation":"reset_encounter","campaign":1,"encounter":999}),
+    ] {
+        reject(&mut c, change);
+    }
+    let good = serde_json::to_value(&c).unwrap();
+    for (path, value) in [
+        ("/campaigns/0/templates/0/round", json!(2)),
+        (
+            "/campaigns/0/templates/0/turn",
+            json!(template.participants[0].id),
+        ),
+        ("/campaigns/0/templates/0/participants/0/hp", json!(1)),
+        ("/campaigns/0/templates/0/id", json!(2)),
+    ] {
+        let mut bad = good.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    apply(
+        &mut c,
+        json!({"operation":"delete_template","campaign":1,"id":template.id}),
+    );
+    assert_eq!(c.campaigns[0].encounters[1], copy);
+    for _ in 0..12 {
+        apply(
+            &mut c,
+            json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Template"}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Full"}),
+    );
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+}

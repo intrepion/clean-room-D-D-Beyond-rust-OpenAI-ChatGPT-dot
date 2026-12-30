@@ -36,6 +36,8 @@ pub struct Campaign {
     pub world: Vec<WorldEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub quests: Vec<Quest>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<Encounter>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -362,7 +364,16 @@ impl Campaigns {
                     }
                 }
             }
-            for e in &c.encounters {
+            if c.templates.len() > 12
+                || c.templates.iter().any(|e| {
+                    e.round != 1
+                        || e.turn.is_some()
+                        || e.participants.iter().any(|p| p.hp != p.max_hp)
+                })
+            {
+                return Err(Error::Invalid("Invalid encounter template"));
+            }
+            for e in c.encounters.iter().chain(&c.templates) {
                 if !id(e.id)
                     || !crate::text_ok(&e.name, 80)
                     || e.participants.len() > 30
@@ -428,7 +439,7 @@ impl Campaigns {
                 assign(&mut o.id)?;
             }
         }
-        for e in &mut c.encounters {
+        for e in c.encounters.iter_mut().chain(&mut c.templates) {
             assign(&mut e.id)?;
             for p in &mut e.participants {
                 assign(&mut p.id)?;
@@ -506,6 +517,7 @@ impl Campaigns {
                     npcs: Vec::new(),
                     world: Vec::new(),
                     quests: Vec::new(),
+                    templates: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -800,6 +812,62 @@ impl Campaigns {
                     .ok_or(Error::Invalid("Unknown session"))?;
                 c.sessions.remove(index);
             }
+            Change::CopyEncounter {
+                campaign,
+                source,
+                from_template,
+                to_template,
+                name,
+            } => {
+                let source = if from_template {
+                    next.campaign(campaign)?
+                        .templates
+                        .iter()
+                        .find(|e| e.id == source)
+                        .ok_or(Error::Invalid("Unknown template"))?
+                        .clone()
+                } else {
+                    next.encounter(campaign, source)?.clone()
+                };
+                let id = next.allocate()?;
+                let mut copy = Encounter {
+                    id,
+                    name,
+                    round: 1,
+                    turn: None,
+                    participants: source.participants,
+                };
+                for p in &mut copy.participants {
+                    p.id = next.allocate()?;
+                    p.hp = p.max_hp;
+                }
+                let c = next.campaign(campaign)?;
+                if to_template {
+                    c.templates.push(copy);
+                } else {
+                    c.encounters.push(copy);
+                }
+            }
+            Change::DeleteTemplate { campaign, id } => {
+                let c = next.campaign(campaign)?;
+                let index = c
+                    .templates
+                    .iter()
+                    .position(|e| e.id == id)
+                    .ok_or(Error::Invalid("Unknown template"))?;
+                c.templates.remove(index);
+            }
+            Change::ResetEncounter {
+                campaign,
+                encounter,
+            } => {
+                let e = next.encounter(campaign, encounter)?;
+                e.round = 1;
+                e.turn = None;
+                for p in &mut e.participants {
+                    p.hp = p.max_hp;
+                }
+            }
             Change::AddEncounter { campaign, name } => {
                 let id = next.allocate()?;
                 next.campaign(campaign)?.encounters.push(Encounter {
@@ -1027,6 +1095,21 @@ pub enum Change {
     DeleteSession {
         campaign: u32,
         id: u32,
+    },
+    CopyEncounter {
+        campaign: u32,
+        source: u32,
+        from_template: bool,
+        to_template: bool,
+        name: String,
+    },
+    DeleteTemplate {
+        campaign: u32,
+        id: u32,
+    },
+    ResetEncounter {
+        campaign: u32,
+        encounter: u32,
     },
     AddEncounter {
         campaign: u32,
