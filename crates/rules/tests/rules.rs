@@ -126,7 +126,8 @@ fn validates_all_fields() {
             c.inventory = vec![
                 Item {
                     name: "Rope".into(),
-                    quantity: 1
+                    quantity: 1,
+                    ..Item::default()
                 };
                 101
             ]
@@ -141,14 +142,17 @@ fn validates_all_fields() {
         Item {
             name: "".into(),
             quantity: 1,
+            ..Item::default()
         },
         Item {
             name: "Rope".into(),
             quantity: 0,
+            ..Item::default()
         },
         Item {
             name: "Rope".into(),
             quantity: 1000,
+            ..Item::default()
         },
     ] {
         let mut c = base.clone();

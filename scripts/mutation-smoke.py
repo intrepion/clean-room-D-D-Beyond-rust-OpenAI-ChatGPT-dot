@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("lib.rs","inventory weight includes every unit","u64::from(weight) * u64::from(item.quantity)","u64::from(weight)"),
+ ("lib.rs","Thief fourth attunement requires Rogue 13","rogue_level >= 13","rogue_level >= 12"),
+ ("lib.rs","attunement rejects duplicate named item","old.attuned && old.name.eq_ignore_ascii_case(&item.name)","false"),
  ("lib.rs","Alert applies only to guided Criminal","o.background == origin::Background::Criminal","o.background != origin::Background::Criminal"),
  ("combat.rs","Human Resourceful long rest only","o.species == crate::origin::Species::Human","o.species != crate::origin::Species::Human"),
  ("subclasses.rs","subclass requires class level three","c.class_level(class) < 3","c.class_level(class) < 2"),

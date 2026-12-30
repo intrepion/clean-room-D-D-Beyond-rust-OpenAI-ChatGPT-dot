@@ -692,3 +692,30 @@ test('licensed species and feat references distinguish actual Alert and Resource
   await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#inspiration-summary')).toHaveText('No heroic inspiration');
  }finally{await context.setOffline(false)}
 });
+
+test('catalog equipment weights, edits and bounded attunement persist offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#equipment-catalog summary').click();
+ await expect(page.locator('#gear-select option')).toHaveCount(192);
+ async function copy(name,qty='1'){
+  await page.locator('#gear-search').fill(name);await page.locator('#gear-select').selectOption({label:name+' · '+({'Potion of Healing':'Gear','Rope':'Gear','Ring of Protection':'Magic item','Cloak of Protection':'Magic item'}[name])});
+  await page.getByRole('button',{name:'Copy to item form'}).click();await page.locator('#quantity').fill(qty);
+ }
+ const add=page.getByRole('button',{name:'Add',exact:true});
+ await copy('Potion of Healing','2');await expect(page.locator('#item-weight')).toHaveValue('0.5');await add.click();
+ await copy('Rope','3');await expect(page.locator('#item-weight')).toHaveValue('5');await add.click();
+ await expect(page.locator('#inventory-summary')).toContainText('16 lb known · 0 units unknown');
+ await page.locator('#item').fill('Custom bundle');await page.locator('#quantity').fill('2');await add.click();await expect(page.locator('#inventory-summary')).toContainText('2 units unknown');
+ await page.getByRole('button',{name:'Edit Rope'}).click();await page.locator('#quantity').fill('4');await page.getByRole('button',{name:'Save item'}).click();await expect(page.locator('#inventory-summary')).toContainText('21 lb known');
+ await copy('Ring of Protection');await expect(page.locator('#item-requires')).toBeChecked();await expect(page.locator('#item-attuned')).not.toBeChecked();await add.click();
+ await page.getByRole('button',{name:'Attune Ring of Protection',exact:true}).click();await copy('Cloak of Protection');await add.click();await page.getByRole('button',{name:'Attune Cloak of Protection',exact:true}).click();
+ await page.locator('#item').fill('Talisman');await page.locator('#item-requires').check();await page.locator('#item-attuned').check();await add.click();await expect(page.locator('#inventory-summary')).toContainText('Attuned 3 / 3');
+ const ac=await page.locator('#ac').textContent();await page.locator('#item').fill('Fourth item');await page.locator('#item-requires').check();await page.locator('#item-attuned').check();await add.click();await expect(page.locator('#status')).toContainText('Too many attuned items');await expect(page.locator('#inventory')).not.toContainText('Fourth item');await expect(page.locator('#ac')).toHaveText(ac);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#inventory-summary')).toContainText('21 lb known');await expect(page.locator('#inventory-summary')).toContainText('Attuned 3 / 3');await page.getByRole('button',{name:'Unattune Ring of Protection'}).click();await expect(page.locator('#inventory-summary')).toContainText('Attuned 2 / 3');
+  await page.getByRole('button',{name:'Remove Potion of Healing'}).click();await expect(page.locator('#inventory-summary')).toContainText('20 lb known');
+  await page.locator('#equipment-catalog summary').click();await page.locator('#gear-search').fill('Entertainer');await expect(page.locator('#gear-description')).toContainText('58½ lb.');
+ }finally{await context.setOffline(false)}
+});

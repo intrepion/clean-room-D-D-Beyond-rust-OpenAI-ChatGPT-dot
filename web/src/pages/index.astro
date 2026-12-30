@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.31 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.32 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -31,7 +31,9 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <fieldset><legend>Base ability scores and background bonuses</legend><p class="helper" id="origin-hint">Choose +2/+1 or +1/+1/+1 from the eligible abilities.</p><div class="abilities">{abilities.map((a,i)=><div><label>{a} base<input class="origin-base" type="number" min="3" max="20" required value={[15,14,13,12,10,8][i]}/></label><label>{a} bonus<select class="origin-bonus"><option value="0">+0</option><option value="1">+1</option><option value="2">+2</option></select></label></div>)}</div><button id="copy-base" type="button">Copy builder scores as base</button></fieldset>
 <label>Additional feature or feat notes (one per line)<textarea id="feature-notes" rows="3" placeholder="Record any selected lineage, class features or feats"></textarea></label><button id="origin-apply" type="submit" disabled>Apply guided origin</button> <button id="origin-clear" type="button" disabled>Clear guided origin</button></form></article>
 <article class="card" id="equipment-panel"><h2>03 <span>Pack & equipment</span></h2><div class="two"><label>Armor<select id="armor">{armors.map(a=><option value={a.toLowerCase().replaceAll(' ','_')}>{a}</option>)}</select></label><label class="check"><input id="shield" type="checkbox"/> Shield equipped</label></div>
-<form id="item-form" class="inventory-add"><label>Item<input id="item" required maxlength="80" placeholder="Rope"/></label><label>Qty<input id="quantity" required type="number" min="1" max="999" value="1"/></label><button type="submit">Add</button></form><ul id="inventory"></ul></article>
+<details id="equipment-catalog"><summary>Search SRD equipment</summary><p class="helper">Browse listed gear, armor, weapons, tools, ammunition lots, foci and a small magic-item sample. Price and weight are reference values; no automatic purchase, equip or item effects.</p><div class="two"><label>Search equipment<input id="gear-search" type="search" placeholder="Rope, shield, pack…"/></label><label>Category<select id="gear-category"><option value="">All categories</option>{['Gear','Pack','Armor','Weapon','Tool','Focus','Ammunition lot','Magic item'].map(name=><option value={name}>{name}</option>)}</select></label></div><label>Catalog item<select id="gear-select"></select></label><p id="gear-description" class="helper"></p><button id="gear-copy" type="button" disabled>Copy to item form</button></details>
+<p id="inventory-summary" role="status" class="helper">Create a character to track gear.</p><p class="helper">Known inventory weight only, not automatically equipped armor, coins or contents of packs. Blank weight is unknown; zero represents no listed weight. Base capacity is 15 × Strength in pounds; adjust for size or traits at the table. Attunement tracks one distinct eligible item per row. Attuned effects are not applied automatically.</p>
+<form id="item-form"><div class="two"><label>Item<input id="item" required maxlength="80" placeholder="Rope"/></label><label>Qty<input id="quantity" required type="number" min="1" max="999" value="1"/></label><label>Weight per unit (lb)<input id="item-weight" type="number" min="0" max="100000" step="0.01" placeholder="Unknown"/></label><label class="check"><input id="item-requires" type="checkbox"/>Requires attunement</label><label class="check"><input id="item-attuned" type="checkbox"/>Attuned (GM confirmed)</label></div><button id="item-save" type="submit">Add</button> <button id="item-cancel" type="button" hidden>Cancel item edit</button></form><ul id="inventory"></ul></article>
 <article class="card"><h2><span>Weapon attacks</span></h2><p class="helper">Configure equipped attacks and roll them independently. Training is derived from class by default. Mastery, ammunition, grip restrictions, conditions and situational effects are adjudicated at the table.</p><form id="weapon-form"><label>Weapon<select id="weapon"></select></label><p class="helper" id="weapon-details"></p><div class="two"><label>Ability<select id="weapon-ability"><option value="strength">Strength</option><option value="dexterity">Dexterity</option></select></label><label>Proficiency<select id="weapon-training"><option value="auto">Class default</option><option value="trained">Trained</option><option value="untrained">Untrained</option></select></label><label>Magic bonus<select id="weapon-magic">{[0,1,2,3].map(n=><option value={n}>+{n}</option>)}</select></label><label class="check"><input id="weapon-versatile" type="checkbox"/> Versatile two-handed damage</label></div><button id="weapon-add" type="submit" disabled>Add attack</button></form><div id="attack-list"></div></article>
 <article class="card" id="spells-panel"><h2><span>Spellbook & casting</span></h2><p class="helper" id="casting-summary">Create a character to see base spellcasting.</p><div id="slot-summary" class="stats"></div><p id="concentration">Concentration: none</p><button id="end-concentration" disabled>End concentration</button> <button id="pact-recovery" disabled>Finish short rest</button>
 <form id="spell-add-form"><label>Filter class spells<input id="spell-search" type="search" placeholder="Find spell name or school"/></label><label>Available spell<select id="spell-select"></select></label><button id="spell-add" type="submit" disabled>Add to spellbook</button></form><div id="spell-entries"></div>
@@ -85,6 +87,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <script>
 import {enginePath} from '../generated/engine';
 import traitReference from '../../reference/srd-feats-species.json';
+import equipmentReference from '../../reference/srd-equipment.json';
 const $=(id:string)=>document.getElementById(id)! as HTMLInputElement;
 const status=(message:string)=>{$('status').textContent=message};
 const base=import.meta.env.BASE_URL;
@@ -104,8 +107,10 @@ type FeatChoice={kind:"asi",bonuses:number[]}|{kind:"grappler",ability:number}|{
 type FeatDecision={level:number,choice:FeatChoice};
 type ClassLevel={class:string,level:number};
 type SubclassDef={id:string,class:string,name:string,features:{level:number,name:string,summary:string,page:number}[]};
-type Character={version:number,spellbook:Spellbook,combat:Combat,class_training:number[],origin:Origin|null,feat_decisions?:FeatDecision[],secondary_classes?:ClassLevel[],subclasses?:string[],progression:{level:number,experience:number},name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:{name:string,quantity:number}[]};
-type Derived={spellcasting:SpellView|null,attacks:AttackView[],hit_dice_remaining:number,hit_die:number,automatic_proficient:boolean[],class_skill_count:number,class_skill_options:number[],origin:OriginSummary|null,effective_proficient:boolean[],modifiers:number[],saves:number[],skills:number[],proficiency:number,max_hp:number,ac:number,initiative:number,passive_perception:number,next_level_xp:number|null,xp_level:number};
+type InventoryItem={name:string,quantity:number,weight_hundredths?:number|null,requires_attunement?:boolean,attuned?:boolean};
+type InventorySummary={known_weight_hundredths:number,unknown_quantity:number,base_capacity_hundredths:number,attuned_count:number,attunement_capacity:number};
+type Character={version:number,spellbook:Spellbook,combat:Combat,class_training:number[],origin:Origin|null,feat_decisions?:FeatDecision[],secondary_classes?:ClassLevel[],subclasses?:string[],progression:{level:number,experience:number},name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:InventoryItem[]};
+type Derived={inventory:InventorySummary,spellcasting:SpellView|null,attacks:AttackView[],hit_dice_remaining:number,hit_die:number,automatic_proficient:boolean[],class_skill_count:number,class_skill_options:number[],origin:OriginSummary|null,effective_proficient:boolean[],modifiers:number[],saves:number[],skills:number[],proficiency:number,max_hp:number,ac:number,initiative:number,passive_perception:number,next_level_xp:number|null,xp_level:number};
 type Sheet={character:Character,derived:Derived};
 type RefKey={kind:'spell',name:string}|{kind:'creature',name:string}|{kind:'weapon',index:number}|{kind:'rule',key:string}|{kind:'homebrew',id:number};
 type RuleDef={key:string,name:string,text:string};
@@ -165,7 +170,7 @@ function printLines(id:string,rows:string[]){const el=$(id);el.replaceChildren()
 $('print-character').addEventListener('click',()=>{if(!sheet)return;const c=sheet.character,d=sheet.derived;
  $('print-name').textContent=c.name;$('print-identity').textContent=$('sheet-subtitle').textContent;$('print-health').textContent='HP '+c.hp+' / '+d.max_hp+' · AC '+d.ac+' · Initiative '+sign(d.initiative)+' · Proficiency '+sign(d.proficiency)+' · Passive perception '+d.passive_perception;
  printLines('print-stats',[...abilityNames.map((a,i)=>a+' '+c.scores[i]+' ('+sign(d.modifiers[i])+') · Save '+sign(d.saves[i])),...skillNames.map((a,i)=>a+' '+sign(d.skills[i])+(d.effective_proficient[i]?' · proficient':''))]);
- printLines('print-equipment',['Armor: '+c.armor.replaceAll('_',' ')+(c.shield?' + shield':''),...c.inventory.map(x=>x.name+' × '+x.quantity),...d.attacks.map(a=>a.name+' · '+sign(a.attack_bonus)+' to hit'), 'Coins (CP/SP/EP/GP/PP): '+c.combat.coins.join(' / ')]);
+ printLines('print-equipment',['Armor: '+c.armor.replaceAll('_',' ')+(c.shield?' + shield':''),inventorySummaryText(d.inventory),...c.inventory.map(itemLabel),...d.attacks.map(a=>a.name+' · '+sign(a.attack_bonus)+' to hit'), 'Coins (CP/SP/EP/GP/PP): '+c.combat.coins.join(' / ')]);
  printLines('print-spells',[...c.spellbook.entries.map(e=>e.name+(e.prepared?' · prepared':'')),...(d.spellcasting?['Spell attack '+sign(d.spellcasting.casting.attack)+' · Save DC '+d.spellcasting.casting.dc,(hasSecondaryCasting(c)?'Starting-class slot reference; mixed spellcasting manual: ':'Remaining slots: ')+d.spellcasting.remaining.join(' / ')]:[]),(mixedDice(c)?'Mixed Hit Dice: '+mixedDiceSummary(c)+' · manual tracking':'Hit dice remaining: '+d.hit_dice_remaining),'Conditions: '+(c.combat.conditions.join(', ')||'none'),...(c.origin?.feature_notes||[]),...(c.subclasses??[]).map(id=>'Subclass (manual effects): '+(subclassCatalog.find(d=>d.id===id)?.name??id))]);window.print()});
 const classDice:Record<string,number>={barbarian:12,fighter:10,paladin:10,ranger:10,bard:8,rogue:8,cleric:8,druid:8,monk:8,warlock:8,sorcerer:6,wizard:6};
 function titleClass(name:string){return name[0].toUpperCase()+name.slice(1)}
@@ -215,7 +220,7 @@ function render(next:Sheet,syncIdentity=false){
  d.modifiers.forEach((n,i)=>{$('mod-'+i).textContent=sign(n);$('save-'+i).textContent=sign(d.saves[i])});
  document.querySelectorAll<HTMLInputElement>('.skill').forEach((el,i)=>{el.checked=d.effective_proficient[i];el.disabled=d.automatic_proficient[i];$('skill-'+i).textContent=sign(d.skills[i]);});
  $('armor').value=c.armor;$('shield').checked=c.shield;$('save-character').textContent='Update character';$('export').disabled=false;
- $('inventory').replaceChildren();c.inventory.forEach((item,index)=>{const li=document.createElement('li'),span=document.createElement('span'),remove=document.createElement('button');span.textContent=item.name+' × '+item.quantity;remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+item.name);remove.addEventListener('click',()=>mutate({action:'remove_item',index}));li.append(span,remove);$('inventory').append(li)});
+ renderInventory(c,d);
  for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save','progression-preview'])$(id).disabled=false;
  document.querySelectorAll<HTMLInputElement>('#item-form button').forEach(el=>el.disabled=false);
  renderOrigin(c,d,syncIdentity);renderTraining(c,d);renderFeatDecisions(c);renderMulticlass(c);renderSubclassChoices(c);renderCombat(c,d);renderSpellbook(c,d);for(const id of ['print-character','quick-roll','quick-roll-button'])$(id).disabled=false;
@@ -823,7 +828,7 @@ function renderCollection(view:View,sync=true){
  for(const id of ['hp','ac','initiative','proficiency','passive'])$(id).textContent='—';
  for(let i=0;i<6;i++){$('mod-'+i).textContent='—';$('save-'+i).textContent='—'}
  for(let i=0;i<18;i++)$('skill-'+i).textContent='—';
- $('armor').value='none';$('shield').checked=false;$('inventory').replaceChildren();
+ $('armor').value='none';$('shield').checked=false;$('inventory').replaceChildren();resetItemForm();$('inventory-summary').textContent='Create a character to track gear.';$('gear-copy').disabled=true;
  for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save','progression-preview'])$(id).disabled=true;
  document.querySelectorAll<HTMLInputElement>('.skill, #item-form button').forEach(el=>{el.disabled=true;if(el.type==='checkbox')el.checked=false;});
 }
@@ -847,7 +852,7 @@ async function init(){
   const subs=request({action:'subclass_catalog'});if(subs.kind==='subclass_catalog'){subclassCatalog=subs.subclasses;selectRows('subclass-reference',subclassCatalog.map(d=>({id:d.id,name:d.name+' · '+titleClass(d.class)})));renderSubclassReference()}
   const ruleCatalog=request({action:'rule_catalog'});if(ruleCatalog.kind==='rule_catalog')rules=ruleCatalog.rules;
   const spellCatalog=request({action:'spell_catalog'});if(spellCatalog.kind==='spell_catalog')spells=spellCatalog.spells;
-  const catalog=request({action:'weapon_catalog'});if(catalog.kind==='weapon_catalog'){weapons=catalog.weapons;const select=$('weapon');weapons.forEach((w,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=w.name;select.append(o)});weaponDetails();}
+  const catalog=request({action:'weapon_catalog'});if(catalog.kind==='weapon_catalog'){weapons=catalog.weapons;const select=$('weapon');weapons.forEach((w,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=w.name;select.append(o)});weaponDetails();renderGearCatalog()}
   for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save','progression-preview'])$(id).disabled=true;
   document.querySelectorAll<HTMLInputElement>('.skill, #item-form button').forEach(el=>el.disabled=true);
   $('application').removeAttribute('inert');status('Ready · create your character');
@@ -917,7 +922,49 @@ $('ability-mode').addEventListener('change',checkBudget);
 document.querySelectorAll<HTMLInputElement>('.ability').forEach(el=>el.addEventListener('input',checkBudget));
 for(const id of ['armor','shield'])$(id).addEventListener('change',()=>mutate({action:'equipment',armor:$('armor').value,shield:$('shield').checked}));
 document.querySelectorAll<HTMLInputElement>('.skill').forEach(el=>el.addEventListener('change',()=>mutate({action:'skill',index:Number(el.dataset.index),enabled:el.checked})));
-$('item-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'add_item',item:{name:$('item').value,quantity:Number($('quantity').value)}});});
+type GearEntry={name:string,category:string,weight_hundredths:number|null,weight_label:string,cost:string,page:number,requires_attunement:boolean};
+let itemEdit:number|null=null,itemCharacter:number|null=null,gearRows:GearEntry[]=[];
+function pounds(hundredths:number){return String(hundredths/100)}
+function inventorySummaryText(d:InventorySummary){return pounds(d.known_weight_hundredths)+' lb known · '+d.unknown_quantity+' units unknown · '+pounds(d.base_capacity_hundredths)+' lb base capacity'+(d.known_weight_hundredths>d.base_capacity_hundredths?' (known weight exceeds capacity)':'')+' · Attuned '+d.attuned_count+' / '+d.attunement_capacity}
+function itemLabel(item:InventoryItem){return item.name+' × '+item.quantity+' · '+(item.weight_hundredths==null?'Unknown weight':pounds(item.weight_hundredths*item.quantity)+' lb')+(item.attuned?' · Attuned':item.requires_attunement?' · Requires attunement':'')}
+function resetItemForm(){itemEdit=null;($('item-form') as unknown as HTMLFormElement).reset();$('item-save').textContent='Add';$('item-cancel').hidden=true}
+function loadItemForm(item:InventoryItem,index:number|null){
+ itemEdit=index;$('item').value=item.name;$('quantity').value=String(item.quantity);$('item-weight').value=item.weight_hundredths==null?'':pounds(item.weight_hundredths);
+ $('item-requires').checked=Boolean(item.requires_attunement);$('item-attuned').checked=Boolean(item.attuned);
+ $('item-save').textContent=index===null?'Add':'Save item';$('item-cancel').hidden=index===null;
+}
+function renderInventory(c:Character,d:Derived){
+ if(itemCharacter!==collection.active){itemCharacter=collection.active;resetItemForm()}
+ $('inventory-summary').textContent=inventorySummaryText(d.inventory);const list=$('inventory');list.replaceChildren();
+ for(const [index,item] of c.inventory.entries()){
+  const li=document.createElement('li'),span=document.createElement('span');span.textContent=itemLabel(item);li.append(span);
+  const actions=document.createElement('div');actions.className='roster-row';
+  const add=(label:string,action:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label+' '+item.name);b.addEventListener('click',action);actions.append(b)};
+  add('Edit',()=>{loadItemForm(item,index);$('item').focus()});
+  if(item.requires_attunement)add(item.attuned?'Unattune':'Attune',()=>{resetItemForm();mutate({action:'edit_item',index,item:{...item,attuned:!item.attuned}})});
+  add('Remove',()=>{resetItemForm();mutate({action:'remove_item',index})});li.append(actions);list.append(li);
+ }
+ gearDetails();
+}
+function gearDetails(){
+ const entry=gearRows[Number($('gear-select').value)];$('gear-copy').disabled=!sheet||!entry;
+ $('gear-description').textContent=entry?entry.category+' · '+entry.weight_label+' · '+entry.cost+' · SRD 5.2.1 p. '+entry.page+(entry.requires_attunement?' · Requires attunement':''):'No matching equipment';
+}
+function renderGearCatalog(){
+ const weaponRows:GearEntry[]=weapons.map(w=>({name:w.name,category:'Weapon',weight_hundredths:w.weight_quarters*25,weight_label:pounds(w.weight_quarters*25)+' lb.',cost:w.cost_cp%100===0?w.cost_cp/100+' GP':w.cost_cp%10===0?w.cost_cp/10+' SP':w.cost_cp+' CP',page:91,requires_attunement:false}));
+ const query=$('gear-search').value.trim().toLowerCase(),category=$('gear-category').value;
+ gearRows=[...equipmentReference.items,...weaponRows].filter(e=>(!category||e.category===category)&&e.name.toLowerCase().includes(query));
+ selectRows('gear-select',gearRows.map((r,i)=>({id:String(i),name:r.name+' · '+r.category})));gearDetails();
+}
+$('gear-search').addEventListener('input',renderGearCatalog);$('gear-category').addEventListener('change',renderGearCatalog);$('gear-select').addEventListener('change',gearDetails);
+$('gear-copy').addEventListener('click',()=>{const r=gearRows[Number($('gear-select').value)];if(!r)return;loadItemForm({name:r.name,quantity:1,weight_hundredths:r.weight_hundredths,requires_attunement:r.requires_attunement},null);$('item').focus()});
+$('item-cancel').addEventListener('click',resetItemForm);
+$('item-requires').addEventListener('change',()=>{if(!$('item-requires').checked)$('item-attuned').checked=false});
+$('item-form').addEventListener('submit',e=>{e.preventDefault();if(!sheet)return;
+ const raw=$('item-weight').value,weight=raw===''?null:Math.round(Number(raw)*100),item={name:$('item').value.trim(),quantity:Number($('quantity').value),weight_hundredths:weight,requires_attunement:$('item-requires').checked,attuned:$('item-attuned').checked},previous=sheet;
+ mutate(itemEdit===null?{action:'add_item',item}:{action:'edit_item',index:itemEdit,item});if(sheet!==previous)resetItemForm();
+});
+
 $('dice-form').addEventListener('submit',e=>{e.preventDefault();try{
  const sides=Number($('sides').value),count=Number($('count').value),bonus=Number($('bonus').value),mode=$('mode').value;
  let result:Result|undefined;for(let i=0;i<8;i++){const entropy=Array.from(crypto.getRandomValues(new Uint32Array(mode==='normal'?count:2)));result=execute({action:'roll',sides,count,bonus,mode,entropy});if(result.kind!=='error'||!result.error.includes('fresh entropy'))break;}

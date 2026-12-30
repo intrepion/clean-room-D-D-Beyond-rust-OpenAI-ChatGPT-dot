@@ -142,11 +142,29 @@ pub struct Character {
     pub hp: i16,
     pub inventory: Vec<Item>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
     pub name: String,
     pub quantity: u16,
+    /// Exact hundredths of a pound per unit; None means unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_hundredths: Option<u32>,
+    #[serde(default, skip_serializing_if = "false_value")]
+    pub requires_attunement: bool,
+    #[serde(default, skip_serializing_if = "false_value")]
+    pub attuned: bool,
+}
+fn false_value(value: &bool) -> bool {
+    !*value
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InventorySummary {
+    pub known_weight_hundredths: u64,
+    pub unknown_quantity: u32,
+    pub base_capacity_hundredths: u32,
+    pub attuned_count: usize,
+    pub attunement_capacity: usize,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Derived {
@@ -169,6 +187,7 @@ pub struct Derived {
     pub ac: i16,
     pub initiative: i16,
     pub passive_perception: i16,
+    pub inventory: InventorySummary,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Sheet {
@@ -268,6 +287,55 @@ impl Character {
                 sum.saturating_add(i16::from(a.level) * (a.class.hit_die() / 2 + 1 + con).max(1))
             })
     }
+    fn attunement_capacity(&self, rogue_level: u8) -> usize {
+        if rogue_level >= 13 && self.subclasses.contains(&subclasses::Subclass::Thief) {
+            4
+        } else {
+            3
+        }
+    }
+    fn inventory_summary(&self) -> InventorySummary {
+        let mut known = 0u64;
+        let mut unknown = 0u32;
+        let mut attuned = 0;
+        for item in &self.inventory {
+            match item.weight_hundredths {
+                Some(weight) => known += u64::from(weight) * u64::from(item.quantity),
+                None => unknown += u32::from(item.quantity),
+            }
+            attuned += usize::from(item.attuned);
+        }
+        InventorySummary {
+            known_weight_hundredths: known,
+            unknown_quantity: unknown,
+            base_capacity_hundredths: u32::from(self.scores[0]) * 1500,
+            attuned_count: attuned,
+            attunement_capacity: self.attunement_capacity(self.class_level(Class::Rogue)),
+        }
+    }
+    fn validate_attunement(&self, rogue_level: u8) -> Result<(), Error> {
+        if self.inventory.iter().filter(|i| i.attuned).count()
+            > self.attunement_capacity(rogue_level)
+        {
+            return Err(Error::Invalid(
+                "Too many attuned items; unattune an item first",
+            ));
+        }
+        for (index, item) in self.inventory.iter().enumerate() {
+            if item.attuned
+                && (!item.requires_attunement
+                    || item.quantity != 1
+                    || self.inventory[..index]
+                        .iter()
+                        .any(|old| old.attuned && old.name.eq_ignore_ascii_case(&item.name)))
+            {
+                return Err(Error::Invalid(
+                    "Attune only one unit of an eligible item, with no duplicate named item",
+                ));
+            }
+        }
+        Ok(())
+    }
     pub fn derived(&self) -> Derived {
         let modifiers = self.scores.map(modifier);
         let mut saves = modifiers;
@@ -349,6 +417,7 @@ impl Character {
                     0
                 },
             passive_perception: 10 + skills[11],
+            inventory: self.inventory_summary(),
         }
     }
     pub fn validate(&self) -> Result<(), Error> {
@@ -387,13 +456,15 @@ impl Character {
             return Err(Error::Invalid("HP outside valid range"));
         }
         if self.inventory.len() > 100
-            || self
-                .inventory
-                .iter()
-                .any(|i| !text_ok(&i.name, 80) || !(1..=999).contains(&i.quantity))
+            || self.inventory.iter().any(|i| {
+                !text_ok(&i.name, 80)
+                    || !(1..=999).contains(&i.quantity)
+                    || i.weight_hundredths.is_some_and(|w| w > 10_000_000)
+            })
         {
             return Err(Error::Invalid("Invalid inventory item or quantity"));
         }
+        self.validate_attunement(self.class_level(Class::Rogue))?;
         Ok(())
     }
     pub fn sheet(self) -> Result<Sheet, Error> {
@@ -438,6 +509,11 @@ impl Character {
                 "Remove subclass before lowering its class below level 3",
             ));
         }
+        self.validate_attunement(if self.class == Class::Rogue {
+            primary
+        } else {
+            self.class_level(Class::Rogue)
+        })?;
         self.progression = progression;
         spellcasting::reconcile(self, self.class);
         self.combat.hit_dice_spent = self.combat.hit_dice_spent.min(progression.level);
@@ -634,6 +710,11 @@ pub enum Command {
     },
     AddItem {
         character: Character,
+        item: Item,
+    },
+    EditItem {
+        character: Character,
+        index: usize,
         item: Item,
     },
     RemoveItem {
@@ -847,6 +928,18 @@ pub fn execute(command: Command) -> Result<Response, Error> {
         } => {
             character.validate()?;
             character.inventory.push(item);
+            sheet(character)
+        }
+        Command::EditItem {
+            mut character,
+            index,
+            item,
+        } => {
+            character.validate()?;
+            *character
+                .inventory
+                .get_mut(index)
+                .ok_or(Error::Invalid("Unknown item"))? = item;
             sheet(character)
         }
         Command::RemoveItem {

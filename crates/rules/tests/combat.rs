@@ -378,7 +378,8 @@ fn maximum_collection_payload_fits_protocol() {
     c.inventory = vec![
         Item {
             name: "🧭".repeat(80),
-            quantity: 999
+            quantity: 999,
+            ..Item::default()
         };
         100
     ];

@@ -54,3 +54,26 @@ assert {(s['id'],t['name']) for s in traits['species'] for t in s['traits'] if t
  ('dragonborn','Darkvision'),('dwarf','Darkvision'),('dwarf','Dwarven Toughness'),('elf','Darkvision'),('elf','Elven Lineage'),('gnome','Darkvision'),('human','Resourceful'),('orc','Darkvision'),('tiefling','Darkvision')
 }
 print(f"{len(traits['feats'])} licensed feats and {len(traits['species'])} species references verified")
+
+# Equipment table pp. 92–97; sample magic items have source-specific
+# attunement requirements and unlisted weights/prices remain unknown.
+equipment=json.loads((root/'web/reference/srd-equipment.json').read_text())
+items=equipment['items']
+assert equipment['source']=='SRD 5.2.1' and len(items)==len({i['name'] for i in items})==154
+assert sum(i['page']==95 for i in items)==82
+assert sum(i['category']=='Armor' for i in items)==13
+assert sum(i['category']=='Tool' for i in items)==39
+assert sum(i['category']=='Ammunition lot' for i in items)==5
+assert sum(i['category']=='Focus' for i in items)==11
+assert all(i['cost'] and i['weight_label'] and (i['weight_hundredths'] is None or 0<=i['weight_hundredths']<=10_000_000) for i in items)
+gear={i['name']:i for i in items}
+assert (gear['Rope']['weight_hundredths'],gear['Rope']['cost'],gear['Rope']['page'])==(500,'1 GP',95)
+assert gear['Entertainer’s Pack']['weight_hundredths']==5850
+assert gear['Potion of Healing']['weight_hundredths']==50
+assert gear['Ammunition']['weight_hundredths'] is None
+assert gear['Arrows (20)']['weight_hundredths']==100
+assert gear['Ink']['weight_hundredths']==0 and gear['Ink']['weight_label']=='—'
+assert gear['Plate Armor']['weight_hundredths']==6500 and gear['Plate Armor']['cost']=='1,500 GP'
+assert {i['name'] for i in items if i['requires_attunement']}=={'Cloak of Protection','Ring of Protection'}
+assert gear['Bag of Holding']['weight_hundredths']==500 and gear['Ring of Protection']['weight_hundredths'] is None
+print(f"{len(items)} licensed equipment records verified (plus the existing 38-weapon catalog)")
