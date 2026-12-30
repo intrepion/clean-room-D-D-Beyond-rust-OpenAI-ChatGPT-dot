@@ -1066,3 +1066,53 @@ test('DM map links initiative and measures distance; player view cannot reveal h
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-player-preview summary').click();await expect(page.locator('#map-player-summary')).toHaveText('No visible tokens.');await expect(page.locator('#map-initiative')).toContainText('PRIVATE-monster');}finally{await context.setOffline(false)}
 });
+
+test('touch workspaces focus player and DM tools without altering the ledger and retain preference offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ await page.locator('#prep-agenda').fill('PRIVATE-agenda');await page.locator('#prep-brief').fill('Meet at dawn');await page.getByRole('button',{name:'Save preparation'}).click();
+ await page.locator('#campaign-name').fill('Second Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#campaign-select').selectOption({label:'Lantern Road'});
+ const raw=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ const all=page.getByRole('button',{name:'All tools',exact:true}),player=page.getByRole('button',{name:'Player tools',exact:true}),dm=page.getByRole('button',{name:'DM tools',exact:true});
+ await expect(all).toHaveAttribute('aria-pressed','true');await player.focus();await page.keyboard.press('Enter');await expect(player).toHaveAttribute('aria-pressed','true');await expect(player).toBeFocused();
+ await expect(page.locator('#offline-status')).toBeVisible();
+ await expect(page.locator('#workspace-description')).toContainText('local layout');
+ await expect(page.locator('#player-panel')).toBeVisible();await expect(page.locator('#sheet-panel')).toBeVisible();await expect(page.locator('#spells-panel')).toBeVisible();await expect(page.locator('#builder')).toBeHidden();await expect(page.locator('#campaigns')).toBeHidden();await expect(page.locator('#compendium')).toBeHidden();await expect(page.locator('#backup-panel')).toBeHidden();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await expect(page.locator('#history')).toBeHidden();await expect(page.locator('#saved-roll-panel')).toBeHidden();await expect(page.locator('.skip-link')).toHaveAttribute('href','#player-panel');
+ await expect(page.locator('#prep-agenda')).toBeHidden();await expect(page.locator('#player-brief')).toHaveText('Meet at dawn');await expect(page.locator('#player-campaign-choice')).toHaveValue('1');
+ await page.locator('#player-campaign-choice').selectOption({label:'Second Road'});await expect(page.locator('#player-campaign')).toHaveText('Second Road');await page.locator('#player-campaign-choice').selectOption({label:'Lantern Road'});await expect(page.locator('#player-brief')).toHaveText('Meet at dawn');
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(raw);
+ expect(await player.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+ await dm.click();await expect(dm).toHaveAttribute('aria-pressed','true');await expect(page.locator('#campaigns')).toBeVisible();await expect(page.locator('#dice-panel')).toBeVisible();await expect(page.locator('#player-panel')).toBeHidden();await expect(page.locator('#sheet-panel')).toBeHidden();
+ await page.getByRole('link',{name:'DM map',exact:true}).click();await expect(page.locator('#map-panel')).toHaveAttribute('open','');await expect(page.locator('#map-panel')).toBeInViewport();await page.getByRole('link',{name:'DM journal',exact:true}).click();await expect(page.locator('#session-heading')).toBeInViewport();
+ for(const width of [390,768,1280]){await page.setViewportSize({width,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()}
+ await player.click();await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(player).toHaveAttribute('aria-pressed','true');await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#campaigns')).toBeHidden();await expect(page.locator('#player-brief')).toHaveText('Meet at dawn');
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(raw);
+ await all.click();await expect(page.locator('#builder')).toBeVisible();await expect(page.locator('#campaigns')).toBeVisible();
+ }finally{await context.setOffline(false)}
+});
+test('workspace focus never hides saved-data recovery',async({page})=>{
+ await create(page);await page.getByRole('button',{name:'Player tools',exact:true}).click();
+ await page.evaluate(()=>localStorage.setItem('wayfarer:collection:v1','not valid JSON'));await page.reload();
+ await expect(page.getByRole('button',{name:'Player tools',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#recovery-panel')).toBeVisible();await expect(page.locator('#export-raw')).toBeVisible();
+ await page.getByRole('button',{name:'DM tools',exact:true}).click();await expect(page.locator('#recovery-panel')).toBeVisible();expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe('not valid JSON');
+});
+
+test('offline status retries a dropped real service worker handshake',async({page,context})=>{
+ await page.addInitScript(()=>{
+  const original=ServiceWorker.prototype.postMessage;
+  let calls=0;
+  ServiceWorker.prototype.postMessage=function(message,...args){
+   if(message==='wayfarer-version'&&++calls===1)return;
+   return original.call(this,message,...args);
+  };
+  window.__probeCalls=()=>calls;
+ });
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ expect(await page.evaluate(()=>window.__probeCalls())).toBeGreaterThanOrEqual(2);
+ await context.setOffline(true);try{await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});}finally{await context.setOffline(false)}
+});

@@ -12,6 +12,10 @@ const groups=[['spell-resolution',[
  ['nested vitality command',"domain==='campaign'&&name==='vitality'","domain==='campaign'&&name==='wrong'",],
  ['unit command fields cannot disappear','Object.keys(fields).length?','false?'],
  ['only known actions transform nested operations',"['collection','combat','spellbook','subclass','advancement'].includes(name)","true"]
+]],['offline-probe',[
+ ['offline readiness requires every asset','expected.every(asset=>response.assets.includes(asset))','expected.some(asset=>response.assets.includes(asset))'],
+ ['stale controller cannot confirm assets','worker===getController()&&','true&&'],
+ ['offline retry is bounded and useful','attempt<6','attempt<1'],
 ]]];
 const dir=await mkdtemp(join(tmpdir(),'wayfarer-spell-mutants-'));
 try{
