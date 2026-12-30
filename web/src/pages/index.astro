@@ -37,7 +37,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div class="two"><label>Class<select id="class">{["Barbarian","Bard","Cleric","Druid","Fighter","Monk","Paladin","Ranger","Rogue","Sorcerer","Warlock","Wizard"].map(name=><option value={name.toLowerCase()} selected={name==="Fighter"}>{name}</option>)}</select></label><label>Level<input id="current-level" readonly value="1" /></label></div>
 <div class="two"><label>Ancestry<input id="ancestry" value="Human" required maxlength="80"/></label><label>Background<input id="background" value="Wanderer" required maxlength="80"/></label></div>
 <fieldset><legend>Ability scores</legend><label>Generation method<select id="ability-mode"><option value="manual">Manual final scores</option><option value="standard_array">Standard array (before adjustments)</option><option value="point_buy">Point buy (before adjustments)</option></select></label><button id="standard-scores" type="button">Fill standard array</button> <button id="point-scores" type="button">Start point buy</button><p id="ability-budget" class="helper" aria-live="polite"></p><p class="helper">Enter final scores after adjustments, or use the guided origin form below to allocate background bonuses. Equipment and special features can be adjudicated manually.</p><div class="abilities">{abilities.map((a,i)=><label><span>{a}</span><input class="ability" type="number" min="3" max="20" required value={[15,14,13,12,10,8][i]}/></label>)}</div></fieldset>
-<button class="primary" id="save-character" type="submit">Create character</button><button id="save-new" type="submit" hidden>Save as new</button><details id="new-character-review"><summary>Guided new character review</summary><p class="helper">Preview these identity and ability choices with the actual rules engine before creating an independent character. Your existing saved sheet is not edited. The manual Create / Update buttons above are unchanged.</p><button type="button" id="draft-review-button">Review new character</button><pre id="draft-review-result" aria-label="New character preview" class="creature-stats" role="status"></pre><button type="button" id="draft-create" disabled>Create reviewed character</button> <button type="button" id="draft-cancel" disabled>Cancel review</button><p id="draft-created-receipt" role="status" class="helper"></p><fieldset id="draft-training-panel" hidden><legend>Optional starting class skills</legend><p class="helper" id="draft-training-hint"></p><div id="draft-training-options" class="skills"></div><button type="button" id="draft-training-review">Review draft training</button> <button type="button" id="draft-training-clear">Skip draft training</button><p id="draft-training-status" role="status" class="helper"></p></fieldset><fieldset id="draft-gear-panel" hidden><legend>Optional starting equipment</legend><p class="helper">Choose GM-approved gear. No purchase or gold is spent; blank gear rows are skipped.</p><label>Draft armor<select id="draft-gear-armor">{armors.map(a=><option value={a.toLowerCase().replaceAll(' ','_')}>{a}</option>)}</select></label><label class="check"><input type="checkbox" id="draft-gear-shield"/> Draft shield</label>{[1,2,3].map(i=><div><label>Gear {i}<input class="draft-gear-name" maxlength="80"/></label><div class="two"><label>Quantity {i}<input class="draft-gear-quantity" type="number" min="1" max="999" value="1"/></label><label>Weight per unit (lb) {i}<input class="draft-gear-weight" type="number" min="0" step=".01" placeholder="Unknown"/></label></div></div>)}<button type="button" id="draft-gear-review">Review draft equipment</button> <button type="button" id="draft-gear-clear">Skip draft equipment</button><p id="draft-gear-status" role="status" class="helper"></p></fieldset><fieldset id="draft-spells-panel" hidden><legend>Optional draft spell preparation</legend><p class="helper" id="draft-spell-hint"></p><label>Find draft spell<input id="draft-spell-search" type="search" placeholder="Name or school"/></label><label>Available base class spell<select id="draft-spell-select"></select></label><button id="draft-spell-add" type="button">Choose draft spell</button><ul id="draft-spell-list"></ul><button id="draft-spell-review" type="button">Review draft spells</button> <button id="draft-spell-clear" type="button">Skip draft spells</button><p id="draft-spell-status" role="status" class="helper"></p><p class="helper">Base class preparation only; special grants and timing are manual. No casting, slot expenditure or concentration changes.</p></fieldset></details>
+<button class="primary" id="save-character" type="submit">Create character</button><button id="save-new" type="submit" hidden>Save as new</button><details id="new-character-review"><summary>Guided new character review</summary><p class="helper">Preview these identity and ability choices with the actual rules engine before creating an independent character. Your existing saved sheet is not edited. The manual Create / Update buttons above are unchanged.</p><button type="button" id="draft-review-button">Review new character</button><pre id="draft-review-result" aria-label="New character preview" class="creature-stats" role="status"></pre><button type="button" id="draft-create" disabled>Create reviewed character</button> <button type="button" id="draft-cancel" disabled>Cancel review</button><p id="draft-created-receipt" role="status" class="helper"></p><p class="helper">Optionally keep one reviewed private draft on this device. Resuming replays the current native rules before any new sheet is created.</p><button id="save-character-draft" type="button" disabled>Save reviewed draft</button> <button id="resume-character-draft" type="button" disabled>Resume saved draft</button> <button id="discard-character-draft" type="button" disabled>Discard saved draft</button><p id="saved-draft-status" class="helper" role="status"></p><fieldset id="draft-training-panel" hidden><legend>Optional starting class skills</legend><p class="helper" id="draft-training-hint"></p><div id="draft-training-options" class="skills"></div><button type="button" id="draft-training-review">Review draft training</button> <button type="button" id="draft-training-clear">Skip draft training</button><p id="draft-training-status" role="status" class="helper"></p></fieldset><fieldset id="draft-gear-panel" hidden><legend>Optional starting equipment</legend><p class="helper">Choose GM-approved gear. No purchase or gold is spent; blank gear rows are skipped.</p><label>Draft armor<select id="draft-gear-armor">{armors.map(a=><option value={a.toLowerCase().replaceAll(' ','_')}>{a}</option>)}</select></label><label class="check"><input type="checkbox" id="draft-gear-shield"/> Draft shield</label>{[1,2,3].map(i=><div><label>Gear {i}<input class="draft-gear-name" maxlength="80"/></label><div class="two"><label>Quantity {i}<input class="draft-gear-quantity" type="number" min="1" max="999" value="1"/></label><label>Weight per unit (lb) {i}<input class="draft-gear-weight" type="number" min="0" step=".01" placeholder="Unknown"/></label></div></div>)}<button type="button" id="draft-gear-review">Review draft equipment</button> <button type="button" id="draft-gear-clear">Skip draft equipment</button><p id="draft-gear-status" role="status" class="helper"></p></fieldset><fieldset id="draft-spells-panel" hidden><legend>Optional draft spell preparation</legend><p class="helper" id="draft-spell-hint"></p><label>Find draft spell<input id="draft-spell-search" type="search" placeholder="Name or school"/></label><label>Available base class spell<select id="draft-spell-select"></select></label><button id="draft-spell-add" type="button">Choose draft spell</button><ul id="draft-spell-list"></ul><button id="draft-spell-review" type="button">Review draft spells</button> <button id="draft-spell-clear" type="button">Skip draft spells</button><p id="draft-spell-status" role="status" class="helper"></p><p class="helper">Base class preparation only; special grants and timing are manual. No casting, slot expenditure or concentration changes.</p></fieldset></details>
 </form></article>
 <article data-view="builder" class="card" id="character-readiness"><h2><span>Character readiness</span></h2><p class="helper">Review what is recorded on this saved character. This is guidance, not a rules approval or a requirement to fill optional fields.</p><p id="readiness-empty" class="helper">Create or select a character first.</p><ul id="readiness-list"></ul></article><article data-view="builder" class="card"><h2><span>Guided character origins</span></h2><p class="helper">Choose a species and background from the SRD. Apply the background bonuses to explicit base scores, not to scores that already include them. Species and feat entries are reference notes unless a calculated trait is shown.</p><form id="origin-form"><div class="two"><label>Species<select id="species">{species.map(x=><option value={x.toLowerCase()} selected={x==='Human'}>{x}</option>)}</select></label><label>Size<select id="size"><option value="medium">Medium</option><option value="small">Small</option></select></label><label>Elf lineage<select id="lineage"><option value="">Not an elf</option><option value="drow">Drow</option><option value="high">High Elf</option><option value="wood">Wood Elf</option></select></label><label>SRD background<select id="origin-background">{backgrounds.map(x=><option value={x.toLowerCase()}>{x}</option>)}</select></label></div>
 <div class="two"><label>Additional language 1<select id="language1">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Dwarvish'}>{x}</option>)}</select></label><label>Additional language 2<select id="language2">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Elvish'}>{x}</option>)}</select></label></div>
@@ -147,6 +147,7 @@ import {previewDraftTraining,reviewedDraftTraining} from '../lib/new-character-t
 import {previewDraftGear,reviewedDraftGear} from '../lib/new-character-gear.mjs';
 import {previewDraftSpells,reviewedDraftSpells} from '../lib/new-character-spells.mjs';
 import {prepareDraftCommit,draftCommitReceipt} from '../lib/new-character-commit.mjs';
+import {DRAFT_KEY,draftDocument,parseDraftDocument,resumeDraft} from '../lib/saved-character-draft.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
@@ -2532,15 +2533,15 @@ function renderDraftSpells(candidate:Sheet|null){
  if(p)$('draft-spell-hint').textContent='Choose up to '+p.prepared_limit+' prepared spells and '+p.cantrip_limit+' cantrips.';
  else $('draft-spell-hint').textContent='';draftSpellOptions(candidate);
 }
-function changedDraftSpells(){draftSpells=null;draftSpellsDirty=true;$('draft-create').disabled=true;$('draft-spell-status').textContent='Review your spell choices or skip.'}
+function changedDraftSpells(){$('save-character-draft').disabled=true;draftSpells=null;draftSpellsDirty=true;$('draft-create').disabled=true;$('save-character-draft').disabled=true;$('draft-spell-status').textContent='Review your spell choices or skip.'}
 $('draft-spell-search').addEventListener('input',()=>draftSpellOptions(draftSpellPrerequisite()));
 $('draft-spell-add').addEventListener('click',()=>{const name=$('draft-spell-select').value;if(!name||draftSpellNames.includes(name))return;draftSpellNames=[...draftSpellNames,name];changedDraftSpells();draftSpellOptions(draftSpellPrerequisite())});
 $('draft-spell-review').addEventListener('click',()=>{
- changedDraftSpells();try{draftSpells=previewDraftSpells(draftSpellPrerequisite(),draftSpellNames,request);draftSpellsDirty=false;$('draft-create').disabled=false;
+ changedDraftSpells();try{draftSpells=previewDraftSpells(draftSpellPrerequisite(),draftSpellNames,request);draftSpellsDirty=false;$('draft-create').disabled=false;$('save-character-draft').disabled=false;
  const p=draftSpells.sheet.derived.spellcasting!;$('draft-spell-status').textContent='Reviewed '+p.prepared+'/'+p.prepared_limit+' prepared · '+p.cantrips+'/'+p.cantrip_limit+' cantrips · '+p.remaining.reduce((sum,n)=>sum+n,0)+' slots remaining.';
  }catch(e){$('draft-spell-status').textContent=e instanceof Error?e.message:'Unable to review spells'}
 });
-$('draft-spell-clear').addEventListener('click',()=>{const candidate=draftSpellPrerequisite();renderDraftSpells(candidate);$('draft-create').disabled=!candidate});
+$('draft-spell-clear').addEventListener('click',()=>{const candidate=draftSpellPrerequisite();renderDraftSpells(candidate);$('draft-create').disabled=!candidate;$('save-character-draft').disabled=!candidate});
 
 function draftGearPrerequisite(){
  const base=draftPrerequisite();
@@ -2562,16 +2563,16 @@ function renderDraftGear(candidate:Sheet|null){
  document.querySelectorAll<HTMLInputElement>('.draft-gear-name,.draft-gear-weight').forEach(el=>el.value='');
  document.querySelectorAll<HTMLInputElement>('.draft-gear-quantity').forEach(el=>el.value='1');
 }
-$('draft-gear-panel').addEventListener('input',()=>{draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;$('draft-gear-status').textContent='Review these equipment choices or skip.';renderDraftSpells(null)});
-$('draft-gear-panel').addEventListener('change',()=>{draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;$('draft-gear-status').textContent='Review these equipment choices or skip.';renderDraftSpells(null)});
+$('draft-gear-panel').addEventListener('input',()=>{draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;$('save-character-draft').disabled=true;$('draft-gear-status').textContent='Review these equipment choices or skip.';renderDraftSpells(null)});
+$('draft-gear-panel').addEventListener('change',()=>{draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;$('save-character-draft').disabled=true;$('draft-gear-status').textContent='Review these equipment choices or skip.';renderDraftSpells(null)});
 $('draft-gear-review').addEventListener('click',()=>{
- draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;renderDraftSpells(null);
+ draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;$('save-character-draft').disabled=true;renderDraftSpells(null);
  try{
-  draftGear=previewDraftGear(draftGearPrerequisite(),draftGearInputs(),request);draftGearDirty=false;$('draft-create').disabled=false;renderDraftSpells(draftGear.sheet);
+  draftGear=previewDraftGear(draftGearPrerequisite(),draftGearInputs(),request);draftGearDirty=false;$('draft-create').disabled=false;$('save-character-draft').disabled=false;renderDraftSpells(draftGear.sheet);
   const d=draftGear.sheet.derived,c=draftGear.sheet.character;$('draft-gear-status').textContent='Reviewed AC '+d.ac+' · '+c.inventory.length+' inventory entries · '+inventorySummaryText(d.inventory)+' · No purchase made.';
  }catch(e){$('draft-gear-status').textContent=e instanceof Error?e.message:'Unable to review gear'}
 });
-$('draft-gear-clear').addEventListener('click',()=>{const candidate=draftGearPrerequisite();renderDraftGear(candidate);$('draft-create').disabled=!candidate});
+$('draft-gear-clear').addEventListener('click',()=>{const candidate=draftGearPrerequisite();renderDraftGear(candidate);$('draft-create').disabled=!candidate;$('save-character-draft').disabled=!candidate});
 
 function draftPrerequisite(){
  return originDraftDirty?null:characterDraftOrigin?reviewedDraftOrigin(characterDraftOrigin,characterDraft,identityInputs(),$('ability-mode').value,collection,originInputs()):reviewedNewCharacter(characterDraft,identityInputs(),$('ability-mode').value,collection);
@@ -2585,20 +2586,20 @@ function renderDraftTraining(candidate:Sheet|null){
  $('draft-training-hint').textContent='Choose '+candidate.derived.class_skill_count+' starting class skills. Background skills are already excluded.';
  for(const i of candidate.derived.class_skill_options){const label=document.createElement('label'),input=document.createElement('input'),name=draftSkillName(i);input.type='checkbox';input.value=String(i);input.setAttribute('aria-label','Draft class skill: '+name);label.append(input,document.createTextNode(name));list.append(label)}
 }
-$('draft-training-options').addEventListener('change',()=>{draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;$('draft-training-status').textContent='Review the exact choices or skip draft training.';renderDraftGear(null);});
+$('draft-training-options').addEventListener('change',()=>{draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;$('save-character-draft').disabled=true;$('draft-training-status').textContent='Review the exact choices or skip draft training.';renderDraftGear(null);});
 $('draft-training-review').addEventListener('click',()=>{
- draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;renderDraftGear(null);
+ draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;$('save-character-draft').disabled=true;renderDraftGear(null);
  try{
   draftTraining=previewDraftTraining(draftPrerequisite(),draftSelectedSkills(),request);
-  draftTrainingDirty=false;$('draft-create').disabled=false;renderDraftGear(draftTraining.sheet);
+  draftTrainingDirty=false;$('draft-create').disabled=false;$('save-character-draft').disabled=false;renderDraftGear(draftTraining.sheet);
   $('draft-training-status').textContent='Reviewed: '+draftTraining.skills.map(i=>draftSkillName(i)+' '+sign(draftTraining!.sheet.derived.skills[i])).join(', ');
  }catch(e){$('draft-training-status').textContent=e instanceof Error?e.message:'Unable to review class skills'}
 });
-$('draft-training-clear').addEventListener('click',()=>{const candidate=draftPrerequisite();renderDraftTraining(candidate);$('draft-create').disabled=!candidate});
+$('draft-training-clear').addEventListener('click',()=>{const candidate=draftPrerequisite();renderDraftTraining(candidate);$('draft-create').disabled=!candidate;$('save-character-draft').disabled=!candidate});
 
 function invalidateOriginDraft(){
  if(!characterDraft)return;
- characterDraftOrigin=null;originDraftDirty=true;$('draft-create').disabled=true;renderDraftTraining(null);
+ characterDraftOrigin=null;originDraftDirty=true;$('draft-create').disabled=true;$('save-character-draft').disabled=true;renderDraftTraining(null);
  $('draft-review-result').textContent=characterDraft.text+'\nOrigin choices changed; review origin or review the base character again.';
  $('draft-origin-status').textContent='Review the changed origin choices before creating.';
 }
@@ -2606,7 +2607,7 @@ $('draft-origin-review').addEventListener('click',()=>{
  invalidateOriginDraft();
  try{
   characterDraftOrigin=previewDraftOrigin(characterDraft,identityInputs(),$('ability-mode').value,collection,originInputs(),request);
-  originDraftDirty=false;$('draft-review-result').textContent=characterDraftOrigin.text;$('draft-create').disabled=false;renderDraftTraining(characterDraftOrigin.sheet);
+  originDraftDirty=false;$('draft-review-result').textContent=characterDraftOrigin.text;$('draft-create').disabled=false;$('save-character-draft').disabled=false;renderDraftTraining(characterDraftOrigin.sheet);
   $('draft-origin-status').textContent='Origin reviewed. Return to the new character review to create.';
  }catch(e){
   const message=e instanceof Error?e.message:'Unable to review origin';$('draft-origin-status').textContent=message;$('draft-review-result').textContent=message;
@@ -2614,8 +2615,9 @@ $('draft-origin-review').addEventListener('click',()=>{
 });
 
 function clearCharacterDraft(){
+ $('save-character-draft').disabled=true;refreshSavedDraftStatus();
  $('draft-created-receipt').textContent='';
- characterDraftOrigin=null;originDraftDirty=false;characterDraft=null;renderDraftTraining(null);$('draft-review-result').textContent='';$('draft-create').disabled=true;$('draft-cancel').disabled=true;$('draft-origin-review').disabled=true;$('draft-origin-status').textContent='';
+ characterDraftOrigin=null;originDraftDirty=false;characterDraft=null;renderDraftTraining(null);$('draft-review-result').textContent='';$('draft-create').disabled=true;$('save-character-draft').disabled=true;$('draft-cancel').disabled=true;$('draft-origin-review').disabled=true;$('draft-origin-status').textContent='';
 }
 function invalidateIdentityDraft(event:Event){if(event.target instanceof Element&&!event.target.closest('#new-character-review'))clearCharacterDraft()}
 $('identity').addEventListener('input',invalidateIdentityDraft);
@@ -2625,18 +2627,77 @@ $('draft-review-button').addEventListener('click',()=>{
  clearCharacterDraft();
  try{
   characterDraft=previewNewCharacter(identityInputs(),$('ability-mode').value,collection,request);
-  $('draft-review-result').textContent=characterDraft.text;$('draft-create').disabled=false;$('draft-cancel').disabled=false;$('draft-origin-review').disabled=false;renderDraftTraining(characterDraft.sheet);
+  $('draft-review-result').textContent=characterDraft.text;$('draft-create').disabled=false;$('save-character-draft').disabled=false;$('draft-cancel').disabled=false;$('draft-origin-review').disabled=false;renderDraftTraining(characterDraft.sheet);
  }catch(e){$('draft-review-result').textContent=e instanceof Error?e.message:'Unable to review character'}
 });
 $('draft-create').addEventListener('click',()=>{
- const prerequisite=draftSpellPrerequisite();const candidate=draftSpellsDirty?null:draftSpells?reviewedDraftSpells(draftSpells,prerequisite,draftSpellNames):prerequisite;
+ const candidate=currentDraftCandidate();
  if(!candidate){clearCharacterDraft();status('Review the new character again before creating it.');return}
  try{
   const plan=prepareDraftCommit(candidate,collection,collectionRequest);
   if(!confirm(plan.text))return;
-  clearCharacterDraft();store(plan.view,true);
+  const matched=matchingSavedDraft();clearCharacterDraft();store(plan.view,true);
+  if(!unsaved&&matched)removeMatchedDraft(matched);
   $('draft-created-receipt').textContent=draftCommitReceipt(plan,!unsaved);
  }catch(e){status(e instanceof Error?e.message:'Unable to create reviewed character')}
+});
+function currentDraftCandidate(){
+ const prerequisite=draftSpellPrerequisite();return draftSpellsDirty?null:draftSpells?reviewedDraftSpells(draftSpells,prerequisite,draftSpellNames):prerequisite;
+}
+function currentDraftDocument(){
+ if(!currentDraftCandidate())throw Error('Review the exact draft before saving.');
+ return draftDocument(identityInputs(),$('ability-mode').value,characterDraftOrigin?originInputs():null,draftTraining?draftSelectedSkills():null,draftGear?draftGearInputs():null,draftSpells?draftSpellNames:null);
+}
+function refreshSavedDraftStatus(){
+ try{const found=localStorage.getItem(DRAFT_KEY)!==null;$('resume-character-draft').disabled=!found;$('discard-character-draft').disabled=!found;$('saved-draft-status').textContent=found?'A private saved draft is available.':'No saved draft on this device.'}
+ catch{$('resume-character-draft').disabled=true;$('discard-character-draft').disabled=true;$('saved-draft-status').textContent='Draft storage is unavailable.'}
+}
+function matchingSavedDraft(){
+ try{const raw=localStorage.getItem(DRAFT_KEY);return raw===JSON.stringify(currentDraftDocument())?raw:null}catch{return null}
+}
+function removeMatchedDraft(raw:string){
+ try{if(localStorage.getItem(DRAFT_KEY)===raw)localStorage.removeItem(DRAFT_KEY);refreshSavedDraftStatus()}catch{$('saved-draft-status').textContent='Character saved, but the old draft could not be removed.'}
+}
+$('save-character-draft').addEventListener('click',()=>{
+ try{
+  const raw=JSON.stringify(currentDraftDocument()),existing=localStorage.getItem(DRAFT_KEY);
+  if(existing!==null&&existing!==raw&&!confirm('Replace the previously saved private draft?'))return;
+  localStorage.setItem(DRAFT_KEY,raw);refreshSavedDraftStatus();$('saved-draft-status').textContent='Private draft saved on this device.';
+ }catch(e){$('saved-draft-status').textContent=e instanceof Error?e.message:'Draft could not be saved'}
+});
+$('discard-character-draft').addEventListener('click',()=>{
+ if(!confirm('Discard the saved private draft? Your character collection is not affected.'))return;
+ try{localStorage.removeItem(DRAFT_KEY);refreshSavedDraftStatus()}catch{$('saved-draft-status').textContent='Draft could not be discarded.'}
+});
+function showResumedDraft(r:ReturnType<typeof resumeDraft>){
+ clearCharacterDraft();const d=r.document;
+ for(const key of ['name','class','ancestry','background'] as const)$(key).value=d.identity[key];
+ document.querySelectorAll<HTMLInputElement>('.ability').forEach((el,i)=>el.value=String(d.identity.scores[i]));$('ability-mode').value=d.mode;
+ characterDraft=r.base;$('draft-review-result').textContent=r.base.text;$('draft-cancel').disabled=false;$('draft-origin-review').disabled=false;renderDraftTraining(r.base.sheet);
+ if(r.origin&&d.origin){
+  const o=d.origin;for(const [id,value] of [['species',o.species],['size',o.size],['lineage',o.elf_lineage??''],['origin-background',o.background],['language1',o.languages[0]],['language2',o.languages[1]]])$(id).value=value;
+  document.querySelectorAll<HTMLInputElement>('.origin-base').forEach((el,i)=>el.value=String(o.base_scores[i]));
+  document.querySelectorAll<HTMLSelectElement>('.origin-bonus').forEach((el,i)=>el.value=String(o.bonuses[i]));$('feature-notes').value=o.feature_notes.join('\n');
+  characterDraftOrigin=r.origin;$('draft-review-result').textContent=r.origin.text;$('draft-origin-status').textContent='Saved origin revalidated.';renderDraftTraining(r.origin.sheet);
+ }
+ if(r.training&&d.training){
+  document.querySelectorAll<HTMLInputElement>('#draft-training-options input').forEach(el=>el.checked=d.training!.includes(Number(el.value)));
+  draftTraining=r.training;$('draft-training-status').textContent='Saved class skills revalidated.';renderDraftGear(r.training.sheet);
+ }
+ if(r.gear&&d.gear){
+  $('draft-gear-armor').value=d.gear.armor;$('draft-gear-shield').checked=d.gear.shield;
+  document.querySelectorAll<HTMLInputElement>('.draft-gear-name').forEach((el,i)=>el.value=d.gear!.items[i]?.name??'');
+  document.querySelectorAll<HTMLInputElement>('.draft-gear-quantity').forEach((el,i)=>el.value=String(d.gear!.items[i]?.quantity??1));
+  document.querySelectorAll<HTMLInputElement>('.draft-gear-weight').forEach((el,i)=>{const w=d.gear!.items[i]?.weight_hundredths;el.value=w==null?'':String(w/100)});
+  draftGear=r.gear;$('draft-gear-status').textContent='Saved equipment revalidated.';renderDraftSpells(r.gear.sheet);
+ }
+ if(r.spells&&d.spells){draftSpellNames=[...d.spells];draftSpells=r.spells;draftSpellOptions(draftSpellPrerequisite());$('draft-spell-status').textContent='Saved spells revalidated.'}
+ $('draft-create').disabled=false;$('save-character-draft').disabled=false;$('saved-draft-status').textContent='Saved draft revalidated against the current ledger. Review and confirm to create.';
+}
+$('resume-character-draft').addEventListener('click',()=>{
+ try{const raw=localStorage.getItem(DRAFT_KEY);if(raw===null){refreshSavedDraftStatus();return}
+  const resumed=resumeDraft(parseDraftDocument(raw),collection,request);showResumedDraft(resumed)
+ }catch(e){$('saved-draft-status').textContent=e instanceof Error?e.message:'Saved draft could not be resumed.'}
 });
 $('identity').addEventListener('submit',e=>{e.preventDefault();if(!checkBudget())return;const data=identityInputs();const add=(e as SubmitEvent).submitter?.id==='save-new';apply(sheet&&!add?{action:'update',character:sheet.character,...data}:{action:'create',...data},true,add)});
 function changeCollection(change:Record<string,unknown>){try{store(collectionRequest(change))}catch(e){status(e instanceof Error?e.message:'Collection update failed')}}

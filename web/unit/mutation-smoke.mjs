@@ -4,7 +4,18 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['new-character-commit',[
+const groups=[['saved-character-draft',[
+ ['saved draft validates schema version','v.version!==1','false'],
+ ['saved draft validates format',"v.format!=='wayfarer-character-draft'","false"],
+ ['saved draft preserves known root fields only','Object.keys(v).length===keys.length','true'],
+ ['saved draft validates mode',"!['manual','standard_array','point_buy'].includes(mode)","false"],
+ ['saved draft enforces output size','new TextEncoder().encode(JSON.stringify(document)).length>32768','false'],
+ ['saved draft rejects invalid raw type',"typeof raw!=='string'",'false'],
+ ['saved draft replays origin','previewDraftOrigin(base,d.identity,d.mode,scope,d.origin,request)','null'],
+ ['saved draft replays training','previewDraftTraining(o?.sheet??base.sheet,d.training,request)','null'],
+ ['saved draft replays gear','previewDraftGear(t?.sheet??o?.sheet??base.sheet,d.gear,request)','null'],
+ ['saved draft replays spell preparation','previewDraftSpells(g?.sheet??t?.sheet??o?.sheet??base.sheet,d.spells,request)','null'],
+]],['new-character-commit',[
  ['commit exact new active ID','next.active!==id','false'],
  ['commit exact next ID','next.next_id!==id+1','false'],
  ['commit collection version unchanged','next.version!==old.version','false'],
