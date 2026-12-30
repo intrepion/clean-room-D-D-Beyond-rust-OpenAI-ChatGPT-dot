@@ -210,3 +210,111 @@ with tempfile.TemporaryDirectory(prefix='reedwater-rehearsal-') as temp:
     finally:
         close(process)
 print('Reedwater loopback rehearsal: separate players, map reveal, stale edits, restart and explicit restore verified')
+
+# Multi-role contention rehearsal: synthetic local fixture, no external peers.
+from concurrent.futures import ThreadPoolExecutor
+cli_binary = root / 'target' / 'release' / ('wayfarer-cli.exe' if os.name == 'nt' else 'wayfarer-cli')
+
+def native_change(collection, change):
+    result = json.loads(subprocess.check_output([str(cli_binary)], input=json.dumps({
+        'action': 'collection', 'collection': collection, 'change': change
+    }).encode(), timeout=5))
+    assert result['kind'] == 'collection', result
+    return result['view']['collection']
+
+def concurrent_requests(*requests):
+    barrier = threading.Barrier(len(requests), timeout=5)
+    def run(request):
+        barrier.wait()
+        return request()
+    with ThreadPoolExecutor(max_workers=len(requests)) as pool:
+        futures = [pool.submit(run, request) for request in requests]
+        return [future.result(timeout=10) for future in futures]
+
+with tempfile.TemporaryDirectory(prefix='reedwater-contention-') as temp:
+    db = pathlib.Path(temp) / 'ledger.sqlite3'
+    collection = json.loads((root / 'crates/rules/tests/fixtures/reedwater-campaign.json').read_text())['collection']
+    original = collection['campaigns']['campaigns'][0]
+    original_encounters = original['encounters']
+    process, url = boot(db)
+    try:
+        status, first = rpc(url, 'WriteLedger', {'expectedRevision': '0', 'collectionJson': json.dumps(collection)})
+        assert status == 200 and first['revision'] == '1'
+        sable, neri = reedwater_join(url, 1), reedwater_join(url, 2)
+        def hp(credential, expected, delta):
+            return rpc(url, 'AdjustPlayerHp', {'expectedHp': expected, 'delta': delta}, credential=credential)
+        race = concurrent_requests(lambda: hp(sable, 11, -1), lambda: hp(sable, 11, -1))
+        assert sum(status == 200 for status, _ in race) == 1
+        assert [response['code'] for status,response in race if status != 200] == ['aborted']
+        reedwater_view(url, sable, 'Sable Reed', 10, ('Sable','Neri'))
+        reedwater_view(url, neri, 'Neri Vale', 10, ('Sable','Neri'))
+        independent = concurrent_requests(lambda: hp(sable, 10, -1), lambda: hp(neri, 10, -1))
+        assert all(status == 200 for status, _ in independent)
+        reedwater_view(url, sable, 'Sable Reed', 9, ('Sable','Neri'))
+        reedwater_view(url, neri, 'Neri Vale', 9, ('Sable','Neri'))
+        status, current = rpc(url, 'ReadLedger', {})
+        assert status == 200 and current['revision'] == '4'
+        stale = json.loads(first['collectionJson'])
+        stale['campaigns']['campaigns'][0]['notes'] = 'Stale prep should never overwrite player edits.'
+        status, response = rpc(url, 'WriteLedger', {'expectedRevision':'1', 'collectionJson':json.dumps(stale)})
+        assert response['code'] == 'aborted'
+        assert rpc(url, 'ReadLedger', {}) == (200, current)
+        played = json.loads(current['collectionJson'])
+        session = played['campaigns']['campaigns'][0]['sessions'][0]
+        chosen = next(s for s in session['scenes'] if s['profile']['title'] == 'Route B · Borrow the skiff')
+        clue = next(h for h in session['handouts'] if h['profile']['title'] == 'Dock notice')
+        def dm(operation, **fields):
+            return {'operation':'campaign','change':{'operation':operation,'campaign':1,**fields}}
+        played = native_change(played, dm('set_scene_done', session=session['id'], id=chosen['id'], done=True))
+        played = native_change(played, dm('set_handout_shared', session=session['id'], id=clue['id'], shared=True))
+        played = native_change(played, dm('set_event', session=session['id'],id=None,profile={
+            'title':'Skiff borrowed','world_time':'Noon','notes':'Passed downstream; left the wolf alone.',
+            'quest':None,'encounter':None}))
+        rewarded_change = {'operation':'grant_reward','grant':{
+            'campaign':1,'expected_id':played['campaigns']['next_id'],'title':'Safe passage',
+            'loot':'','recipients':[1,2],'xp':50,'coins':[0,0,0,0,0]}}
+        played = native_change(played, rewarded_change)
+        duplicate = json.loads(subprocess.check_output([str(cli_binary)],input=json.dumps({
+            'action':'collection','collection':played,'change':rewarded_change}).encode(),timeout=5))
+        assert duplicate['kind']=='error' and 'stale' in duplicate['error']
+        assert played['campaigns']['campaigns'][0]['encounters'] == original_encounters
+        assert [e['character']['hp'] for e in played['characters']] == [9,9]
+        assert [e['character']['progression']['experience'] for e in played['characters']] == [25,25]
+        status, session_done = rpc(url, 'WriteLedger', {'expectedRevision':'4','collectionJson':json.dumps(played)})
+        assert status == 200 and session_done['revision'] == '5'
+        for credential, name in [(sable,'Sable Reed'),(neri,'Neri Vale')]:
+            view = reedwater_view(url, credential, name, 9, ('Sable','Neri'))
+            assert all(secret not in json.dumps(view) for secret in ['Passed downstream','Tovin caused','Bell-house signal','Route B'])
+        assert rpc(url,'WriteLedger',{'expectedRevision':'4','collectionJson':json.dumps(played)})[1]['code']=='aborted'
+    finally:
+        close(process)
+    process,url=boot(db)
+    try:
+        assert rpc(url,'ReadLedger',{})==(200,session_done)
+        assert rpc(url,'ReadRevision',{'revision':'4'})==(200,current)
+        assert rpc(url,'ListRevisions',{})[1]['revisions']==['5','4','3','2','1','0']
+        for credential in (sable,neri):
+            assert rpc(url,'ReadPlayer',{},credential=credential)[0]==401
+        sable,neri=reedwater_join(url,1),reedwater_join(url,2)
+        reedwater_view(url,sable,'Sable Reed',9,('Sable','Neri'))
+        reedwater_view(url,neri,'Neri Vale',9,('Sable','Neri'))
+        # Explicit restore; old revision contains HP changes but no route edits.
+        assert rpc(url,'RestoreRevision',{'revision':'4','expectedRevision':'4'})[1]['code']=='invalid_argument'
+        assert rpc(url,'RestoreRevision',{'revision':'3','expectedRevision':'4'})[1]['code']=='aborted'
+        assert rpc(url,'ReadLedger',{})==(200,session_done)
+        reedwater_view(url,sable,'Sable Reed',9,('Sable','Neri'))
+        status, restored=rpc(url,'RestoreRevision',{'revision':'4','expectedRevision':'5'})
+        assert status==200 and restored['revision']=='6' and restored['collectionJson']==current['collectionJson']
+        assert rpc(url,'ReadRevision',{'revision':'5'})==(200,session_done)
+        assert rpc(url,'ReadPlayer',{},credential=sable)[0]==401
+        assert rpc(url,'ReadPlayer',{},credential=neri)[0]==401
+    finally:
+        close(process)
+    process,url=boot(db)
+    try:
+        assert rpc(url,'ReadLedger',{})==(200,restored)
+        assert rpc(url,'ListRevisions',{})[1]['revisions']==['6','5','4','3','2','1','0']
+        reedwater_view(url,reedwater_join(url,1),'Sable Reed',9,('Sable','Neri'))
+    finally:
+        close(process)
+print('Reedwater contention rehearsal: exact same-sheet stale rejection, independent updates, native DM route and reward, restart and explicit restore verified')

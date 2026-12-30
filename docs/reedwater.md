@@ -116,8 +116,10 @@ The release-server smoke suite also rehearses this same authored fixture
 using two separate synthetic player invitations, independently scoped HP
 changes, a DM map reveal, and exact retained-revision recovery. It verifies
 that private material remains outside the player projections, that stale
-writes fail, and that the restored collection survives a restart. Both
-rehearsals are local automated tests; the browser does not connect to the
+writes fail, and that the restored collection survives a restart. The contention extension runs two same-HP requests concurrently (exactly
+one succeeds), independent player adjustments, a stale whole-document DM
+write, native-reviewed route and reward, and restart/explicit restore.
+These are local automated tests; the browser does not connect to the
 server, and multi-device gameplay is not yet implemented.
 
 ```sh
