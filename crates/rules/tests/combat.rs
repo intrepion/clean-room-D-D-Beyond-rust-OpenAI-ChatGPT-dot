@@ -581,6 +581,7 @@ fn feature(
         maximum,
         remaining,
         recharge,
+        preset: None,
     }
 }
 #[test]
@@ -950,4 +951,171 @@ fn champion_critical_threshold_uses_fighter_level_not_total() {
     )
     .unwrap();
     assert_eq!(c.derived().attacks[0].critical_threshold, 20);
+}
+
+#[test]
+fn guided_fighter_charges_recover_and_reconcile_without_granting_effects() {
+    use combat::{FighterResource::*, Recharge::*};
+    use wayfarer_rules::progression::{ClassLevel, Progression, allocate};
+    let p = |level| Progression {
+        level,
+        experience: 0,
+    };
+    let add = |preset| Change::AddFighterFeature { preset };
+    let spend = |name: &str| Change::SpendFeature { name: name.into() };
+    let mut c = hero();
+    assert_eq!(c.class, Class::Fighter);
+    let old = c.clone();
+    assert!(combat::apply(&mut c, add(ActionSurge)).is_err());
+    assert!(combat::apply(&mut c, add(Indomitable)).is_err());
+    assert_eq!(c, old);
+    apply(&mut c, add(SecondWind));
+    assert_eq!(c.combat.features[0].maximum, 2);
+    assert_eq!(c.combat.features[0].recharge, ShortRestOne);
+    assert_eq!(c.combat.features[0].preset, Some(SecondWind));
+    assert!(combat::apply(&mut c, add(SecondWind)).is_err());
+    apply(&mut c, spend("Second Wind"));
+    apply(&mut c, spend("Second Wind"));
+    let hp = c.hp;
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    assert_eq!(c.combat.features[0].remaining, 1);
+    assert_eq!(c.hp, hp);
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    assert_eq!(c.combat.features[0].remaining, 2);
+    apply(&mut c, spend("Second Wind"));
+    c.set_progression(p(4)).unwrap();
+    assert_eq!(
+        (c.combat.features[0].remaining, c.combat.features[0].maximum),
+        (2, 3)
+    );
+    apply(&mut c, add(ActionSurge));
+    assert_eq!(c.combat.features[1].maximum, 1);
+    c.set_progression(p(9)).unwrap();
+    apply(&mut c, add(Indomitable));
+    assert_eq!(c.combat.features[2].maximum, 1);
+    apply(&mut c, spend("Action Surge"));
+    apply(&mut c, spend("Indomitable"));
+    c.set_progression(p(10)).unwrap();
+    assert_eq!(
+        (c.combat.features[0].remaining, c.combat.features[0].maximum),
+        (3, 4)
+    );
+    c.set_progression(p(13)).unwrap();
+    assert_eq!(
+        (c.combat.features[2].remaining, c.combat.features[2].maximum),
+        (1, 2)
+    );
+    c.set_progression(p(17)).unwrap();
+    assert_eq!(
+        (c.combat.features[1].remaining, c.combat.features[1].maximum),
+        (1, 2)
+    );
+    assert_eq!(
+        (c.combat.features[2].remaining, c.combat.features[2].maximum),
+        (2, 3)
+    );
+    let old = c.clone();
+    assert!(c.set_progression(p(8)).is_err());
+    assert_eq!(c, old);
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    assert_eq!(c.combat.features[1].remaining, 2);
+    assert_eq!(c.combat.features[2].remaining, 2);
+    apply(&mut c, Change::LongRest);
+    assert_eq!(c.combat.features[2].remaining, 3);
+    let saved = serde_json::to_vec(&c).unwrap();
+    assert_eq!(serde_json::from_slice::<Character>(&saved).unwrap(), c);
+    let mut bad = c.clone();
+    bad.combat.features[0].maximum = 5;
+    assert!(bad.validate().is_err());
+    let mut bad = c.clone();
+    bad.combat.features[0].recharge = Manual;
+    assert!(bad.validate().is_err());
+    let mut bad = c.clone();
+    bad.combat.features[0].name = "Forged".into();
+    assert!(bad.validate().is_err());
+    let old = c.clone();
+    assert!(
+        c.update(
+            c.name.clone(),
+            Class::Rogue,
+            c.ancestry.clone(),
+            c.background.clone(),
+            c.scores
+        )
+        .is_err()
+    );
+    assert_eq!(c, old);
+
+    let mut c = hero();
+    c.scores = [14; 6];
+    // A total-level increase in another class does not increase Fighter charges.
+    allocate(
+        &mut c,
+        p(10),
+        vec![ClassLevel {
+            class: Class::Rogue,
+            level: 9,
+        }],
+    )
+    .unwrap();
+    apply(&mut c, add(SecondWind));
+    assert_eq!(c.combat.features[0].maximum, 2);
+    assert!(combat::apply(&mut c, add(ActionSurge)).is_err());
+    let mut c = hero();
+    c.scores = [14; 6];
+    c.update(
+        c.name.clone(),
+        Class::Rogue,
+        c.ancestry.clone(),
+        c.background.clone(),
+        c.scores,
+    )
+    .unwrap();
+    assert!(combat::apply(&mut c, add(SecondWind)).is_err());
+    allocate(
+        &mut c,
+        p(5),
+        vec![ClassLevel {
+            class: Class::Fighter,
+            level: 4,
+        }],
+    )
+    .unwrap();
+    apply(&mut c, add(SecondWind));
+    assert_eq!(c.combat.features[0].maximum, 3);
+    let old = c.clone();
+    assert!(allocate(&mut c, p(5), vec![]).is_err());
+    assert_eq!(c, old);
+}
+
+#[test]
+fn imported_custom_partial_recharge_is_bounded_and_manual_is_unchanged() {
+    use combat::Recharge::*;
+    let mut c = hero();
+    apply(
+        &mut c,
+        Change::AddFeature {
+            resource: feature("Custom", 3, 0, ShortRestOne),
+        },
+    );
+    apply(
+        &mut c,
+        Change::AddFeature {
+            resource: feature("Manual", 3, 0, Manual),
+        },
+    );
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    assert_eq!(c.combat.features[0].remaining, 1);
+    assert_eq!(c.combat.features[1].remaining, 0);
+    let custom = c.combat.features.clone();
+    c.set_progression(wayfarer_rules::progression::Progression {
+        level: 4,
+        experience: 0,
+    })
+    .unwrap();
+    assert_eq!(c.combat.features, custom);
+    apply(&mut c, Change::LongRest);
+    assert_eq!(c.combat.features[0].remaining, 3);
+    assert_eq!(c.combat.features[1].remaining, 0);
 }

@@ -2,6 +2,11 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("combat.rs","guided charge partial recovery","(resource.remaining + 1).min(resource.maximum)","resource.maximum"),
+ ("combat.rs","guided charge level reconciliation","maximum.saturating_sub(spent)","maximum"),
+ ("combat.rs","guided charge Fighter Second Wind level","u16::from(level >= 4)","u16::from(level >= 5)"),
+ ("combat.rs","guided charge Fighter Action Surge level","Self::ActionSurge if level >= 2","Self::ActionSurge if level >= 1"),
+
  ("spellcasting/mod.rs","multiclass round each half caster up","levels.div_ceil(2)","levels / 2"),
  ("spellcasting/mod.rs","multiclass combined slot capacity","profile.slots = plan.regular;","profile.slots = plan.pact;"),
  ("spellcasting/mod.rs","multiclass preparation remains class level","base_casting(c).is_some_and(|profile| {","casting(c).is_some_and(|profile| {"),

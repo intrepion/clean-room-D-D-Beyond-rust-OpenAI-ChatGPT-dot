@@ -556,6 +556,12 @@ impl Character {
         } else {
             self.class_level(Class::Rogue)
         })?;
+        self.combat
+            .reconcile_fighter_resources(if self.class == Class::Fighter {
+                primary
+            } else {
+                self.class_level(Class::Fighter)
+            })?;
         self.progression = progression;
         spellcasting::reconcile(self, self.class);
         self.combat.hit_dice_spent = self.combat.hit_dice_spent.min(progression.level);
@@ -592,6 +598,8 @@ impl Character {
             next.class_training.clear();
         }
         next.class = class;
+        next.combat
+            .reconcile_fighter_resources(next.class_level(Class::Fighter))?;
         spellcasting::reconcile(&mut next, self.class);
         next.ancestry = ancestry;
         next.background = background;

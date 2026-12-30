@@ -351,6 +351,7 @@ mod tests {
                 maximum: 2,
                 remaining: 1,
                 recharge: Recharge::Manual,
+                preset: None,
             })
             .collect();
         wizard.combat.heroic_inspiration = true;

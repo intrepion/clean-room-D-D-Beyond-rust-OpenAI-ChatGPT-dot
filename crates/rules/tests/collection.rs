@@ -845,6 +845,7 @@ fn party_rests_are_atomic_and_only_affect_selected_linked_sheets() {
                     maximum: 2,
                     remaining: 0,
                     recharge: combat::Recharge::ShortRest,
+                    preset: None,
                 },
             },
         )
@@ -857,6 +858,20 @@ fn party_rests_are_atomic_and_only_affect_selected_linked_sheets() {
                     maximum: 2,
                     remaining: 0,
                     recharge: combat::Recharge::LongRest,
+                    preset: None,
+                },
+            },
+        )
+        .unwrap();
+        combat::apply(
+            ch,
+            combat::Change::AddFeature {
+                resource: combat::FeatureResource {
+                    name: "Partial".into(),
+                    maximum: 3,
+                    remaining: 0,
+                    recharge: combat::Recharge::ShortRestOne,
+                    preset: None,
                 },
             },
         )
@@ -899,11 +914,13 @@ fn party_rests_are_atomic_and_only_affect_selected_linked_sheets() {
         }
         assert_eq!(after.combat.features[0].remaining, 2);
         assert_eq!(after.combat.features[1].remaining, 0);
+        assert_eq!(after.combat.features[2].remaining, 1);
     }
     let long = try_change(&short, rest(true, vec![2])).unwrap();
     let ch = &long.characters[1].character;
     assert_eq!(ch.hp, ch.derived().max_hp);
     assert_eq!(ch.combat.features[1].remaining, 2);
+    assert_eq!(ch.combat.features[2].remaining, 3);
     assert_eq!(ch.combat.hit_dice_spent, 0);
     assert_eq!(ch.combat.temporary_hp, 0);
     assert_eq!(ch.combat.exhaustion, 1);

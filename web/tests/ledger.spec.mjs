@@ -1,9 +1,11 @@
 import {test,expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+const milestone=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version.replace(/\.0$/,'');
 async function create(page){
  await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');await expect(page.locator('#hp')).toHaveText('11 / 11');await expect(page.locator('#status')).toHaveText('Saved on this device');
 }
 test('create, calculated class and ability stats, equipment and skill',async({page})=>{
- await create(page);await expect(page.locator('#mod-0')).toHaveText('+2');await expect(page.locator('#save-0')).toHaveText('+4');
+ await create(page);await expect(page.locator('.version')).toContainText('v'+milestone);await expect(page.locator('#mod-0')).toHaveText('+2');await expect(page.locator('#save-0')).toHaveText('+4');
  await page.locator('#armor').selectOption('chain_mail');await page.locator('#shield').check();await expect(page.locator('#ac')).toHaveText('18');
  await page.locator('.skill[data-index="11"]').check();await expect(page.locator('#passive')).toHaveText('12');
  await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();await expect(page.locator('#hp')).toHaveText('7 / 7');await expect(page.locator('#save-3')).toHaveText('+3');
@@ -1504,4 +1506,21 @@ test('multiclass separates Pact capacity from ordinary slots and keeps other poo
  await page.getByRole('button',{name:'Cast Hex',exact:true}).click();await expect(page.locator('#slot-2')).toHaveText('1 / 2');
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#slot-2')).toHaveText('1 / 2');await page.locator('#pact-recovery').click();await expect(page.locator('#slot-2')).toHaveText('2 / 2');await expect(page.locator('#casting-summary')).toContainText('ordinary L1 × 3; Pact Magic L2 × 2');}finally{await context.setOffline(false)}
+});
+
+test('guided Fighter charges use class levels and partial short-rest recovery offline',async({page,context})=>{
+ await create(page);
+ const select=page.locator('#fighter-feature'),add=page.locator('#fighter-feature-add'),list=page.locator('#feature-list');
+ await expect(select.locator('option[value="action_surge"]')).toBeDisabled();await expect(select.locator('option[value="indomitable"]')).toBeDisabled();
+ await select.selectOption('second_wind');await add.click();await expect(list).toContainText('Second Wind · 2 / 2 uses');await expect(list).toContainText('One use on short rest; full on long rest');
+ await page.getByRole('button',{name:'Spend use Second Wind'}).click();await page.getByRole('button',{name:'Spend use Second Wind'}).click();await expect(list).toContainText('0 / 2 uses');await expect(add).toBeDisabled();
+ await page.getByRole('button',{name:'Complete short rest'}).click();await expect(list).toContainText('1 / 2 uses');await expect(page.locator('#hp')).toHaveText('11 / 11');
+ await page.locator('#level').fill('4');page.once('dialog',async d=>{expect(d.message()).toContain('Second Wind charges 1/2 → 2/3');await d.accept()});await page.locator('#progression-preview').click();await expect(list).toContainText('Second Wind · 2 / 3 uses');
+ await select.selectOption('action_surge');await add.click();await expect(list).toContainText('Action Surge · 1 / 1 uses');await page.getByRole('button',{name:'Spend use Action Surge'}).click();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+ await page.reload();await expect(list).toContainText('Second Wind · 2 / 3 uses');await expect(list).toContainText('Action Surge · 0 / 1 uses');
+ await page.getByRole('button',{name:'Complete short rest'}).click();await expect(list).toContainText('Second Wind · 3 / 3 uses');await expect(list).toContainText('Action Surge · 1 / 1 uses');
+ await page.locator('#level').fill('1');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#status')).toContainText('guided Fighter resource');await expect(list).toContainText('Second Wind · 3 / 3 uses');
+ }finally{await context.setOffline(false)}
 });

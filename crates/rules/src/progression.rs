@@ -371,6 +371,8 @@ pub fn allocate(
             "Multiclass requires primary ability scores of 13+ for every class",
         ));
     }
+    next.combat
+        .reconcile_fighter_resources(next.class_level(Class::Fighter))?;
     crate::spellcasting::reconcile(&mut next, c.class);
     next.hp = next.hp.min(next.derived().max_hp);
     next.validate()?;

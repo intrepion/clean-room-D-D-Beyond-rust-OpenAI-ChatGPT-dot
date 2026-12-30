@@ -750,7 +750,41 @@ impl Vitality {
 pub enum Recharge {
     Manual,
     ShortRest,
+    ShortRestOne,
     LongRest,
+}
+/// Guided Fighter charge profiles, SRD 5.2.1 pp. 47–48. Effects and
+/// per-turn constraints are still adjudicated by the player and GM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FighterResource {
+    SecondWind,
+    ActionSurge,
+    Indomitable,
+}
+impl FighterResource {
+    fn profile(self, level: u8) -> Result<(&'static str, u16, Recharge), Error> {
+        match self {
+            Self::SecondWind if level >= 1 => Ok((
+                "Second Wind",
+                2 + u16::from(level >= 4) + u16::from(level >= 10),
+                Recharge::ShortRestOne,
+            )),
+            Self::ActionSurge if level >= 2 => Ok((
+                "Action Surge",
+                1 + u16::from(level >= 17),
+                Recharge::ShortRest,
+            )),
+            Self::Indomitable if level >= 9 => Ok((
+                "Indomitable",
+                1 + u16::from(level >= 13) + u16::from(level >= 17),
+                Recharge::LongRest,
+            )),
+            _ => Err(Error::Invalid(
+                "Remove or unlock the guided Fighter resource before changing class levels",
+            )),
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -759,6 +793,8 @@ pub struct FeatureResource {
     pub maximum: u16,
     pub remaining: u16,
     pub recharge: Recharge,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<FighterResource>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -802,6 +838,18 @@ impl Combat {
             {
                 return Err(Error::Invalid("Invalid or duplicate feature resource"));
             }
+            if let Some(preset) = feature.preset {
+                let (name, maximum, recharge) =
+                    preset.profile(c.class_level(crate::Class::Fighter))?;
+                if feature.name != name
+                    || feature.maximum != maximum
+                    || feature.recharge != recharge
+                {
+                    return Err(Error::Invalid(
+                        "Guided Fighter resource does not match its class level",
+                    ));
+                }
+            }
         }
         for (i, condition) in self.conditions.iter().enumerate() {
             if self.conditions[..i].contains(condition) {
@@ -813,12 +861,32 @@ impl Combat {
         }
         Ok(())
     }
+    /// Validate all guided features before changing any of their budgets.
+    pub(crate) fn reconcile_fighter_resources(&mut self, level: u8) -> Result<(), Error> {
+        for r in &self.features {
+            if let Some(preset) = r.preset {
+                preset.profile(level)?;
+            }
+        }
+        for r in &mut self.features {
+            if let Some(preset) = r.preset {
+                let (_, maximum, _) = preset.profile(level)?;
+                let spent = r.maximum.saturating_sub(r.remaining);
+                r.remaining = maximum.saturating_sub(spent);
+                r.maximum = maximum;
+            }
+        }
+        Ok(())
+    }
     pub(crate) fn refresh_resources(&mut self, long: bool) {
         for resource in &mut self.features {
             if resource.recharge == Recharge::ShortRest
                 || (long && resource.recharge == Recharge::LongRest)
+                || (long && resource.recharge == Recharge::ShortRestOne)
             {
                 resource.remaining = resource.maximum;
+            } else if resource.recharge == Recharge::ShortRestOne {
+                resource.remaining = (resource.remaining + 1).min(resource.maximum);
             }
         }
     }
@@ -873,6 +941,7 @@ pub enum Change {
     GrantInspiration,
     SpendInspiration,
     AddFeature { resource: FeatureResource },
+    AddFighterFeature { preset: FighterResource },
     SpendFeature { name: String },
     RestoreFeature { name: String },
     RemoveFeature { name: String },
@@ -951,6 +1020,17 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             next.combat.heroic_inspiration = false;
         }
         Change::AddFeature { resource } => next.combat.features.push(resource),
+        Change::AddFighterFeature { preset } => {
+            let (name, maximum, recharge) =
+                preset.profile(next.class_level(crate::Class::Fighter))?;
+            next.combat.features.push(FeatureResource {
+                name: name.into(),
+                maximum,
+                remaining: maximum,
+                recharge,
+                preset: Some(preset),
+            });
+        }
         Change::SpendFeature { name } => {
             let resource = next.combat.resource(&name)?;
             resource.remaining = resource
