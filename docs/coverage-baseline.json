@@ -1,1 +1,1 @@
-{"rules":{"lines":100,"branches":100},"wasm":{"lines":100,"branches":100},"cli":{"lines":100}}
+{"rules":{"lines":100,"branches":100},"wasm":{"lines":100,"branches":100},"cli":{"lines":100},"desktop":{"lines":100,"branches":100},"mobile":{"lines":100},"server":{"lines":96,"branches":100}}

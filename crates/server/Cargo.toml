@@ -1,0 +1,22 @@
+[package]
+name = "wayfarer-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+[dependencies]
+wayfarer-rules.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "net"] }
+connectrpc = { version = "=0.10.0", default-features = false, features = ["axum", "json"] }
+buffa = { version = "=0.9.2", features = ["json"] }
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+subtle = "=2.6.1"
+[build-dependencies]
+connectrpc-build = "=0.10.0"
+[dev-dependencies]
+tower = { version = "=0.5.3", features = ["util"] }
+http-body-util = "=0.1.5"
+tempfile = "=3.27.0"

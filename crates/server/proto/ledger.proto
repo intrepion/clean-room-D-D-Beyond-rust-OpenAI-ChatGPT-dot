@@ -1,0 +1,16 @@
+syntax = "proto3";
+package wayfarer.v1;
+
+service LedgerService {
+  rpc ReadLedger(ReadLedgerRequest) returns (LedgerSnapshot);
+  rpc WriteLedger(WriteLedgerRequest) returns (LedgerSnapshot);
+}
+message ReadLedgerRequest {}
+message WriteLedgerRequest {
+  uint64 expected_revision = 1;
+  string collection_json = 2;
+}
+message LedgerSnapshot {
+  uint64 revision = 1;
+  string collection_json = 2;
+}

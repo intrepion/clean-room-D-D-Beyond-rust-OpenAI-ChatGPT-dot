@@ -4,7 +4,7 @@ An independent tabletop role-playing companion with original code and visual ide
 
 **[Open the web app](https://intrepion.github.io/clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/)** (live v0.1 until the consolidated v0.10 PR merges).
 
-## Current feature branch: v0.8 campaigns and encounters
+## Current feature branch: v0.9 native and optional server foundations
 - All twelve SRD classes, levels 1–20, fixed hit point advancement, XP and proficiency progression, standard array and 27-point buy or manual final ability scores. Guided SRD species, backgrounds, language choices, ability bonuses and class skill training. Origin feature names and notes are reference material; size, speed, darkvision, Dwarven Toughness and skill effects are calculated. Other special abilities are not yet automated.
 - Derived ability modifiers, saving throws, skill checks, passive perception, initiative and armor class.
 - Hit points, armor/shield and simple inventory.
@@ -15,6 +15,14 @@ An independent tabletop role-playing companion with original code and visual ide
 - Combat tracking: 38 SRD weapons, derived attack/damage and critical dice, five coin denominations, temporary HP, death saves, stabilization, spent Hit Dice, long rests, manual conditions/exhaustion tracking. No automatic target adjudication, resistances, mastery or special class abilities.
 - Up to ten local campaigns and four encounters per campaign (30 participants each), campaign notes, 330 licensed creature stat blocks including AC/HP/initiative/CR/XP, independent character/homebrew/manual snapshots, deterministic initiative and round tracker, bounded healing and damage. Creature attacks and difficulty are adjudicated manually.
 - Up to 20 independently saved characters, stable IDs, select/duplicate/delete, collection backups and automatic v0.1 migration.
+
+### Platform foundations
+
+The web app has the complete current character, library and campaign experience. Native clients are deliberately small previews, not full web feature parity.
+
+- Desktop: original winit/raw-wgpu collection reader and d20 roller. Export your whole collection from the web app, then run `cargo run --locked --release -p wayfarer-desktop --features native -- path/to/collection.json`. Arrow keys switch characters; R rolls; Esc closes. No changes to the exported file.
+- iOS and Android: native SwiftUI/Kotlin sample builder, local single-character saves and d20 roller use the same Rust byte protocol. Run `ios/host-test.sh` or `android/host-test.sh` for host bridge evidence; see their build scripts for SDK-specific previews.
+- Optional local server: bearer-authenticated Axum/official ConnectRPC snapshot API backed by SQLite; no accounts, hosted service, multiplayer or automatic cloud sync. See [server and native previews](docs/platforms.md). The offline web client does not contact it.
 
 This is an early preview, not a complete rules implementation. Class features, spells, equipment restrictions, all species/background mechanics and server sync are later milestones.
 
