@@ -155,3 +155,181 @@ fn transport() {
         "error"
     );
 }
+
+#[test]
+fn eligible_feat_slots_and_atomic_decisions() {
+    use wayfarer_rules::progression::{
+        AdvancementChange as A, FeatChoice as F, apply_choice, feat_slot,
+    };
+    for (class, _, _) in ALL {
+        let slots = (1..=20)
+            .filter(|&l| feat_slot(class, l))
+            .collect::<Vec<_>>();
+        let expected = if class == Class::Fighter {
+            vec![4, 6, 8, 12, 14, 16, 19]
+        } else if class == Class::Rogue {
+            vec![4, 8, 10, 12, 16, 19]
+        } else {
+            vec![4, 8, 12, 16, 19]
+        };
+        assert_eq!(slots, expected);
+    }
+    let mut c = character(Class::Fighter);
+    let apply = |c: &mut Character, level, choice| apply_choice(c, A::Select { level, choice });
+    let asi = F::Asi {
+        bonuses: [0, 0, 2, 0, 0, 0],
+    };
+    let before = c.clone();
+    assert!(apply(&mut c, 4, asi.clone()).is_err());
+    assert_eq!(c, before);
+    c.set_progression(Progression {
+        level: 6,
+        experience: 0,
+    })
+    .unwrap();
+    let hp = c.derived().max_hp;
+    apply(&mut c, 4, asi.clone()).unwrap();
+    assert_eq!(c.scores[2], 16);
+    assert_eq!(c.derived().max_hp, hp + 6);
+    let before = c.clone();
+    assert!(apply(&mut c, 4, asi.clone()).is_err());
+    assert_eq!(c, before);
+    assert!(
+        c.set_progression(Progression {
+            level: 3,
+            experience: 0
+        })
+        .is_err()
+    );
+    assert_eq!(c, before);
+    apply(&mut c, 6, F::Grappler { ability: 1 }).unwrap();
+    assert_eq!(c.scores[1], 15);
+    assert!(
+        c.update(
+            "Test".into(),
+            Class::Wizard,
+            "Human".into(),
+            "Sage".into(),
+            c.scores
+        )
+        .is_err()
+    );
+    c.set_progression(Progression {
+        level: 8,
+        experience: 0,
+    })
+    .unwrap();
+    assert!(apply(&mut c, 8, F::Grappler { ability: 0 }).is_err());
+    apply(
+        &mut c,
+        8,
+        F::Manual {
+            name: "Previously applied feat".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(c.feat_decisions.len(), 3);
+    apply_choice(&mut c, A::UndoLast).unwrap();
+    assert_eq!(c.scores[1], 15);
+    apply_choice(&mut c, A::UndoLast).unwrap();
+    assert_eq!(c.scores[1], 14);
+    apply_choice(&mut c, A::UndoLast).unwrap();
+    assert_eq!(c.scores, [14; 6]);
+    assert!(apply_choice(&mut c, A::UndoLast).is_err());
+}
+#[test]
+fn feat_prerequisite_cap_and_binary_history_validation() {
+    use wayfarer_rules::progression::{AdvancementChange as A, FeatChoice as F, apply_choice};
+    let mut c = character(Class::Wizard);
+    c.set_progression(Progression {
+        level: 19,
+        experience: 0,
+    })
+    .unwrap();
+    c.scores = [12, 12, 14, 14, 14, 19];
+    let change = |choice| A::Select { level: 4, choice };
+    for choice in [
+        F::Grappler { ability: 0 },
+        F::Asi {
+            bonuses: [0, 0, 0, 0, 0, 2],
+        },
+        F::Asi {
+            bonuses: [3, 0, 0, 0, 0, 0],
+        },
+        F::Asi {
+            bonuses: [1, 0, 0, 0, 0, 0],
+        },
+        F::Manual { name: " ".into() },
+    ] {
+        let before = c.clone();
+        assert!(apply_choice(&mut c, change(choice)).is_err());
+        assert_eq!(c, before);
+    }
+    c.scores[1] = 13;
+    assert!(apply_choice(&mut c, change(F::Grappler { ability: 2 })).is_err());
+    apply_choice(&mut c, change(F::Grappler { ability: 0 })).unwrap();
+    assert_eq!(c.scores[0], 13);
+    apply_choice(
+        &mut c,
+        A::Select {
+            level: 19,
+            choice: F::Asi {
+                bonuses: [0, 1, 0, 0, 0, 1],
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(c.scores[5], 20);
+    let mut bad = c.clone();
+    bad.feat_decisions[1].level = 4;
+    assert!(bad.validate().is_err());
+    let mut bad = c.clone();
+    bad.feat_decisions[1].level = 3;
+    assert!(bad.validate().is_err());
+    let mut bad = c.clone();
+    bad.feat_decisions[1].choice = F::Grappler { ability: 1 };
+    assert!(bad.validate().is_err());
+    let mut bad = c.clone();
+    bad.scores[5] = 3;
+    assert!(apply_choice(&mut bad, A::UndoLast).is_err());
+    let mut bad = c.clone();
+    bad.scores[0] = 3;
+    bad.feat_decisions[1].choice = F::Asi {
+        bonuses: [2, 0, 0, 0, 0, 0],
+    };
+    assert!(apply_choice(&mut bad, A::UndoLast).is_err());
+    let value = serde_json::to_value(&c).unwrap();
+    assert_eq!(
+        serde_json::from_value::<Character>(value.clone()).unwrap(),
+        c
+    );
+    let mut legacy = value;
+    legacy.as_object_mut().unwrap().remove("feat_decisions");
+    assert!(
+        serde_json::from_value::<Character>(legacy)
+            .unwrap()
+            .feat_decisions
+            .is_empty()
+    );
+}
+
+#[test]
+fn advancement_transport_preview_and_rejection() {
+    let mut c = character(Class::Fighter);
+    c.set_progression(Progression {
+        level: 4,
+        experience: 2700,
+    })
+    .unwrap();
+    let command = json!({"action":"advancement","character":c,"change":{"operation":"select","level":4,"choice":{"kind":"asi","bonuses":[2,0,0,0,0,0]}}});
+    let v = call(command.clone());
+    assert_eq!(v["kind"], "sheet");
+    assert_eq!(v["sheet"]["character"]["scores"][0], 16);
+    let mut duplicate = command;
+    duplicate["character"] = v["sheet"]["character"].clone();
+    assert_eq!(call(duplicate)["kind"], "error");
+    let undo = call(
+        json!({"action":"advancement","character":v["sheet"]["character"],"change":{"operation":"undo_last"}}),
+    );
+    assert_eq!(undo["sheet"]["character"]["scores"][0], 14);
+}

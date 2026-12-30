@@ -116,6 +116,8 @@ pub struct Character {
     pub version: u8,
     #[serde(default)]
     pub progression: progression::Progression,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feat_decisions: Vec<progression::FeatDecision>,
     #[serde(default)]
     pub origin: Option<origin::Origin>,
     #[serde(default)]
@@ -199,6 +201,7 @@ impl Character {
         let mut value = Self {
             version: 1,
             progression: progression::Progression::default(),
+            feat_decisions: Vec::new(),
             origin: None,
             class_training: Vec::new(),
             combat: combat::Combat::default(),
@@ -294,6 +297,7 @@ impl Character {
     }
     pub fn validate(&self) -> Result<(), Error> {
         self.progression.validate()?;
+        progression::validate_decisions(self.class, self.progression.level, &self.feat_decisions)?;
         self.combat.validate(self)?;
         spellcasting::validate(self)?;
         origin::validate_training(self.class, self.origin.as_ref(), &self.class_training)?;
@@ -343,7 +347,8 @@ impl Character {
         })
     }
     pub fn apply_origin(&mut self, origin: origin::Origin) -> Result<(), Error> {
-        let scores = origin.validate()?;
+        let mut scores = origin.validate()?;
+        progression::add_decision_bonuses(&mut scores, &self.feat_decisions)?;
         let mut next = self.clone();
         next.ancestry = origin.species.label().into();
         next.background = origin.background.label().into();
@@ -356,6 +361,7 @@ impl Character {
     }
     pub fn set_progression(&mut self, progression: progression::Progression) -> Result<(), Error> {
         progression.validate()?;
+        progression::validate_decisions(self.class, progression.level, &self.feat_decisions)?;
         self.progression = progression;
         spellcasting::reconcile(self, self.class);
         self.combat.hit_dice_spent = self.combat.hit_dice_spent.min(progression.level);
@@ -486,6 +492,10 @@ pub enum Command {
     Progression {
         character: Character,
         progression: progression::Progression,
+    },
+    Advancement {
+        character: Character,
+        change: progression::AdvancementChange,
     },
     EncounterBudget {
         levels: Vec<u8>,
@@ -651,6 +661,13 @@ pub fn execute(command: Command) -> Result<Response, Error> {
         } => {
             character.validate()?;
             character.set_progression(progression)?;
+            sheet(character)
+        }
+        Command::Advancement {
+            mut character,
+            change,
+        } => {
+            progression::apply_choice(&mut character, change)?;
             sheet(character)
         }
         Command::EncounterBudget { levels, xp } => Ok(Response::EncounterBudget {

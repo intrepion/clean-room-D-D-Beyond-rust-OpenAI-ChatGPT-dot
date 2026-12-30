@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("progression.rs","feat slot cannot be claimed twice","old.level == decision.level","old.level == 0"),
+ ("progression.rs","Grappler prerequisite","next.scores[0].max(next.scores[1]) < 13","next.scores[0].max(next.scores[1]) < 12"),
+ ("progression.rs","undo subtracts applied ability gains","score.checked_sub(bonus)","score.checked_add(bonus)"),
  ("combat.rs","inspiration spend clears availability","next.combat.heroic_inspiration = false;","next.combat.heroic_inspiration = true;"),
  ("combat.rs","long rest only resource refresh","long && resource.recharge == Recharge::LongRest","resource.recharge == Recharge::LongRest"),
  ("combat.rs","minimum healing per spent Hit Die","next.change_hp((i16::from(die) + modifier(next.scores[2])).max(1));","next.change_hp(i16::from(die) + modifier(next.scores[2]));"),

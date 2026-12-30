@@ -590,3 +590,23 @@ test('character inspiration, limited resources and multi-die short rest persist 
   await page.getByRole('button',{name:'Remove resource Ward'}).click();await expect(page.locator('#feature-list')).not.toContainText('Ward');
  }finally{await context.setOffline(false)}
 });
+
+test('level and feat previews apply exact deltas once and support offline correction',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#level').fill('4');page.once('dialog',async d=>{expect(d.message()).toContain('Level 1 → 4');await d.dismiss()});await page.getByRole('button',{name:'Preview level change'}).click();await expect(page.locator('#current-level')).toHaveValue('1');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Preview level change'}).click();await expect(page.locator('#current-level')).toHaveValue('4');await expect(page.locator('#feat-summary')).toContainText('Unclaimed: 4');
+ await page.locator('#feat-ability-a').selectOption('0');await page.locator('#feat-ability-b').selectOption('0');
+ const feat=page.getByRole('button',{name:'Preview feat decision'});
+ page.once('dialog',async d=>{expect(d.message()).toContain('Strength 15 → 17');await d.dismiss()});await feat.click();await expect(page.locator('#mod-0')).toHaveText('+2');
+ page.once('dialog',d=>d.accept());await feat.click();await expect(page.locator('#mod-0')).toHaveText('+3');await expect(page.locator('#feat-decisions')).toContainText('Level 4 · Ability Score Improvement');await expect(feat).toBeDisabled();
+ await page.locator('#level').fill('6');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#feat-summary')).toContainText('Unclaimed: 6');
+ await page.locator('#feat-kind').selectOption('grappler');await page.locator('#feat-ability-a').selectOption('2');await feat.click();await expect(page.locator('#status')).toContainText('Grappler increases Strength or Dexterity');
+ await page.locator('#feat-ability-a').selectOption('1');page.once('dialog',d=>d.accept());await feat.click();await expect(page.locator('#feat-decisions')).toContainText('Level 6 · Grappler');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#feat-decisions')).toContainText('Level 6 · Grappler');await expect(page.locator('#mod-0')).toHaveText('+3');
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Undo last feat decision'}).click();await expect(page.locator('#feat-decisions')).not.toContainText('Grappler');await expect(page.locator('#mod-0')).toHaveText('+3');
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Undo last feat decision'}).click();await expect(page.locator('#mod-0')).toHaveText('+2');await expect(page.locator('#feat-decisions')).toBeEmpty();
+ }finally{await context.setOffline(false)}
+});

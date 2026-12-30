@@ -278,3 +278,34 @@ fn eligible_but_incomplete_training_rejected() {
         "error"
     );
 }
+
+#[test]
+fn reapply_origin_preserves_recorded_advancement_and_rejects_overflow() {
+    use wayfarer_rules::progression::{AdvancementChange, FeatChoice, Progression, apply_choice};
+    let mut c = hero();
+    c.apply_origin(example()).unwrap();
+    c.set_progression(Progression {
+        level: 4,
+        experience: 0,
+    })
+    .unwrap();
+    apply_choice(
+        &mut c,
+        AdvancementChange::Select {
+            level: 4,
+            choice: FeatChoice::Asi {
+                bonuses: [0, 0, 0, 2, 0, 0],
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(c.scores[3], 14);
+    assert_eq!(c.origin.as_ref().unwrap().base_scores[3], 10);
+    c.apply_origin(example()).unwrap();
+    assert_eq!(c.scores[3], 14);
+    let mut over = example();
+    over.base_scores[3] = 18;
+    let old = c.clone();
+    assert!(c.apply_origin(over).is_err());
+    assert_eq!(c, old);
+}
