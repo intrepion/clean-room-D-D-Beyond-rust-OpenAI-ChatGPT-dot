@@ -383,6 +383,13 @@ fn maximum_collection_payload_fits_protocol() {
         100
     ];
     c.combat.attacks = vec![atk(0, false, false); 30];
+    c.spellbook.entries = wayfarer_rules::spellcasting::SPELLS
+        .iter()
+        .map(|s| wayfarer_rules::spellcasting::SpellChoice {
+            name: s.name.into(),
+            prepared: false,
+        })
+        .collect();
     c.validate().unwrap();
     let mut collection = Collection::default();
     for _ in 0..20 {
@@ -392,6 +399,16 @@ fn maximum_collection_payload_fits_protocol() {
             })
             .unwrap()
             .collection;
+    }
+    for _ in 0..100 {
+        collection
+            .library
+            .apply(wayfarer_rules::library::Change::Add {
+                name: "🧭".repeat(100),
+                description: "🧭".repeat(2000),
+                data: wayfarer_rules::library::HomebrewData::Rule,
+            })
+            .unwrap();
     }
     let cmd =
         json!({"action":"collection","collection":collection,"change":{"operation":"inspect"}})

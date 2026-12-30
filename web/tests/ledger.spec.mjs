@@ -123,3 +123,19 @@ test('warlock pact slots and cantrip use survive class level changes',async({pag
  await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#slot-2')).toHaveText('1 / 2');await page.getByRole('button',{name:'Finish short rest'}).click();await expect(page.locator('#slot-2')).toHaveText('2 / 2');
  await page.locator('#class').selectOption('fighter');await page.getByRole('button',{name:'Update character'}).click();await expect(page.locator('#casting-summary')).toContainText('no base spellcasting');await expect(page.locator('#spell-entries')).toContainText('Hex');await expect(page.getByRole('button',{name:'Cast Hex',exact:true})).toBeDisabled();
 });
+test('searchable licensed compendium, bookmarks, and offline spell description',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#reference-kind').selectOption('spell');await page.locator('#reference-search').fill('Fireball');await page.getByRole('button',{name:'Open reference Fireball',exact:true}).click();
+ await expect(page.locator('#reference-title')).toHaveText('Fireball');await expect(page.locator('#reference-body')).toContainText('Casting Time: Action');await expect(page.locator('#reference-body')).toContainText('8d6 Fire damage');
+ await page.getByRole('button',{name:'Bookmark',exact:true}).click();await page.locator('#reference-bookmarked').check();await expect(page.locator('#reference-count')).toContainText('1 results');
+ await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await expect(page.locator('#offline-status')).toContainText('offline ready');
+ await context.setOffline(true);try{await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await page.locator('#reference-bookmarked').check();await page.getByRole('button',{name:'Open reference Fireball',exact:true}).click();await expect(page.locator('#reference-body')).toContainText('8d6 Fire damage');await page.getByRole('button',{name:'Remove bookmark'}).click();await expect(page.locator('#reference-count')).toContainText('0 results');}finally{await context.setOffline(false)}
+});
+test('structured homebrew create edit bookmark and deletion without a character',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByText('Create or edit a homebrew record').click();
+ await page.locator('#homebrew-name').fill('Clockwork guide');await page.locator('#homebrew-kind').selectOption('creature');await page.locator('#homebrew-ac').fill('14');await page.locator('#homebrew-hp').fill('21');await page.locator('#homebrew-description').fill('A helpful <b>guide</b>.');await page.getByRole('button',{name:'Save homebrew'}).click();
+ await expect(page.locator('#reference-title')).toHaveText('Clockwork guide');await expect(page.locator('#reference-meta')).toContainText('AC 14 · HP 21');await expect(page.locator('#reference-body')).toHaveText('A helpful <b>guide</b>.');await expect(page.locator('#reference-body b')).toHaveCount(0);
+ await page.getByRole('button',{name:'Bookmark',exact:true}).click();await page.reload();await page.locator('#reference-kind').selectOption('homebrew');await page.locator('#reference-bookmarked').check();await page.getByRole('button',{name:'Open reference Clockwork guide'}).click();
+ await page.getByRole('button',{name:'Edit homebrew'}).click();await page.locator('#homebrew-hp').fill('30');await page.getByRole('button',{name:'Update homebrew'}).click();await expect(page.locator('#reference-meta')).toContainText('HP 30');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete homebrew'}).click();await expect(page.locator('#reference-count')).toContainText('0 results');
+});
