@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","initiative order","std::cmp::Reverse(p.initiative)","std::cmp::Reverse(-p.initiative)"),
+ ("campaign.rs","round advancement","self.round.saturating_add(1)","self.round.saturating_add(0)"),
+ ("campaign.rs","active participant removal","if e.turn == Some(id)","if e.turn != Some(id)"),
  ("lib.rs","modifier floor","(i16::from(score) - 10).div_euclid(2)","(i16::from(score) - 10) / 2"),
  ("lib.rs","shield bonus","if self.shield { 2 } else { 0 }","if self.shield { 1 } else { 0 }"),
  ("lib.rs","advantage","dice[0].max(dice[1])","dice[0].min(dice[1])"),

@@ -4,7 +4,7 @@ An independent tabletop role-playing companion with original code and visual ide
 
 **[Open the web app](https://intrepion.github.io/clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/)** (live v0.1 until the consolidated v0.10 PR merges).
 
-## Current feature branch: v0.7 searchable compendium and homebrew
+## Current feature branch: v0.8 campaigns and encounters
 - All twelve SRD classes, levels 1–20, fixed hit point advancement, XP and proficiency progression, standard array and 27-point buy or manual final ability scores. Guided SRD species, backgrounds, language choices, ability bonuses and class skill training. Origin feature names and notes are reference material; size, speed, darkvision, Dwarven Toughness and skill effects are calculated. Other special abilities are not yet automated.
 - Derived ability modifiers, saving throws, skill checks, passive perception, initiative and armor class.
 - Hit points, armor/shield and simple inventory.
@@ -13,9 +13,10 @@ An independent tabletop role-playing companion with original code and visual ide
 - Searchable compendium of 337 complete licensed SRD spell descriptions, 38 weapons, 21 rules/condition summaries; offline reference, bookmarks, typed local homebrew spells/items/creatures/rules, whole-collection backup. Homebrew is descriptive, not executable.
 - Spellbook: 337 distinct SRD spells with class memberships and school/ritual/concentration/material flags, class-level slots, prepared limits, attacks & DC, rituals, upcasting, concentration, Pact Magic short-rest recovery. Base single-class spellcasting; special subclass/feat spells and Mystic Arcanum, actual spell effects, Wizard copying rules are not automated.
 - Combat tracking: 38 SRD weapons, derived attack/damage and critical dice, five coin denominations, temporary HP, death saves, stabilization, spent Hit Dice, long rests, manual conditions/exhaustion tracking. No automatic target adjudication, resistances, mastery or special class abilities.
+- Up to ten local campaigns and four encounters per campaign (30 participants each), campaign notes, 330 licensed creature stat blocks including AC/HP/initiative/CR/XP, independent character/homebrew/manual snapshots, deterministic initiative and round tracker, bounded healing and damage. Creature attacks and difficulty are adjudicated manually.
 - Up to 20 independently saved characters, stable IDs, select/duplicate/delete, collection backups and automatic v0.1 migration.
 
-This is an early preview, not a complete rules implementation. Class features, spells, equipment restrictions, all species/background mechanics, campaigns and server sync are later milestones.
+This is an early preview, not a complete rules implementation. Class features, spells, equipment restrictions, all species/background mechanics and server sync are later milestones.
 
 ## Run
 Use the pinned Rust stable toolchain and Node 26.15.1. Install Playwright Chromium if running the browser tests.

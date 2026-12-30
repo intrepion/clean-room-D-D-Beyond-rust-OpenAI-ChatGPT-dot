@@ -139,3 +139,29 @@ test('structured homebrew create edit bookmark and deletion without a character'
  await page.getByRole('button',{name:'Edit homebrew'}).click();await page.locator('#homebrew-hp').fill('30');await page.getByRole('button',{name:'Update homebrew'}).click();await expect(page.locator('#reference-meta')).toContainText('HP 30');
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete homebrew'}).click();await expect(page.locator('#reference-count')).toContainText('0 results');
 });
+test('campaign notes, SRD creature snapshots, deterministic turns and offline restoration',async({page,context})=>{
+ await create(page);
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#campaign-notes').fill('Cross the stone bridge.');await page.getByRole('button',{name:'Save campaign notes'}).click();
+ await page.locator('#encounter-name').fill('Bridge watch');await page.getByRole('button',{name:'Create encounter'}).click();
+ await expect(page.locator('#creature-select option')).toHaveCount(330);
+ await page.locator('#creature-search').fill('Zombie');await page.locator('#creature-select').selectOption('Zombie');await expect(page.locator('#creature-meta')).toContainText('CR 1/4 · 50 XP · AC 8 · HP 15');
+ await page.getByRole('button',{name:'Use creature stats'}).click();await page.locator('#participant-initiative').fill('9');await page.getByRole('button',{name:'Add participant'}).click();
+ await page.getByRole('button',{name:'Use character snapshot'}).click();await page.locator('#participant-initiative').fill('15');await page.getByRole('button',{name:'Add participant'}).click();
+ await expect(page.locator('#encounter-roster .encounter-row').first()).toContainText('Mira Thorn');
+ await page.getByRole('button',{name:'Start / reset initiative'}).click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Mira Thorn');
+ await page.getByRole('spinbutton',{name:'HP adjustment for Mira Thorn'}).fill('3');await page.getByRole('button',{name:'Damage Mira Thorn'}).click();await expect(page.locator('#encounter-roster .encounter-row').first()).toContainText('8 / 11 HP');await expect(page.locator('#hp')).toHaveText('11 / 11');
+ await page.getByRole('button',{name:'Next turn'}).click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Zombie');await page.getByRole('button',{name:'Next turn'}).click();await expect(page.locator('#encounter-round')).toHaveText('Round 2 · Turn: Mira Thorn');
+ await expect(page.locator('#offline-status')).toContainText('offline ready');await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#campaign-notes')).toHaveValue('Cross the stone bridge.');await expect(page.locator('#encounter-round')).toHaveText('Round 2 · Turn: Mira Thorn');await expect(page.locator('#creature-select option')).toHaveCount(330);await page.getByRole('button',{name:'Remove Mira Thorn'}).click();await expect(page.locator('#encounter-round')).toHaveText('Round 2 · Turn: Zombie');await expect(page.locator('#hp')).toHaveText('11 / 11')}finally{await context.setOffline(false)}
+});
+test('independent encounters and campaigns work without a character',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.locator('#campaign-name').fill('First');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('One');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#participant-name').fill('Guard');await page.getByRole('button',{name:'Roll initiative',exact:true}).click();expect(Number(await page.locator('#participant-initiative').inputValue())).toBeGreaterThanOrEqual(1);await page.getByRole('button',{name:'Add participant'}).click();
+ await page.locator('#encounter-name').fill('Two');await page.getByRole('button',{name:'Create encounter'}).click();await expect(page.locator('#encounter-roster')).toBeEmpty();await page.locator('#encounter-select').selectOption({label:'One'});await expect(page.locator('#encounter-roster')).toContainText('Guard');
+ await page.locator('#campaign-name').fill('Second');await page.getByRole('button',{name:'Create campaign'}).click();await expect(page.locator('#encounter-body')).toBeHidden();
+ await page.locator('#campaign-select').selectOption({label:'First'});await expect(page.locator('#encounter-roster')).toContainText('Guard');await page.locator('#encounter-select').selectOption({label:'Two'});await expect(page.locator('#encounter-roster')).toBeEmpty();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete encounter'}).click();await expect(page.locator('#encounter-select option')).toHaveCount(1);
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete campaign'}).click();await expect(page.locator('#campaign-select option')).toHaveCount(1);await expect(page.locator('#campaign-select option')).toHaveText('Second');
+});
