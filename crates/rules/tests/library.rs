@@ -21,6 +21,7 @@ fn structured_homebrew_bookmarks_and_stable_ids() {
             school: "Evocation".into(),
             ritual: false,
             concentration: true,
+            details: None,
         },
     );
     add(
@@ -28,6 +29,7 @@ fn structured_homebrew_bookmarks_and_stable_ids() {
         HomebrewData::Item {
             weight_quarters: 4,
             cost_cp: 100,
+            details: None,
         },
     );
     add(
@@ -36,6 +38,7 @@ fn structured_homebrew_bookmarks_and_stable_ids() {
             ac: 12,
             hp: 8,
             initiative: -1,
+            details: None,
         },
     );
     add(&mut l, HomebrewData::Rule);
@@ -94,35 +97,42 @@ fn malformed_records_are_atomic() {
             school: "Evocation".into(),
             ritual: false,
             concentration: false,
+            details: None,
         },
         HomebrewData::Spell {
             level: 0,
             school: "".into(),
             ritual: false,
             concentration: false,
+            details: None,
         },
         HomebrewData::Item {
             weight_quarters: 40001,
             cost_cp: 0,
+            details: None,
         },
         HomebrewData::Item {
             weight_quarters: 0,
             cost_cp: 100000001,
+            details: None,
         },
         HomebrewData::Creature {
             ac: 0,
             hp: 10,
             initiative: 0,
+            details: None,
         },
         HomebrewData::Creature {
             ac: 10,
             hp: 0,
             initiative: 0,
+            details: None,
         },
         HomebrewData::Creature {
             ac: 10,
             hp: 10,
             initiative: 31,
+            details: None,
         },
     ] {
         let before = l.clone();
@@ -434,4 +444,173 @@ fn complete_licensed_glossary_has_stable_keys_sources_and_links() {
         })
         .is_err()
     );
+}
+
+#[test]
+fn author_details_and_portable_bundle_are_atomic() {
+    use serde_json::json;
+    fn parse(v: Value) -> Change {
+        serde_json::from_value(v).unwrap()
+    }
+    let mut library = Library::default();
+    let data = [
+        json!({"kind":"spell","level":2,"school":"Evocation","ritual":false,"concentration":true,"details":{"casting_time":"Action","range":"60 feet","duration":"1 minute","components":"V, S"}}),
+        json!({"kind":"item","weight_quarters":8,"cost_cp":400,"details":{"category":"Wondrous item","requires_attunement":true}}),
+        json!({"kind":"creature","ac":14,"hp":35,"initiative":2,"details":{"size":"Medium","creature_type":"Elemental","speed":30,"abilities":[12,14,13,10,11,9],"actions":[{"name":"Gust","effect":"Push a target, GM adjudicates.","attack_bonus":null,"save":{"ability":0,"dc":12},"damage":{"sides":6,"count":2,"bonus":1}},{"name":"Strike","effect":"A melee attack.","attack_bonus":4,"save":null,"damage":null}]}}),
+        json!({"kind":"feat","category":"general","prerequisite":"Level 4+","repeatable":false}),
+        json!({"kind":"feat","category":"origin","prerequisite":"","repeatable":true}),
+    ];
+    for (i, d) in data.iter().enumerate() {
+        library.apply(parse(json!({"operation":"add","name":format!("Author {i}"),"description":"Original note.","data":d}))).unwrap();
+    }
+    library
+        .apply(Change::Bookmark {
+            key: ReferenceKey::Homebrew { id: 3 },
+            enabled: true,
+        })
+        .unwrap();
+    library
+        .apply(Change::Bookmark {
+            key: ReferenceKey::Rule {
+                key: "d20-checks".into(),
+            },
+            enabled: true,
+        })
+        .unwrap();
+    let bundle = library.export_homebrew().unwrap();
+    assert_eq!(bundle.entries.len(), 5);
+    assert_eq!(bundle.bookmarked, vec![3]);
+    let c = Collection {
+        library: library.clone(),
+        ..Collection::default()
+    };
+    let request = json!({"action":"homebrew_export","collection":c});
+    let response: Value = serde_json::from_slice(&wayfarer_rules::execute_json(
+        &serde_json::to_vec(&request).unwrap(),
+    ))
+    .unwrap();
+    assert_eq!(response["kind"], "homebrew_bundle");
+    assert_eq!(response["bundle"], serde_json::to_value(&bundle).unwrap());
+    assert!(response["bundle"].get("characters").is_none());
+    let mut other = Library::default();
+    add(&mut other, HomebrewData::Rule);
+    other
+        .apply(Change::Import {
+            bundle: bundle.clone(),
+        })
+        .unwrap();
+    assert_eq!(other.homebrew.len(), 6);
+    assert_eq!(other.homebrew[1].id, 2);
+    assert_eq!(other.homebrew[3].data, library.homebrew[2].data);
+    assert_eq!(other.bookmarks, vec![ReferenceKey::Homebrew { id: 4 }]);
+    assert_eq!(other.homebrew[0].name, "Original");
+    let old = other.clone();
+    let mut invalid = vec![];
+    let mut b = bundle.clone();
+    b.version = 2;
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.format = "wrong".into();
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.entries = vec![b.entries[0].clone(); 101];
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.bookmarked = vec![3; 101];
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.entries.clear();
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.entries[1].id = b.entries[0].id;
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.entries[0].id = 0;
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.bookmarked.push(999);
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.bookmarked.push(3);
+    invalid.push(b);
+    let mut b = bundle.clone();
+    b.entries[0].name = "".into();
+    invalid.push(b);
+    for b in invalid {
+        assert!(other.apply(Change::Import { bundle: b }).is_err());
+        assert_eq!(other, old);
+    }
+    let mut exhausted = other.clone();
+    exhausted.next_id = u32::MAX;
+    assert!(
+        exhausted
+            .apply(Change::Import {
+                bundle: bundle.clone()
+            })
+            .is_err()
+    );
+    let mut full = Library::default();
+    for _ in 0..100 {
+        add(&mut full, HomebrewData::Rule);
+    }
+    assert!(full.apply(Change::Import { bundle }).is_err());
+    assert_eq!(full.homebrew.len(), 100);
+    assert!(Library::default().export_homebrew().is_err());
+    for (idx,field,value) in [
+        (0,"casting_time",json!("")),
+        (0,"range",json!("")),
+        (0,"duration",json!("")),
+        (0,"components",json!("")),
+        (1,"category",json!("")),
+        (2,"size",json!("Colossal")),
+        (2,"creature_type",json!("")),
+        (2,"speed",json!(301)),
+        (2,"abilities",json!([0,1,2,3,4,5])),
+        (2,"actions",json!((0..13).map(|i|json!({"name":format!("A{i}"),"effect":"Text","attack_bonus":null,"save":null,"damage":null})).collect::<Vec<_>>())),
+    ]{
+        let mut d=data[idx].clone();d["details"][field]=value;
+        assert!(other.apply(parse(json!({"operation":"add","name":"Bad","description":"Note","data":d}))).is_err());assert_eq!(other,old);
+    }
+    for (field, value) in [
+        ("name", json!("")),
+        ("effect", json!("")),
+        ("attack_bonus", json!(101)),
+        ("save", json!({"ability":6,"dc":12})),
+        ("save", json!({"ability":1,"dc":0})),
+        ("damage", json!({"sides":5,"count":2,"bonus":0})),
+    ] {
+        let mut d = data[2].clone();
+        d["details"]["actions"][0][field] = value;
+        assert!(
+            other
+                .apply(parse(
+                    json!({"operation":"add","name":"Bad","description":"Note","data":d})
+                ))
+                .is_err()
+        );
+        assert_eq!(other, old);
+    }
+    let mut d = data[2].clone();
+    d["details"]["actions"][1]["name"] = json!("GUST");
+    assert!(
+        other
+            .apply(parse(
+                json!({"operation":"add","name":"Bad","description":"Note","data":d})
+            ))
+            .is_err()
+    );
+    assert_eq!(other, old);
+    let mut d = data[3].clone();
+    d["prerequisite"] = json!("x".repeat(161));
+    assert!(
+        other
+            .apply(parse(
+                json!({"operation":"add","name":"Bad","description":"Note","data":d})
+            ))
+            .is_err()
+    );
+    // Old source documents serialize without new optional keys.
+    let old_data = json!({"kind":"creature","ac":12,"hp":10,"initiative":1});
+    let parsed: HomebrewData = serde_json::from_value(old_data.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), old_data);
 }

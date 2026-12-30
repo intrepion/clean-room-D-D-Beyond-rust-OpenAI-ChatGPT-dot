@@ -194,3 +194,14 @@ checks cover duplicate/unknown fields, extra tags and malformed unit
 operations. Both pure JS modules have 100% line/branch coverage, and all
 six targeted JS mutations fail their expected assertions. 62/62 browser
 tests pass from both bases. No coverage or payload cap has changed.
+
+## v0.40 structured author records
+
+The added structured homebrew and portable library API increase the compact
+optimized WASM to 751,947 B (54,127 B over v0.39), with a 1,187,039 B Pages
+offline payload (10 files). All caps remain unchanged. Same deterministic
+serial warmed benchmark, Omarchy ARM64 / Node 26: medians 64.65 ms for
+50,000 rolls and 265.22 ms for 1,000 campaign edits. Both response SHA-256
+digests match v0.39 and v0.38. All 63 browser tests pass at both deployment
+bases; the exact live v0.10 artifact was upgraded to v0.40 offline with
+character/campaign/homebrew identities and bookmarks retained.

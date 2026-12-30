@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("library.rs","bundle entries receive fresh identities","entry.id = next.allocate_id()?;","let _ = next.allocate_id()?;"),
+ ("library.rs","bundle bookmarks remap to copies","if bundle.bookmarked.contains(&old)","if false"),
+ ("library.rs","creature actions reject duplicate names","!names.insert(action.name.to_lowercase())","!names.insert(action.name.clone())"),
  ("library.rs","random table requires one outcome per face","self.description.lines().count() != *sides as usize","false"),
  ("library.rs","random table forbids modifiers","|| *bonus != 0","|| false"),
  ("spellcasting/mod.rs","compact class membership uses the chosen class","mask & (1u16 << class as u8) != 0","mask & (1u16 << Class::Wizard as u8) != 0"),

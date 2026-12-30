@@ -626,6 +626,9 @@ pub fn roll(
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    HomebrewExport {
+        collection: collection::Collection,
+    },
     Travel {
         journey: exploration::Journey,
     },
@@ -749,6 +752,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    HomebrewBundle {
+        bundle: library::HomebrewBundle,
+    },
     Travel {
         plan: exploration::Plan,
     },
@@ -792,6 +798,12 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::HomebrewExport { collection } => {
+            collection.validate()?;
+            Ok(Response::HomebrewBundle {
+                bundle: collection.library.export_homebrew()?,
+            })
+        }
         Command::Travel { journey } => Ok(Response::Travel {
             plan: exploration::plan(journey)?,
         }),

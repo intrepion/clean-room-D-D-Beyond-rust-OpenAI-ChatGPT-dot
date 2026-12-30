@@ -1,10 +1,10 @@
-"""Extract spell descriptions from official CC BY 4.0 SRD 5.2.1 PDF, pp 107–190.
+"""Extract spell descriptions from official CC BY 4.0 SRD 5.2.1 PDF, pp 107–175.
 Preserves source line breaks, strips PDF page headers. No non-SRD content.
 """
 import re,json,pathlib,subprocess,sys
 root=pathlib.Path(__file__).resolve().parents[1]
 names=set(re.findall(r'name: "([^"]+)"',(root/'crates/rules/src/spellcasting/catalog.rs').read_text()))
-lines=subprocess.check_output(['pdftotext','-raw','-f','107','-l','191',sys.argv[1],'-'],text=True).splitlines()
+lines=subprocess.check_output(['pdftotext','-raw','-f','107','-l','176',sys.argv[1],'-'],text=True).splitlines()
 headers=[]
 for i,line in enumerate(lines[:-1]):
  if line in names and re.match(r'(Level [1-9] |(?:Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation) Cantrip)',lines[i+1]):headers.append((i,line))
@@ -29,4 +29,4 @@ result["Fireball"]=fireball
 result["Find Steed"]=result["Find Steed"].removesuffix("\n"+ending)+stat_marker+steed
 result["Find the Path"]+="\n"+ending
 path=root/'web/reference/srd-spells.json';path.parent.mkdir(parents=True,exist_ok=True)
-path.write_text(json.dumps({'source':'SRD 5.2.1, CC BY 4.0, pp. 107–190','spells':result},ensure_ascii=False,separators=(',',':'))+'\n')
+path.write_text(json.dumps({'source':'SRD 5.2.1, CC BY 4.0, pp. 107–175','spells':result},ensure_ascii=False,separators=(',',':'))+'\n')

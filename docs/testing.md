@@ -15,3 +15,23 @@ Initial measured baseline (Omarchy ARM64, Rust 1.100.1, uninstrumented release):
 ## v0.10 measured baseline
 
 Omarchy ARM64, Rust 1.100.1, release profile, three sequential one-million-sheet derivations with the same original fixture and digest 11,000,000: 133.53 / 134.08 / 133.75 ms (median 133.75 ms). This is a broader level/origin/combat/casting-aware sheet than v0.1, not the same amount of work. Linux child-process peak RSS reports 12,352–12,944 KiB; includes the process measurement overhead. Stripped desktop ARM64 6,232,680 bytes; local server 3,822,624 bytes; CLI 988,104 bytes; WASM 767,744 bytes. Entire uncompressed Pages offline payload 1,309,241 bytes across nine files. `scripts/check-web-budget.py` enforces 900 KB WASM and 1.5 MB offline payload limits. The timing benchmark is recorded with its workload/digest, not a hard elapsed-time gate on heterogeneous shared runners. GPU timings and physical mobile resource measurements are not claimed.
+
+### Offline upgrade rehearsal from the v0.10 live artifact
+
+Build the candidate at the Pages base, then use a verified copy of the
+published v0.10 Pages artifact (not a reconstructed source build). From the
+repository root:
+
+```sh
+node scripts/check-upgrade.mjs /path/to/v0.10-artifact web/dist 0.40
+```
+
+Use the candidate's version as the final argument. The script starts an
+ephemeral localhost HTTP server and an isolated Chromium context; it never
+contacts GitHub Pages or modifies a real player's data. Set CHROMIUM_PATH if
+using a system Chromium rather than Playwright's installed browser. It
+creates an old character, campaign, homebrew creature and bookmark; proves
+offline v0.10 reload, switches the server to the candidate, verifies
+preserved IDs/HP/bookmarks and upgrades the existing homebrew to structured
+details, then reloads the candidate offline. This exact rehearsal passed
+for v0.40.
