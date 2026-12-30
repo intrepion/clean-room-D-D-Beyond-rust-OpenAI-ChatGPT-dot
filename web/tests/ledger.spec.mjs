@@ -1796,3 +1796,24 @@ test('homebrew monster counters respect typed per-day, recharge and legendary po
  await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.getByRole('button',{name:'Duplicate encounter'}).click();await a.locator('.homebrew-creature-reference > summary').click();await expect(a).toContainText('99 / 99 uses');await expect(a).toContainText('3 uses · base 3 / lair 4');
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('mob copies share one explicit initiative roll but keep individual health and turns offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Marsh');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Pack');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#creature-search').fill('Wolf');await page.locator('#creature-select').selectOption('Wolf');await page.getByRole('button',{name:'Use creature stats'}).click();await page.locator('#participant-quantity').fill('3');await page.getByRole('button',{name:'Add participant'}).click();
+ const roster=page.locator('#encounter-roster > .encounter-row');await expect(roster).toHaveCount(3);
+ for(let i=1;i<=3;i++)await expect(page.getByRole('spinbutton',{name:'Initiative for Wolf #'+i,exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Use character snapshot'}).click();await expect(page.locator('#participant-quantity')).toHaveAttribute('max','1');await page.locator('#participant-initiative').fill('4');await page.getByRole('button',{name:'Add participant'}).click();await expect(roster).toHaveCount(4);
+ await page.getByText('Group initiative',{exact:true}).click();
+ for(let i=1;i<=3;i++)await page.getByRole('checkbox',{name:'Group participant Wolf #'+i,exact:true}).check();
+ await page.locator('#group-bonus').fill('3');await page.evaluate(()=>{let calls=0;crypto.getRandomValues=function(a){calls++;window.groupRollCalls=calls;a.fill(9);return a}});
+ const before=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await page.getByRole('button',{name:'Roll group initiative'}).click();await expect(page.locator('#group-total')).toHaveValue('13');expect(await page.evaluate(()=>window.groupRollCalls)).toBe(1);expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+ await page.getByRole('button',{name:'Apply group initiative'}).click();for(let i=1;i<=3;i++)await expect(page.getByRole('spinbutton',{name:'Initiative for Wolf #'+i,exact:true})).toHaveValue('13');
+ await expect(page.getByRole('spinbutton',{name:'Initiative for Mira Thorn',exact:true})).toHaveValue('4');
+ await page.getByRole('button',{name:'Start / reset initiative'}).click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Wolf #1');await page.getByRole('button',{name:'Next turn'}).click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Wolf #2');
+ const member=i=>roster.filter({has:page.getByRole('spinbutton',{name:'Initiative for Wolf #'+i,exact:true})});
+ await page.getByRole('spinbutton',{name:'HP adjustment for Wolf #2',exact:true}).fill('3');await page.getByRole('button',{name:'Damage Wolf #2',exact:true}).click();await expect(member(2)).toContainText('8 / 11 HP');await expect(member(1)).toContainText('11 / 11 HP');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Wolf #2');await expect(member(2)).toContainText('8 / 11 HP');
+ await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.getByRole('button',{name:'Duplicate encounter'}).click();await expect(member(2)).toContainText('11 / 11 HP');await expect(page.getByRole('spinbutton',{name:'Initiative for Wolf #2',exact:true})).toHaveValue('13');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

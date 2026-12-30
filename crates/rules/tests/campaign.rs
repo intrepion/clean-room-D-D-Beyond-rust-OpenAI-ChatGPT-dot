@@ -2677,3 +2677,129 @@ fn homebrew_monster_resource_bounds_follow_immutable_typed_metadata() {
             .all(|p| p.resources.is_empty())
     );
 }
+
+#[test]
+fn mob_creation_and_group_initiative_are_atomic_and_preserve_individual_turns() {
+    let mut c = setup();
+    let mut swarm = participant("Wolf", 5);
+    swarm["quantity"] = json!(3);
+    swarm["source"] = json!("SRD creature");
+    swarm["creature"] = json!("Wolf");
+    swarm["xp"] = json!(50);
+    for qty in [0, 31] {
+        let mut invalid = swarm.clone();
+        invalid["quantity"] = json!(qty);
+        reject(&mut c, invalid);
+    }
+    let mut invalid = swarm.clone();
+    invalid["source"] = json!("Character snapshot");
+    invalid["creature"] = Value::Null;
+    reject(&mut c, invalid);
+    let mut invalid = swarm.clone();
+    invalid["name"] = json!("x".repeat(100));
+    reject(&mut c, invalid);
+    let mut full = setup();
+    let mut exact = swarm.clone();
+    exact["quantity"] = json!(30);
+    apply(&mut full, exact);
+    assert_eq!(full.campaigns[0].encounters[0].participants.len(), 30);
+    reject(&mut full, participant("One more", 0));
+    let mut exhausted = c.clone();
+    exhausted.next_id = u32::MAX - 1;
+    reject(&mut exhausted, swarm.clone());
+    let mut missing = swarm.clone();
+    missing["encounter"] = json!(99);
+    reject(&mut c, missing);
+    apply(&mut c, swarm.clone());
+    let e = &c.campaigns[0].encounters[0];
+    assert_eq!(
+        e.participants
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Wolf #1", "Wolf #2", "Wolf #3"]
+    );
+    assert_eq!(
+        e.participants.iter().map(|p| p.id).collect::<Vec<_>>(),
+        vec![3, 4, 5]
+    );
+    assert!(e.participants.iter().all(|p| p.xp == Some(50)
+        && p.creature.as_deref() == Some("Wolf")
+        && p.hp == 8
+        && p.initiative == 5));
+    assert!(e.history.last().unwrap().text.contains("3"));
+    let mut too_many = swarm.clone();
+    too_many["quantity"] = json!(28);
+    reject(&mut c, too_many);
+    apply(&mut c, participant("Other", 15));
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    assert_eq!(c.campaigns[0].encounters[0].turn, Some(6));
+    apply(
+        &mut c,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":4,"delta":-3}),
+    );
+    let before = c.campaigns[0].encounters[0].clone();
+    let group = |ids: Vec<u32>, initiative| json!({"operation":"group_initiative","campaign":1,"encounter":2,"ids":ids,"initiative":initiative});
+    for ids in [vec![], vec![3], vec![3, 3], vec![3, 99], vec![3, 1]] {
+        reject(&mut c, group(ids, 12));
+    }
+    let mut missing_group = group(vec![3, 4], 12);
+    missing_group["encounter"] = json!(99);
+    reject(&mut c, missing_group);
+    reject(&mut c, group(vec![3, 4], 101));
+    reject(&mut c, group(vec![3, 4], -101));
+    apply(&mut c, group(vec![3, 4, 5], 5));
+    assert_eq!(c.campaigns[0].encounters[0].undo_edit, before.undo_edit);
+    apply(&mut c, group(vec![5, 3, 4], 20));
+    let e = &c.campaigns[0].encounters[0];
+    assert_eq!(e.turn, Some(6));
+    assert_eq!(e.round, 1);
+    assert!(e.undo_edit.is_none());
+    assert!(e.redo_edit.is_none());
+    assert_eq!(
+        e.participants
+            .iter()
+            .map(|p| (p.id, p.initiative, p.hp))
+            .collect::<Vec<_>>(),
+        vec![(3, 20, 8), (4, 20, 5), (5, 20, 8), (6, 15, 8)]
+    );
+    assert!(e.history.last().unwrap().text.contains("Group initiative"));
+    apply(
+        &mut c,
+        json!({"operation":"next","campaign":1,"encounter":2}),
+    );
+    assert_eq!(c.campaigns[0].encounters[0].turn, Some(3));
+    apply(
+        &mut c,
+        json!({"operation":"next","campaign":1,"encounter":2}),
+    );
+    assert_eq!(c.campaigns[0].encounters[0].turn, Some(4));
+    let mut homebrew = participant("Original", 7);
+    homebrew["quantity"] = json!(2);
+    homebrew["source"] = json!("Homebrew snapshot");
+    homebrew["homebrew_snapshot"] =
+        json!({"name":"Original","description":"Independent stat reference"});
+    apply(&mut c, homebrew);
+    assert_eq!(
+        c.campaigns[0].encounters[0]
+            .participants
+            .iter()
+            .filter(|p| p.homebrew_snapshot.is_some())
+            .count(),
+        2
+    );
+    let snapshot = c.campaigns[0].encounters[0].clone();
+    assert!(
+        snapshot
+            .participants
+            .iter()
+            .filter(|p| p.name.starts_with("Original #"))
+            .all(|p| p.homebrew_snapshot.as_ref().unwrap().description
+                == "Independent stat reference")
+    );
+    let encoded = serde_json::to_string(&c).unwrap();
+    assert_eq!(serde_json::from_str::<Campaigns>(&encoded).unwrap(), c);
+}

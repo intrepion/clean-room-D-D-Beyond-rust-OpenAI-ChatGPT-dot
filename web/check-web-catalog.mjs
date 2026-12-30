@@ -126,6 +126,12 @@ changeTagged({operation:'campaign',change:{operation:'add_encounter',campaign:ci
 const encounterId=tagged.campaigns.campaigns[0].encounters[0].id;
 changeTagged({operation:'campaign',change:{operation:'add_participant',campaign:cid,encounter:encounterId,name:'Guardian',ac:14,max_hp:20,hp:20,initiative:1,source:'Homebrew snapshot',homebrew_snapshot:{name:'Typed guardian',description:'Original typed example',details:typedDetails}}});
 assert.deepEqual(tagged.campaigns.campaigns[0].encounters[0].participants[0].homebrew_snapshot.details,typedDetails);
+changeTagged({operation:'campaign',change:{operation:'add_participant',campaign:cid,encounter:encounterId,name:'Wolf',ac:12,max_hp:11,hp:11,initiative:2,source:'SRD creature',creature:'Wolf',xp:50,quantity:3}});
+const wolves=tagged.campaigns.campaigns[0].encounters[0].participants.filter(p=>p.creature==='Wolf');
+assert.equal(wolves.length,3);
+changeTagged({operation:'campaign',change:{operation:'group_initiative',campaign:cid,encounter:encounterId,ids:wolves.map(p=>p.id),initiative:17}});
+assert.deepEqual(tagged.campaigns.campaigns[0].encounters[0].participants.filter(p=>p.creature==='Wolf').map(p=>p.initiative),[17,17,17]);
+
 for(const key of [{kind:'spell',name:'Fire Bolt'},{kind:'creature',name:'Aboleth'},{kind:'weapon',index:0},{kind:'rule',key:'ability-check'},{kind:'homebrew',id:tagged.library.homebrew[0].id}]){
  changeTagged({operation:'library',change:{operation:'bookmark',key,enabled:true}});
 }

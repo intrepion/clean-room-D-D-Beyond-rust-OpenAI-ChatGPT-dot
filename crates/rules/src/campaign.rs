@@ -667,6 +667,9 @@ impl Participant {
         Ok(())
     }
 }
+fn one_participant() -> u8 {
+    1
+}
 fn order(p: &Participant) -> (std::cmp::Reverse<i16>, u32) {
     (std::cmp::Reverse(p.initiative), p.id)
 }
@@ -2055,30 +2058,46 @@ impl Campaigns {
                 xp,
                 creature,
                 homebrew_snapshot,
+                quantity,
             } => {
-                let id = next.allocate()?;
+                let count = usize::from(quantity);
+                if !(1..=30).contains(&quantity)
+                    || (quantity > 1 && source == "Character snapshot")
+                    || next.encounter(campaign, encounter)?.participants.len() + count > 30
+                {
+                    return Err(invalid!("Invalid mob quantity or encounter capacity"));
+                }
+                let ids = (0..count)
+                    .map(|_| next.allocate())
+                    .collect::<Result<Vec<_>, _>>()?;
                 let e = next.encounter(campaign, encounter)?;
                 e.undo_edit = None;
                 e.redo_edit = None;
-                e.participants.push(Participant {
-                    id,
-                    name,
-                    ac,
-                    max_hp,
-                    hp,
-                    initiative,
-                    source,
-                    xp,
-                    creature,
-                    companion: None,
-                    homebrew_snapshot,
-                    resources: Vec::new(),
-                    conditions: Vec::new(),
-                    concentration: None,
-                    vitality: Vitality::default(),
-                    death_saves: None,
-                    economy: None,
-                });
+                for (index, id) in ids.into_iter().enumerate() {
+                    e.participants.push(Participant {
+                        id,
+                        name: if quantity == 1 {
+                            name.clone()
+                        } else {
+                            format!("{name} #{}", index + 1)
+                        },
+                        ac,
+                        max_hp,
+                        hp,
+                        initiative,
+                        source: source.clone(),
+                        xp,
+                        creature: creature.clone(),
+                        companion: None,
+                        homebrew_snapshot: homebrew_snapshot.clone(),
+                        resources: Vec::new(),
+                        conditions: Vec::new(),
+                        concentration: None,
+                        vitality: Vitality::default(),
+                        death_saves: None,
+                        economy: None,
+                    });
+                }
                 e.sort();
             }
             Change::AddCompanionParticipant {
@@ -2253,6 +2272,33 @@ impl Campaigns {
                     Ok(())
                 })?;
                 e.sort();
+            }
+            Change::GroupInitiative {
+                campaign,
+                encounter,
+                ids,
+                initiative,
+            } => {
+                let count = ids.len();
+                let distinct = ids.into_iter().collect::<BTreeSet<_>>();
+                if !(2..=30).contains(&count)
+                    || distinct.len() != count
+                    || !(-100..=100).contains(&initiative)
+                {
+                    return Err(invalid!("Invalid group initiative selection"));
+                }
+                let e = next.encounter(campaign, encounter)?;
+                let mut changed = false;
+                for id in distinct {
+                    let p = e.participant_mut(id)?;
+                    changed |= p.initiative != initiative;
+                    p.initiative = initiative;
+                }
+                if changed {
+                    e.undo_edit = None;
+                    e.redo_edit = None;
+                    e.sort();
+                }
             }
             Change::Health {
                 campaign,
@@ -2687,6 +2733,8 @@ pub enum Change {
         creature: Option<String>,
         #[serde(default)]
         homebrew_snapshot: Option<HomebrewCreatureSnapshot>,
+        #[serde(default = "one_participant")]
+        quantity: u8,
     },
     AddCompanionParticipant {
         campaign: u32,
@@ -2749,6 +2797,12 @@ pub enum Change {
         campaign: u32,
         encounter: u32,
         id: u32,
+        initiative: i16,
+    },
+    GroupInitiative {
+        campaign: u32,
+        encounter: u32,
+        ids: Vec<u32>,
         initiative: i16,
     },
     Health {
@@ -2856,11 +2910,16 @@ impl Change {
                 campaign,
                 encounter,
                 name,
+                quantity,
                 ..
             } => (
                 *campaign,
                 *encounter,
-                format!("Added {name}"),
+                if *quantity == 1 {
+                    format!("Added {name}")
+                } else {
+                    format!("Added {quantity} × {name}")
+                },
                 NoActor,
                 false,
             ),
@@ -2885,6 +2944,21 @@ impl Change {
                 *encounter,
                 format!("Initiative set to {initiative}"),
                 Actor(*id),
+                false,
+            ),
+            GroupInitiative {
+                campaign,
+                encounter,
+                ids,
+                initiative,
+            } => (
+                *campaign,
+                *encounter,
+                format!(
+                    "Group initiative set to {initiative} for {} participants",
+                    ids.len()
+                ),
+                NoActor,
                 false,
             ),
             Health {
