@@ -2459,3 +2459,20 @@ test('draft equipment preview applies exact manual gear and AC without spending 
  const saved=await read(),newSheet=saved.characters[1].character;expect(saved.characters[0]).toEqual(original.characters[0]);expect(newSheet.inventory).toHaveLength(2);expect(newSheet.inventory[0]).toMatchObject({name:'Rope',quantity:2,weight_hundredths:500});expect(newSheet.combat.coins).toEqual(original.characters[0].character.combat.coins);
  await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Sable draft');expect(await read()).toEqual(saved);await context.setOffline(false);
 });
+
+test('draft spell choices use native class limits, explicit preparation and preserve unspent slots',async({page,context})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),original=await read();
+ await page.locator('#new-character-review summary').click();await page.locator('#draft-review-button').click();await expect(page.locator('#draft-spells-panel')).toBeHidden();
+ await page.locator('#name').fill('Draft wizard');await page.locator('#class').selectOption('wizard');await page.locator('#draft-review-button').click();
+ const commit=page.locator('#draft-create'),review=page.locator('#draft-spell-review'),status=page.locator('#draft-spell-status');
+ await expect(page.locator('#draft-spells-panel')).toBeVisible();await expect(page.locator('#draft-spell-hint')).toContainText('3 cantrips');
+ const choose=async name=>{await page.locator('#draft-spell-search').fill(name);await page.locator('#draft-spell-select').selectOption(name);await page.locator('#draft-spell-add').click();await expect(commit).toBeDisabled()};
+ for(const name of ['Light','Fire Bolt','Mage Hand','Minor Illusion'])await choose(name);
+ await review.click();await expect(status).toContainText('limit exceeded');await expect(commit).toBeDisabled();
+ await page.getByRole('button',{name:'Remove draft spell Minor Illusion',exact:true}).click();await choose('Magic Missile');await review.click();await expect(status).toContainText('1/');await expect(status).toContainText('3/3 cantrips');await expect(status).toContainText('2 slots remaining');await expect(commit).toBeEnabled();
+ const prior=await status.textContent();await review.click();await expect(status).toHaveText(prior);expect(await read()).toEqual(original);
+ await page.getByRole('button',{name:'Remove draft spell Fire Bolt',exact:true}).click();await expect(commit).toBeDisabled();await review.click();await expect(status).toContainText('2/3 cantrips');await expect(commit).toBeEnabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Draft wizard');
+ const saved=await read(),book=saved.characters[1].character.spellbook;expect(saved.characters[0]).toEqual(original.characters[0]);expect(book.entries.map(e=>e.name).sort()).toEqual(['Light','Mage Hand','Magic Missile']);expect(book.entries.every(e=>e.prepared)).toBe(true);expect(book.spent).toEqual([0,0,0,0,0,0,0,0,0]);expect(book.concentration).toBeNull();
+ await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Draft wizard');expect(await read()).toEqual(saved);await context.setOffline(false);
+});

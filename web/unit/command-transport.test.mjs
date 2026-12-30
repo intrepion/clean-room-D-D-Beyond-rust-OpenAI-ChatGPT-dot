@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {encodeCommand} from '../src/lib/command-transport.mjs';
+import {encodeCommand,ROOT_FIELDS17} from '../src/lib/command-transport.mjs';
 test('tags top-level and all known nested command domains without touching data',()=>{
  const character={name:'test',change:{operation:'literal'},spellbook:{entries:[]}};
  assert.deepEqual(encodeCommand({action:'inspect',character}),{inspect:{character}});
@@ -315,4 +315,26 @@ test('v16 transient journey, reward and snapshot HP records retain exact typed f
  }
  review.restore_hp=3;review.turn=null;
  assert.deepEqual(fixtures[2][1](encodeCommand(fixtures[2][0],16)),[1,2,3,4,5,1,null,4,5,8,3]);
+});
+test('v17 retains named legacy root fields but encodes exact ordered root payloads only',()=>{
+ const cases=[
+  {action:'roll',sides:20,count:1,bonus:3,mode:'normal',entropy:[19]},
+  {action:'travel',journey:{pace:'normal',unit:'hour',amount:1,terrain:'forest',road:false,arctic_gear:false,slower_traveler:false,travelers:[0,0,1,0,0,0]}},
+  {action:'create',name:'Fixture',class:'fighter',ancestry:'Human',background:'Sage',scores:[10,10,10,10,10,10]},
+  {action:'collection',collection:{version:1,next_id:1,characters:[]},change:{operation:'inspect'}},
+  {action:'player_journal',collection:{version:1,next_id:1,characters:[]},campaign:1,session:2,character:3},
+ ];
+ for(const cmd of cases){
+  const before=structuredClone(cmd),name=cmd.action;
+  const legacy=encodeCommand(cmd,16)[name];
+  assert.deepEqual(encodeCommand(cmd,17),{[name]:ROOT_FIELDS17[name].map(key=>legacy[key])},name);
+  assert.deepEqual(cmd,before);
+ }
+ const wire=encodeCommand(cases[3],17);assert.equal(wire.collection[1],'inspect');
+ assert.equal(encodeCommand({action:'rule_catalog'},17),'rule_catalog');
+ assert.deepEqual(encodeCommand({action:'unknown',extra:1},17),{unknown:{extra:1}});
+ assert.deepEqual(encodeCommand({action:'roll',extra:1},17),{roll:{extra:1}});
+ assert.deepEqual(encodeCommand({action:'roll',sides:20},17),{roll:[20,undefined,undefined,undefined,undefined]});
+ assert.deepEqual(encodeCommand({action:'roll',sides:20},18),{roll:{sides:20}});
+ assert.deepEqual(encodeCommand({action:'__proto__',extra:1},17),{['__proto__']:{extra:1}});
 });

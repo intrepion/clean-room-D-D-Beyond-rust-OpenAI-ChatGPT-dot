@@ -574,3 +574,31 @@ Optimized engine decreases from 851,526 to 845,851 bytes (5,675 bytes).
 Tagged encoding median 79.46 → 78.36 ms. These are local engine timings,
 not a general real-time or device performance claim. The 900,000 B WASM
 and 1,500,000 B offline payload caps remain unchanged.
+
+## Root command tuple transport (v0.107)
+
+Browser v17 turns the 31 named root command payloads into typed positional
+records, deriving both native named commands and compact WASM commands from
+one Rust declaration. Unit tags are unchanged. Native request names, all
+response/backup shapes and the previous JS codec versions remain unchanged.
+The exact native parity corpus exercises every named root command and rejects
+extra/missing positions, unknown fields, old wire payloads, duplicate tags and
+all previous nested malformed-record fixtures.
+
+Same Omarchy ARM64, stable Rust/web-release and pinned Binaryen flags.
+Serial three-trial median comparison with the v0.106 v16 engine using
+`--transient` and `--tagged`. All seven workload response digests match.
+
+| Workload | Requests | v16 input bytes | v17 input bytes | v16 ms | v17 ms |
+|---|---:|---:|---:|---:|---:|
+| Roll | 50,000 | 72 | 31 | 64.54 | 60.06 |
+| Campaign edit | 1,000 | 16,642 | 16,620 | 239.48 | 244.39 |
+| Journey | 10,000 | 83 | 73 | 21.70 | 21.84 |
+| Reward | 500 | 16,858 | 16,836 | 124.60 | 125.52 |
+| Snapshot HP | 500 | 16,834 | 16,812 | 105.06 | 106.80 |
+| Tagged campaign | 1,000 | 19,938 | 19,916 | 402.67 | 404.27 |
+
+Engine size decreases from 845,851 to 840,760 B (5,091 B saved);
+tagged encoding median 80.71 → 78.81 ms. This is a measured size/runtime
+trade-off, not a general speed claim: campaign benchmarks are slightly
+slower in this run. Existing payload budgets are unchanged.

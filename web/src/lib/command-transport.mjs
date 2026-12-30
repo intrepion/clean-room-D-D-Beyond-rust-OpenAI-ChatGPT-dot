@@ -1,5 +1,5 @@
 // Compact v2/v3 WASM tags commands; v4 additionally tags four data enums
-// at their exact schema locations; v5–v16 additionally use typed positional records.
+// at their exact schema locations; v5–v17 additionally use typed positional records.
 // Never change backup/response shapes or
 // mutate the caller's object. Unknown or malformed fields reach validation.
 function field(value,key,map){
@@ -195,6 +195,7 @@ function journey16(v){return tuple(v,[['pace'],['unit'],['amount'],['terrain'],[
 function snapshotHp16(v){return tuple(v,[['campaign'],['encounter'],['participant'],['member'],['character'],['round'],['turn',null],['snapshot_hp'],['sheet_hp'],['maximum'],['restore_hp',null]])}
 function grantReward16(v){return tuple(v,[['campaign'],['expected_id'],['title'],['loot'],['recipients'],['xp'],['coins']])}
 function collection15(v){return collection7(v,character14,campaigns15,library15,[1,1,[],[]])}
+export const ROOT_FIELDS17={"damage_preview":["damage_type","amount","resistant","vulnerable","immune"],"player_journal":["collection","campaign","session","character"],"player_handout":["collection","campaign","session","id","preview"],"player_map":["collection","campaign","map"],"player_snapshot":["collection","campaign","character_id"],"homebrew_export":["collection"],"travel":["journey"],"spellbook":["character","change"],"combat":["character","change"],"attack_roll":["character","index","mode","entropy"],"damage_roll":["character","index","critical","entropy"],"class_training":["character","skills"],"origin":["character","origin"],"clear_origin":["character"],"progression":["character","progression"],"subclass":["character","change"],"multiclass":["character","progression","secondary"],"advancement":["character","change"],"encounter_budget":["levels","xp"],"ability_budget":["mode","scores"],"collection":["collection","change"],"create":["name","class","ancestry","background","scores"],"update":["character","name","class","ancestry","background","scores"],"inspect":["character"],"hp":["character","delta"],"equipment":["character","armor","shield"],"skill":["character","index","enabled"],"add_item":["character","item"],"edit_item":["character","index","item"],"remove_item":["character","index"],"roll":["sides","count","bonus","mode","entropy"]};
 // Root character IDs (e.g. player_journal) are not Character records.
 export const CHARACTER_ACTIONS=['spellbook','combat','attack_roll','damage_roll','class_training','origin','clear_origin','progression','subclass','multiclass','advancement','update','inspect','hp','equipment','skill','add_item','edit_item','remove_item'];
 function adapt(fields,domain,name,version){
@@ -245,7 +246,7 @@ function adapt(fields,domain,name,version){
 function tag(value,key,domain,version){
  if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(value,key)||typeof value[key]!=='string')throw Error('Invalid '+domain+' command');
  const {[key]:name,...raw}=value;
- const fields=version===4||version===5||version===6||version===7||version===8||version===9||version===10||version===11||version===12||version===13||version===14||version===15||version===16?adapt(raw,domain,name,version):raw;
+ const fields=version===4||version===5||version===6||version===7||version===8||version===9||version===10||version===11||version===12||version===13||version===14||version===15||version===16||version===17?adapt(raw,domain,name,version):raw;
  // Transform only actual nested command fields, never arbitrary user data.
  if(domain==='root'&&['collection','combat','spellbook','subclass','advancement'].includes(name)&&Object.hasOwn(fields,'change')){
   fields.change=tag(fields.change,'operation',name,version);
@@ -254,6 +255,7 @@ function tag(value,key,domain,version){
  }else if(domain==='campaign'&&name==='vitality'&&Object.hasOwn(fields,'change')){
   fields.change=tag(fields.change,'operation','vitality',version);
  }
+ if(domain==='root'&&version===17&&Object.hasOwn(ROOT_FIELDS17,name)){const keys=ROOT_FIELDS17[name];return {[name]:Object.keys(fields).some(key=>!keys.includes(key))?fields:keys.map(key=>fields[key])}}
  return Object.keys(fields).length?{[name]:fields}:name;
 }
 export function encodeCommand(value,version=3){return tag(value,'action','root',version)}

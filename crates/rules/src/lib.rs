@@ -912,12 +912,32 @@ pub fn roll(
     Ok(Roll { dice, total })
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(
-    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
-    serde(tag = "action")
-)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+// Native named commands retain their original API and action tag. The
+// compact browser variant uses one typed positional payload per command.
+// Only this wire is versioned: persisted documents and responses are not.
+macro_rules! compact_root_command {
+    (pub enum $name:ident { $($variant:ident $({ $($field:ident: $ty:ty,)* })?,)* }) => {
+        #[derive(Debug)]
+        #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), derive(Deserialize), serde(tag = "action", rename_all = "snake_case", deny_unknown_fields))]
+        pub enum $name { $($variant $({ $($field: $ty,)* })?,)* }
+
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        #[derive(Deserialize)]
+        #[serde(rename_all = "snake_case", deny_unknown_fields)]
+        enum CompactCommand { $($variant $((($($ty,)*)))?,)* }
+
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let compact = CompactCommand::deserialize(d)?;
+                Ok(match compact {
+                    $(CompactCommand::$variant $((($($field,)*)))? => Self::$variant $({$($field,)*})?,)*
+                })
+            }
+        }
+    };
+}
+compact_root_command! {
 pub enum Command {
     DamagePreview {
         damage_type: combat::DamageType,
@@ -1071,6 +1091,7 @@ pub enum Command {
         mode: RollMode,
         entropy: Vec<u32>,
     },
+}
 }
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
