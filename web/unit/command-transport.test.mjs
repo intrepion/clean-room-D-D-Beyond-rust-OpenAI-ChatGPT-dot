@@ -225,3 +225,14 @@ test('v11 campaign profiles and wrappers have exact transient layouts and preser
  assert.deepEqual(previous[10],[record(6,npc)]);assert.deepEqual(previous[6][0][6],[record(3,handout,{shared:false})]);assert.deepEqual(collection,before);
  assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:collection}},11).collection.change.import_campaign.bundle[5][1][0],w);
 });
+
+test('v12 campaign auxiliary records use exact transient tuple paths, retain native object defaults and earlier versions',()=>{
+ const task={id:6,title:'Draw map',done:false},prep={agenda:'Secret',brief:'Public',tasks:[task]},party={id:7,name:'Guest',character_id:null},share={character_id:1,name:'Hero',xp:15,coins:[0,0,0,2,0]},reward={id:8,title:'Crossing',loot:'Original notes',shares:[share],reversed:false},recap={text:'Public note',revision:1},journal={member:7,notes:'Private notes',acknowledged:null},completion={notes:'Finished'},quest={id:9,profile:{name:'Quest',notes:'',reward:'',status:'open'},objectives:[task]};
+ const campaign={id:1,name:'Road',notes:'',encounters:[{id:2,name:'Bridge',round:1,turn:null,participants:[],completion}],sessions:[{id:3,date:'2026-12-30',title:'Road',notes:'',recap,journals:[journal]}],party:[party],prep,rewards:[reward],quests:[quest]};
+ const collection={version:1,next_id:1,characters:[],campaigns:{next_id:10,campaigns:[campaign]}},cmd={action:'collection',collection,change:{operation:'inspect'}},before=structuredClone(collection);
+ const wire=encodeCommand(cmd,12).collection.collection;assert.ok(Array.isArray(wire));const c=wire[5][1][0];
+ assert.deepEqual(c[5][0][9],['Finished',null]);assert.deepEqual(c[6][0][7],['Public note',1]);assert.deepEqual(c[6][0][8],[[7,'Private notes',null]]);assert.deepEqual(c[7],[[7,'Guest',null]]);assert.deepEqual(c[9],['Secret','Public',[[6,'Draw map',false]]]);assert.deepEqual(c[12][0][2],[[6,'Draw map',false]]);assert.deepEqual(c[14],[[8,'Crossing','Original notes',[[1,'Hero',15,[0,0,0,2,0]]],false]]);
+ const old=encodeCommand(cmd,11).collection.collection[5][1][0];assert.deepEqual(old[5][0][9],completion);assert.deepEqual(old[6][0][7],recap);assert.deepEqual(old[6][0][8],[journal]);assert.deepEqual(old[7],[party]);assert.deepEqual(old[9],prep);assert.deepEqual(old[12][0][2],[task]);assert.deepEqual(old[14],[reward]);assert.deepEqual(collection,before);
+ const malformed=structuredClone(collection);malformed.campaigns.campaigns[0].prep.unexpected=true;assert.deepEqual(encodeCommand({...cmd,collection:malformed},12).collection.collection[5][1][0][9],{...prep,tasks:[[6,'Draw map',false]],unexpected:true});
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:collection}},12).collection.change.import_campaign.bundle[5][1][0],c);
+});

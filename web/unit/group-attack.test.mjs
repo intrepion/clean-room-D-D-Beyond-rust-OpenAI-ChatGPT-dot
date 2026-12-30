@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupAttackReview,groupAttackDamagePlan} from '../src/lib/group-attack.mjs';
+import {groupAttackReview,groupAttackDamagePlan,groupAttackJournalPlan} from '../src/lib/group-attack.mjs';
 const enc=()=>({id:1,turn:2,participants:[{id:1,name:'Guard',ac:15,hp:10},{id:2,name:'Guard',ac:15,hp:9},{id:3,name:'Other',ac:10,hp:8},{id:4,name:'Mote',ac:12,hp:7}]});
 const t=(id,bonus='0',ac='15',mode='normal')=>({id,bonus,ac,mode});
 test('ordinary attacks keep exact natural dice and classify boundary, advantage, disadvantage and critical',()=>{
@@ -29,4 +29,13 @@ test('attack handoff copies exact reviewed hits and critical flags, excludes mis
  for(const args of [[null],[review,2],[review,1,null],[review,1,{...e,completion:{}}],[review,1,{...e,turn:4}],[review,1,e,[selected[1]]]])assert.equal(plan(...args),null);
  const misses=groupAttackReview(1,e,[t(1,'0','15')],()=>({dice:[1],total:1}));assert.equal(plan(misses,1,e,[t(1,'0','15')]),null);
  assert.deepEqual(review,before);assert.equal(calls,4);
+});
+
+test('private attack timeline entry includes misses, kept dice, AC and exact IDs, no damage',()=>{
+ const e={...enc(),round:3},selected=[t(1,'100'),t(2,'-100'),t(3,'2','15','advantage')],values=[{dice:[1],total:101},{dice:[20],total:-80},{dice:[7,13],total:15}];let calls=0;
+ const review=groupAttackReview(1,e,selected,()=>values[calls++]),session={id:12,events:[]},before=structuredClone(review);
+ const plan=(r=review,c=1,encounter=e,targets=selected,s=session)=>groupAttackJournalPlan(r,c,encounter,targets,s);
+ assert.deepEqual(plan(),{operation:'set_event',campaign:1,session:12,id:null,profile:{title:'Group attack review',world_time:'Round 3',notes:'Guard (#1) · normal [1] kept 1 +100 = 101 · miss vs AC 15\nGuard (#2) · normal [20] kept 20 -100 = -80 · critical vs AC 15\nOther (#3) · advantage [7, 13] kept 13 +2 = 15 · hit vs AC 15',quest:null,encounter:1}});
+ assert.equal(plan(null),null);assert.equal(plan(review,2),null);assert.equal(plan(review,1,{...e,round:4}),null);assert.equal(plan(review,1,e,selected,null),null);assert.equal(plan(review,1,e,selected,{id:12,events:Array(20).fill({})}),null);assert.equal(plan({...review,rows:[{...review.rows[0],name:'🐚'.repeat(512)}]}),null);
+ assert.equal(plan(review,1,e,selected,{id:13}).session,13);assert.deepEqual(review,before);assert.equal(calls,3);assert.deepEqual(session,{id:12,events:[]});
 });

@@ -105,9 +105,8 @@ fn validate_dm_pins(pins: &[DmPin]) -> Result<(), Error> {
     }
     Ok(())
 }
+compact_record! {
 /// Exact awards, not balance snapshots. Reversal subtracts only recorded deltas.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Reward {
     pub id: u32,
     pub title: String,
@@ -115,13 +114,14 @@ pub struct Reward {
     pub shares: Vec<RewardShare>,
     pub reversed: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct RewardShare {
     pub character_id: u32,
     pub name: String,
     pub xp: u32,
     pub coins: [u32; 5],
+}
 }
 impl Reward {
     fn validate(&self) -> Result<(), Error> {
@@ -219,19 +219,20 @@ pub struct Quest {
     pub objectives: Vec<PrepTask>,
 }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
+compact_record! {
+#[derive(Default)]
 pub struct Preparation {
     pub agenda: String,
     pub brief: String,
     pub tasks: Vec<PrepTask>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct PrepTask {
     pub id: u32,
     pub title: String,
     pub done: bool,
+}
 }
 
 compact_record! {
@@ -253,12 +254,12 @@ pub struct Companion {
     pub profile: CompanionProfile,
 }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct PartyMember {
     pub id: u32,
     pub name: String,
     pub character_id: Option<u32>,
+}
 }
 compact_record! {
 pub struct Session {
@@ -278,18 +279,18 @@ pub struct Session {
     pub journals: Vec<JournalEntry>,
 }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct PlayerRecap {
     pub text: String,
     pub revision: u32,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct JournalEntry {
     pub member: u32,
     pub notes: String,
     pub acknowledged: Option<u32>,
+}
 }
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct PlayerJournal {
@@ -477,12 +478,12 @@ pub struct EncounterEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp_ms: Option<u64>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct EncounterCompletion {
     pub notes: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp_ms: Option<u64>,
+}
 }
 fn valid_timestamp(value: Option<u64>) -> bool {
     value.is_none_or(|ms| ms <= MAX_TIMESTAMP)

@@ -443,3 +443,24 @@ and wrapper layouts), full coverage gates and actual v0.10 offline migration
 passed. Standard medians 63.65/244.33 ms. Tagged baseline/current medians
 63.69/65.59 ms roll, 319.76/317.11 ms populated campaign,
 40.98/45.22 ms encoding, identical response digests.
+
+## Auxiliary campaign records (v0.92)
+
+Isolated exact v0.91 baseline 877,478 B → 868,252 B (9,226 B saved).
+Transient v12 positional encoding for party membership, preparation and
+objectives, rewards and shares, recaps and private journals, encounter
+completion. Native saved/response object layouts remain unchanged and prior
+transport adapters remain intact. Tagged workload now populates these
+records through native operations. Exact tagged response digests match.
+Warm baseline/candidate medians: 65.16/65.17 ms (50,000 rolls),
+332.04/327.21 ms (1,000 populated campaign edits), 49.60/52.89 ms
+(1,000 request encodings). Adopt for measured size savings, not a general
+speed claim, subject to final native, malformed tuple, browser and upgrade
+gates.
+
+Final v0.92: 868,252 B WASM, 1,486,916 B offline payload; 114/114
+browser tests on both paths, exact native/compact auxiliary parity,
+coverage gates and actual v0.10 offline migration passed. Standard
+medians 63.86/245.00 ms. Tagged baseline/current medians 65.73/66.14 ms
+roll, 335.33/334.38 ms populated campaign, 48.41/53.15 ms encoding;
+identical response digests.

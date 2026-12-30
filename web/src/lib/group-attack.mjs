@@ -21,8 +21,21 @@ export function groupAttackReview(campaign,e,targets,roll){
 
 // Transfer adjudicated hits, never damage amounts. Critical only selects the
 // existing native death-save treatment; the GM rolls actual damage separately.
-export function groupAttackDamagePlan(review,campaign,e,targets){
+function currentGroupAttackReview(review,campaign,e,targets){
  if(!review||!e||e.completion||review.signature!==JSON.stringify([campaign,e,targets]))return null;
+ return review;
+}
+export function groupAttackDamagePlan(review,campaign,e,targets){
+ if(!currentGroupAttackReview(review,campaign,e,targets))return null;
  const rows=review.rows.filter(r=>r.outcome==='hit'||r.outcome==='critical').map(r=>({id:r.id,outcome:'full',critical:r.outcome==='critical'}));
  return rows.length?rows:null;
+}
+
+
+// Only an explicitly selected private session, never an automatic combat log.
+export function groupAttackJournalPlan(review,campaign,e,targets,session){
+ if(!currentGroupAttackReview(review,campaign,e,targets)||!session||(session.events??[]).length>=20)return null;
+ const notes=review.rows.map(row=>row.name+' (#'+row.id+') · '+row.mode+' ['+row.dice.join(', ')+'] kept '+row.natural+' '+(row.bonus>=0?'+':'')+row.bonus+' = '+row.total+' · '+row.outcome+' vs AC '+row.ac).join('\n');
+ if(new TextEncoder().encode(notes).length>2048)return null;
+ return {operation:'set_event',campaign,session:session.id,id:null,profile:{title:'Group attack review',world_time:'Round '+e.round,notes,quest:null,encounter:e.id}};
 }

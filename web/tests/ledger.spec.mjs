@@ -2245,3 +2245,22 @@ test('ordinary attack hits copy into a fresh separate damage draft with critical
  await apply.click();expect((await read()).campaigns.campaigns[0].encounters[0].participants.map(p=>p.hp)).toEqual([20,11,15,20]);await expect(copy).toBeDisabled();await undo.click();expect((await read()).campaigns.campaigns[0].encounters[0].participants.map(p=>p.hp)).toEqual([20,20,20,20]);
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await attacks.locator('summary').click();await expect(copy).toBeDisabled();
 });
+
+test('reviewed attacks append a private timeline event including misses and kept dice without damage',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Private attacks');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ for(const [day,name] of [['2026-12-29','First session'],['2026-12-30','Second session']]){await page.locator('#session-date').fill(day);await page.locator('#session-title').fill(name);await page.getByRole('button',{name:'Add session'}).click()}
+ await page.locator('#encounter-name').fill('Crossing');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative] of [['PRIVATE-guard','20'],['PRIVATE-guard','10']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.locator('#participant-ac').fill('15');await page.getByRole('button',{name:'Add participant'}).click()}
+ await page.locator('#encounter-start').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),campaign=before.campaigns.campaigns[0],enc=campaign.encounters[0],[a,b]=enc.participants.map(p=>p.id),session=campaign.sessions.find(s=>s.title==='Second session'),panel=page.locator('#group-attack-panel'),record=page.locator('#group-attack-record'),choice=page.locator('#group-attack-session');
+ await panel.locator('summary').click();await expect(record).toBeDisabled();await page.getByRole('checkbox',{name:'Attack target PRIVATE-guard (#'+a+')',exact:true}).check();await page.getByRole('checkbox',{name:'Attack target PRIVATE-guard (#'+b+')',exact:true}).check();
+ await page.getByRole('combobox',{name:'Attack roll mode for PRIVATE-guard (#'+b+')',exact:true}).selectOption('advantage');
+ await page.evaluate(()=>{window.journalAttackCalls=0;crypto.getRandomValues=a=>{a.set([[0],[6,19]][window.journalAttackCalls++]);return a}});
+ await page.locator('#group-attack-review').click();await expect(record).toBeDisabled();await choice.selectOption(String(session.id));await expect(record).toBeEnabled();expect(await read()).toEqual(before);
+ await record.click();await expect(record).toBeDisabled();const after=await read(),updated=after.campaigns.campaigns[0],saved=updated.sessions.find(s=>s.id===session.id);
+ expect(saved.events).toHaveLength(1);expect(saved.events[0].profile).toEqual({title:'Group attack review',world_time:'Round '+enc.round,notes:'PRIVATE-guard (#'+a+') · normal [1] kept 1 +0 = 1 · miss vs AC 15\nPRIVATE-guard (#'+b+') · advantage [7, 20] kept 20 +0 = 20 · critical vs AC 15',quest:null,encounter:enc.id});
+ expect(updated.encounters).toEqual(campaign.encounters);expect(updated.sessions.find(s=>s.id!==session.id)).toEqual(campaign.sessions.find(s=>s.id!==session.id));expect(after.characters).toEqual(before.characters);expect(await page.evaluate(()=>window.journalAttackCalls)).toBe(2);
+ await page.locator('#player-preview-toggle').click();const player=await page.locator('#player-preview').textContent();expect(player).not.toContain('PRIVATE-guard');expect(player).not.toContain('Group attack review');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();expect(await read()).toEqual(after);await panel.locator('summary').click();await expect(record).toBeDisabled();
+});

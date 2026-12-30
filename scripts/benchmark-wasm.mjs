@@ -9,7 +9,7 @@ if(!paths.length)throw Error('Usage: node scripts/benchmark-wasm.mjs [--tagged] 
 async function load(path){
  const bytes=await readFile(path);const {instance:{exports:e}}=await WebAssembly.instantiate(bytes);
  function run(input){const p=e.wl_input(input.length);if(!p)throw Error('Oversized input');new Uint8Array(e.memory.buffer,p,input.length).set(input);const out=e.wl_execute();return new Uint8Array(e.memory.buffer,out,e.wl_output_len());}
- const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
+ const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11,12].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
  function command(x){const result=JSON.parse(dec.decode(run(wire(x))));if(result.kind==='error')throw Error(result.error);return result;}
  const hero=command({action:'create',name:'Mira Thorn',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
  let c=command({action:'collection',collection:{version:1,active:null,next_id:1,characters:[]},change:{operation:'inspect'}}).view.collection;
@@ -36,6 +36,16 @@ async function load(path){
   campaign({operation:'set_handout',campaign:1,session,id:null,profile:{title:'Ticket',body:'Ferry passage',private_notes:'A clue'}});
   campaign({operation:'set_scene',campaign:1,session,id:null,profile:{title:'Ferry',minutes:20,notes:'Private beat',encounter:null}});
   campaign({operation:'set_event',campaign:1,session,id:null,profile:{title:'Board',world_time:'Dawn',notes:'Private event',quest:null,encounter:null}});
+  const quest=c.campaigns.campaigns[0].quests[0].id;
+  campaign({operation:'set_objective',campaign:1,quest,id:null,title:'Find the ferry',done:false});
+  campaign({operation:'set_player_recap',campaign:1,session,text:'Public recap'});
+  campaign({operation:'set_player_journal',campaign:1,session,character:1,notes:'Private journal'});
+  campaign({operation:'acknowledge_player_recap',campaign:1,session,character:1,revision:1});
+  campaign({operation:'add_encounter',campaign:1,name:'Completed encounter'});
+  const encounter=c.campaigns.campaigns[0].encounters[0].id;
+  campaign({operation:'finish_encounter',campaign:1,encounter,notes:'Safely crossed'});
+  change({operation:'grant_reward',grant:{campaign:1,expected_id:c.campaigns.next_id,title:'Crossing reward',loot:'Original notes',recipients:[1],xp:15,coins:[0,0,0,2,0]}});
+
 
  }
  const id=c.campaigns.campaigns[0].prep.tasks[0].id;
