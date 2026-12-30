@@ -342,3 +342,34 @@ test('encounter templates and fresh copies preserve combat snapshots and reset o
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await page.getByText('Reusable encounter templates',{exact:true}).click();await expect(page.locator('#enc-template-preview')).toContainText('Wolf');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete template',exact:true}).click();await expect(page.locator('#enc-template-preview')).toHaveText('No templates saved.');await expect(page.locator('#encounter-select option')).toHaveCount(3)}finally{await context.setOffline(false)}
 });
+
+test('encounter XP budget uses mixed party levels and never hides unknown hostility',async({page,context})=>{
+ await create(page);
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.getByRole('button',{name:'Link adventurer'}).click();
+ await page.locator('#party-custom-name').fill('Guest');await page.getByRole('button',{name:'Add guest or NPC'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ await expect(page.locator('#budget-levels')).toHaveValue('1');await expect(page.locator('#budget-party-note')).toContainText('1 unlinked roster entries omitted');
+ await page.locator('#budget-levels').fill('1,1,1,1');
+ await page.locator('#creature-search').fill('Zombie');await page.locator('#creature-select').selectOption('Zombie');await page.getByRole('button',{name:'Use creature stats'}).click();
+ await expect(page.locator('#participant-xp')).toHaveValue('50');await page.getByRole('button',{name:'Add participant'}).click();
+ await expect(page.locator('#budget-result')).toContainText('Within low budget · total 50 XP. Low 200 XP (150 XP left) · Moderate 300 XP (250 XP left) · High 400 XP (350 XP left)');
+ await page.getByRole('button',{name:'Use character snapshot'}).click();await expect(page.locator('#participant-xp')).toHaveValue('0');await page.getByRole('button',{name:'Add participant'}).click();
+ await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill('Unknown foe');await page.getByRole('button',{name:'Add participant'}).click();
+ await expect(page.locator('#budget-result')).toContainText('Incomplete: 1 participant(s) lack XP · known subtotal 50 XP');
+ const xp=page.getByRole('spinbutton',{name:'Hostile XP for Unknown foe'});
+ await xp.fill('300');await xp.press('Tab');
+ await expect(page.locator('#budget-result')).toContainText('Within high budget · total 350 XP');
+ await page.locator('#budget-levels').fill('1,3');await expect(page.locator('#budget-result')).toContainText('Within high budget · total 350 XP. Low 200 XP (150 XP over) · Moderate 300 XP (50 XP over) · High 500 XP (150 XP left)');
+ await page.locator('#budget-levels').fill('21');await expect(page.locator('#budget-result')).toContainText('Party levels must be 1–20');
+ await page.locator('#budget-levels').fill('1,no');await expect(page.locator('#budget-result')).toContainText('Enter 1–10 comma-separated levels');
+ await page.getByRole('button',{name:'Use linked party levels'}).click();await expect(page.locator('#budget-result')).toContainText('Above high budget · total 350 XP');
+ await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.getByRole('button',{name:'Save as template'}).click();
+ await page.getByText('Reusable encounter templates',{exact:true}).click();await page.getByRole('button',{name:'Create from template'}).click();
+ await expect(xp).toHaveValue('300');await expect(page.getByRole('spinbutton',{name:'Hostile XP for Mira Thorn'})).toHaveValue('0');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#budget-result')).toContainText('Above high budget · total 350 XP');
+  await expect(xp).toHaveValue('300');await xp.fill('');await xp.press('Tab');await expect(page.locator('#budget-result')).toContainText('Incomplete: 1 participant(s) lack XP');
+ }finally{await context.setOffline(false)}
+});

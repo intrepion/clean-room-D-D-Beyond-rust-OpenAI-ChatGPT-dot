@@ -458,6 +458,7 @@ fn maximum_collection_payload_fits_protocol() {
                             max_hp: 10000,
                             hp: 10000,
                             initiative: 100,
+                            xp: None,
                         })
                         .collect(),
                 })

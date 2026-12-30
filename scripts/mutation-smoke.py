@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","encounter mixed-level XP sums","*total += amount;","*total = amount;"),
+ ("campaign.rs","unknown XP never gives a complete estimate","if unknown > 0 {","if unknown > 1 {"),
+ ("campaign.rs","encounter high budget boundary","known_xp <= targets[2]","known_xp < targets[2]"),
  ("campaign.rs","template capacity","c.templates.len() > 12","c.templates.len() > 13"),
  ("campaign.rs","fresh encounter restores HP","p.id = next.allocate()?;\n                    p.hp = p.max_hp;","p.id = next.allocate()?;"),
  ("campaign.rs","reset clears active turn","e.round = 1;\n                e.turn = None;","e.round = 1;"),

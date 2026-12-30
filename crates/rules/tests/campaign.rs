@@ -1153,3 +1153,134 @@ fn reusable_encounter_templates_never_change_original_fight() {
         c
     );
 }
+
+#[test]
+fn encounter_budget_uses_2024_per_character_xp_without_multipliers() {
+    use wayfarer_rules::execute_json;
+    let request = |levels: Value, xp: Value| -> Value {
+        serde_json::from_slice(&execute_json(
+            &serde_json::to_vec(&json!({"action":"encounter_budget","levels":levels,"xp":xp}))
+                .unwrap(),
+        ))
+        .unwrap()
+    };
+    let table = [
+        [50, 75, 100],
+        [100, 150, 200],
+        [150, 225, 400],
+        [250, 375, 500],
+        [500, 750, 1100],
+        [600, 1000, 1400],
+        [750, 1300, 1700],
+        [1000, 1700, 2100],
+        [1300, 2000, 2600],
+        [1600, 2300, 3100],
+        [1900, 2900, 4100],
+        [2200, 3700, 4700],
+        [2600, 4200, 5400],
+        [2900, 4900, 6200],
+        [3300, 5400, 7800],
+        [3800, 6100, 9800],
+        [4500, 7200, 11700],
+        [5000, 8700, 14200],
+        [5500, 10700, 17200],
+        [6400, 13200, 22000],
+    ];
+    for (i, expected) in table.iter().enumerate() {
+        let r = request(json!([i + 1]), json!([]));
+        assert_eq!(r["budget"]["targets"], json!(expected));
+    }
+    for (xp, band) in [
+        (150, "Within low budget"),
+        (200, "Within low budget"),
+        (201, "Within moderate budget"),
+        (300, "Within moderate budget"),
+        (301, "Within high budget"),
+        (400, "Within high budget"),
+        (401, "Above high budget"),
+    ] {
+        let r = request(json!([1, 1, 1, 1]), json!([xp - 100, 50, 50, 0]));
+        assert_eq!(
+            r,
+            json!({"kind":"encounter_budget","budget":{"targets":[200,300,400],"known_xp":xp,"unknown":0,"band":band}})
+        );
+    }
+    assert_eq!(
+        request(json!([3, 3, 3, 3, 3]), json!([1125]))["budget"]["targets"],
+        json!([750, 1125, 2000])
+    );
+    let r = request(json!([1, 3, 20]), json!([50, null, 0]));
+    assert_eq!(
+        r["budget"],
+        json!({"targets":[6600,13500,22500],"known_xp":50,"unknown":1,"band":null})
+    );
+    for (levels, xp) in [
+        (json!([]), json!([])),
+        (json!(vec![1; 11]), json!([])),
+        (json!([0]), json!([])),
+        (json!([21]), json!([])),
+        (json!([1]), json!(vec![0; 31])),
+        (json!([1]), json!([1000001])),
+    ] {
+        assert_eq!(request(levels, xp)["kind"], "error");
+    }
+    assert_eq!(
+        request(json!(vec![20; 10]), json!(vec![1000000; 30]))["budget"]["known_xp"],
+        30000000
+    );
+}
+
+#[test]
+fn participant_xp_is_optional_validated_and_copied() {
+    let mut c = setup();
+    apply(&mut c, participant("Legacy", 10));
+    assert_eq!(c.campaigns[0].encounters[0].participants[0].xp, None);
+    assert!(
+        serde_json::to_value(&c)
+            .unwrap()
+            .pointer("/campaigns/0/encounters/0/participants/0/xp")
+            .is_none()
+    );
+    let mut invalid = participant("Bad", 9);
+    invalid["xp"] = json!(1000001);
+    reject(&mut c, invalid);
+    let mut creature = participant("Threat", 9);
+    creature["xp"] = json!(50);
+    apply(&mut c, creature);
+    let set = |id, xp| json!({"operation":"set_xp","campaign":1,"encounter":2,"id":id,"xp":xp});
+    reject(&mut c, set(999, json!(0)));
+    reject(&mut c, set(3, json!(1000001)));
+    apply(&mut c, set(3, json!(0)));
+    apply(&mut c, set(4, json!(200)));
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Snapshot"}),
+    );
+    let template = &c.campaigns[0].templates[0];
+    assert_eq!(
+        template
+            .participants
+            .iter()
+            .map(|p| p.xp)
+            .collect::<Vec<_>>(),
+        vec![Some(0), Some(200)]
+    );
+    let id = template.id;
+    apply(&mut c, set(4, Value::Null));
+    assert_eq!(c.campaigns[0].encounters[0].participants[1].xp, None);
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":id,"from_template":true,"to_template":false,"name":"Rematch"}),
+    );
+    assert_eq!(c.campaigns[0].encounters[1].participants[1].xp, Some(200));
+    let encoded = serde_json::to_string(&c).unwrap();
+    assert_eq!(serde_json::from_str::<Campaigns>(&encoded).unwrap(), c);
+    let mut corrupted = serde_json::to_value(&c).unwrap();
+    corrupted["campaigns"][0]["templates"][0]["participants"][0]["xp"] = json!(1000001);
+    assert!(
+        serde_json::from_value::<Campaigns>(corrupted)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+}

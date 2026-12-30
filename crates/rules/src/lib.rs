@@ -487,6 +487,10 @@ pub enum Command {
         character: Character,
         progression: progression::Progression,
     },
+    EncounterBudget {
+        levels: Vec<u8>,
+        xp: Vec<Option<u32>>,
+    },
     AbilityBudget {
         mode: progression::AbilityMode,
         scores: [u8; 6],
@@ -554,6 +558,9 @@ pub enum Response {
     },
     WeaponCatalog {
         weapons: &'static [combat::WeaponDef],
+    },
+    EncounterBudget {
+        budget: campaign::EncounterBudget,
     },
     Budget {
         budget: progression::Budget,
@@ -646,6 +653,9 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             character.set_progression(progression)?;
             sheet(character)
         }
+        Command::EncounterBudget { levels, xp } => Ok(Response::EncounterBudget {
+            budget: campaign::encounter_budget(&levels, &xp)?,
+        }),
         Command::AbilityBudget { mode, scores } => Ok(Response::Budget {
             budget: progression::ability_budget(mode, scores)?,
         }),

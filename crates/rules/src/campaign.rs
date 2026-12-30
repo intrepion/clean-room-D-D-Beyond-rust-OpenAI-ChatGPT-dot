@@ -208,6 +208,8 @@ pub struct Participant {
     pub hp: u16,
     pub initiative: i16,
     pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xp: Option<u32>,
 }
 fn order(p: &Participant) -> (std::cmp::Reverse<i16>, u32) {
     (std::cmp::Reverse(p.initiative), p.id)
@@ -394,6 +396,7 @@ impl Campaigns {
                         || !(1..=10000).contains(&p.max_hp)
                         || p.hp > p.max_hp
                         || !(-100..=100).contains(&p.initiative)
+                        || p.xp.is_some_and(|xp| xp > MAX_THREAT_XP)
                     {
                         return Err(Error::Invalid("Invalid participant"));
                     }
@@ -897,6 +900,7 @@ impl Campaigns {
                 hp,
                 initiative,
                 source,
+                xp,
             } => {
                 let id = next.allocate()?;
                 let e = next.encounter(campaign, encounter)?;
@@ -908,8 +912,22 @@ impl Campaigns {
                     hp,
                     initiative,
                     source,
+                    xp,
                 });
                 e.sort();
+            }
+            Change::SetXp {
+                campaign,
+                encounter,
+                id,
+                xp,
+            } => {
+                next.encounter(campaign, encounter)?
+                    .participants
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .ok_or(Error::Invalid("Unknown participant"))?
+                    .xp = xp;
             }
             Change::Initiative {
                 campaign,
@@ -1128,6 +1146,14 @@ pub enum Change {
         hp: u16,
         initiative: i16,
         source: String,
+        #[serde(default)]
+        xp: Option<u32>,
+    },
+    SetXp {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+        xp: Option<u32>,
     },
     Initiative {
         campaign: u32,
@@ -1154,4 +1180,81 @@ pub enum Change {
         campaign: u32,
         encounter: u32,
     },
+}
+
+// SRD 5.2.1, Combat Encounters, XP budget per character (level 1–20).
+const MAX_THREAT_XP: u32 = 1_000_000;
+const XP_TARGETS: [[u32; 3]; 20] = [
+    [50, 75, 100],
+    [100, 150, 200],
+    [150, 225, 400],
+    [250, 375, 500],
+    [500, 750, 1100],
+    [600, 1000, 1400],
+    [750, 1300, 1700],
+    [1000, 1700, 2100],
+    [1300, 2000, 2600],
+    [1600, 2300, 3100],
+    [1900, 2900, 4100],
+    [2200, 3700, 4700],
+    [2600, 4200, 5400],
+    [2900, 4900, 6200],
+    [3300, 5400, 7800],
+    [3800, 6100, 9800],
+    [4500, 7200, 11700],
+    [5000, 8700, 14200],
+    [5500, 10700, 17200],
+    [6400, 13200, 22000],
+];
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct EncounterBudget {
+    pub targets: [u32; 3],
+    pub known_xp: u32,
+    pub unknown: usize,
+    pub band: Option<&'static str>,
+}
+pub fn encounter_budget(levels: &[u8], xp: &[Option<u32>]) -> Result<EncounterBudget, Error> {
+    if levels.is_empty() || levels.len() > 10 || xp.len() > 30 {
+        return Err(Error::Invalid(
+            "Use 1–10 party levels and up to 30 participants",
+        ));
+    }
+    let mut targets = [0; 3];
+    for &level in levels {
+        if !(1..=20).contains(&level) {
+            return Err(Error::Invalid("Party levels must be 1–20"));
+        }
+        for (total, amount) in targets.iter_mut().zip(XP_TARGETS[usize::from(level) - 1]) {
+            *total += amount;
+        }
+    }
+    let mut known_xp = 0;
+    let mut unknown = 0;
+    for value in xp {
+        if let Some(value) = value {
+            if *value > MAX_THREAT_XP {
+                return Err(Error::Invalid("Participant XP exceeds limit"));
+            }
+            known_xp += value;
+        } else {
+            unknown += 1;
+        }
+    }
+    let band = if unknown > 0 {
+        None
+    } else if known_xp <= targets[0] {
+        Some("Within low budget")
+    } else if known_xp <= targets[1] {
+        Some("Within moderate budget")
+    } else if known_xp <= targets[2] {
+        Some("Within high budget")
+    } else {
+        Some("Above high budget")
+    };
+    Ok(EncounterBudget {
+        targets,
+        known_xp,
+        unknown,
+        band,
+    })
 }
