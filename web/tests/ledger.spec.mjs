@@ -32,3 +32,24 @@ test('mobile layout no horizontal overflow and keyboard form',async({page})=>{
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
  await page.locator('#name').fill('New Wanderer');await page.locator('#name').press('Enter');await expect(page.locator('#sheet-name')).toHaveText('New Wanderer');
 });
+test('character collection switches independently, duplicates and deletes',async({page})=>{
+ await create(page);await page.getByRole('button',{name:'Take one damage'}).click();
+ await page.locator('#name').fill('Second');await page.getByRole('button',{name:'Save as new'}).click();await expect(page.locator('#sheet-name')).toHaveText('Second');await expect(page.locator('#hp')).toHaveText('11 / 11');
+ await page.locator('#roster').selectOption('1');await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');await expect(page.locator('#hp')).toHaveText('10 / 11');
+ await page.getByRole('button',{name:'Duplicate character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn (copy)');await expect(page.locator('#roster option')).toHaveCount(3);await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn (copy)');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete character'}).click();await expect(page.locator('#roster option')).toHaveCount(2);await expect(page.locator('#sheet-name')).toHaveText('Second');await page.locator('#roster').selectOption('1');await expect(page.locator('#hp')).toHaveText('10 / 11');
+});
+test('legacy single-character migration, empty collection does not resurrect',async({page})=>{
+ const old={version:1,name:'Old adventurer',class:'rogue',ancestry:'Human',background:'Wanderer',scores:[15,14,13,12,10,8],proficient:Array(18).fill(false),armor:'leather',shield:false,hp:3,inventory:[{name:'Rope',quantity:2}]};
+ await page.addInitScript(doc=>{if(localStorage.getItem('wayfarer:character:v1')===null)localStorage.setItem('wayfarer:character:v1',JSON.stringify(doc))},old);
+ await page.goto('./');await expect(page.locator('#sheet-name')).toHaveText('Old adventurer');await expect(page.locator('#hp')).toHaveText('3 / 9');await expect(page.locator('#inventory')).toContainText('Rope × 2');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Your adventurer');await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Your adventurer');await expect(page.locator('#roster')).toBeDisabled();expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters)).toEqual([]);
+});
+test('collection backup restore and invalid backup is atomic',async({page})=>{
+ await create(page);await page.getByRole('button',{name:'Duplicate character'}).click();await expect(page.locator('#roster option')).toHaveCount(2);
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export collection'}).click();const download=await pending;const stream=await download.createReadStream();const parts=[];for await(const part of stream)parts.push(part);const backup=JSON.parse(Buffer.concat(parts));expect(backup.characters.length).toBe(2);
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete character'}).click();await expect(page.locator('#roster option')).toHaveCount(1);
+ page.once('dialog',d=>d.accept());await page.locator('#import-collection').setInputFiles({name:'collection.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});await expect(page.locator('#roster option')).toHaveCount(2);await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn (copy)');
+ backup.characters[1].id=backup.characters[0].id;
+ await page.locator('#import-collection').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});await expect(page.locator('#status')).toContainText('duplicate');await expect(page.locator('#roster option')).toHaveCount(2);
+});
