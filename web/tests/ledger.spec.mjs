@@ -876,3 +876,42 @@ test('replacing a collection resets unsaved rest and downtime drafts even for re
  await expect(page.locator('#campaign-select option:checked')).toHaveText('Imported road');
  await expect(page.locator('#party-rest-kind')).toHaveValue('short');await expect(page.locator('#party-rest-session')).toHaveValue('');await expect(page.locator('#party-rest-time')).toHaveValue('');await expect(page.locator('#downtime-title')).toHaveValue('');
 });
+
+test('exploration estimates canonical travel distances, terrain, supplies and manual watch logs offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.getByRole('button',{name:'Link adventurer'}).click();
+ await page.locator('#party-custom-name').fill('Arin');await page.getByRole('button',{name:'Add guest or NPC'}).click();
+ await page.locator('#session-date').fill('2026-12-29');await page.locator('#session-title').fill('Road camp');await page.getByRole('button',{name:'Add session'}).click();
+ await page.locator('#exploration-panel summary').click();
+ await page.locator('#travel-terrain').selectOption('forest');await page.locator('#travel-pace').selectOption('fast');
+ await expect(page.locator('#travel-preview')).toContainText('Pace exceeds terrain');await expect(page.getByRole('button',{name:'Record journey'})).toBeDisabled();
+ await page.locator('#travel-road').check();await page.locator('#travel-amount').fill('2');await page.locator('.travel-size').nth(2).fill('2');
+ await expect(page.locator('#travel-preview')).toContainText('2 days at fast pace: 60 miles');await expect(page.locator('#travel-preview')).toContainText('Navigation DC 15');await expect(page.locator('#travel-preview')).toContainText('4 lb food, 4 gal water');
+ await page.locator('#travel-unit').selectOption('hour');await page.locator('#travel-amount').fill('10');
+ await expect(page.locator('#travel-preview')).toContainText('10 hours at fast pace: 40 miles');await expect(page.locator('#travel-preview')).toContainText('Constitution saves DC 11, 12');
+ await page.locator('#travel-slowed').check();await expect(page.getByRole('button',{name:'Record journey'})).toBeDisabled();await page.locator('#travel-pace').selectOption('slow');
+ await expect(page.locator('#travel-preview')).toContainText('20 miles · maximum slow pace');await expect(page.locator('#travel-pace-effect')).toContainText('Advantage');
+ await page.locator('#travel-watch-1').selectOption({label:'Mira Thorn'});await page.locator('#travel-watch-2').selectOption({label:'Mira Thorn'});await expect(page.locator('#travel-watch-warning')).toContainText('more than one watch');
+ await page.locator('#travel-watch-2').selectOption({label:'Arin'});
+ await page.locator('#travel-title').fill('Forest road');await page.locator('#travel-time').fill('Day 3, dusk');await page.locator('#travel-notes').fill('Refilled water. GM resolved two saves.');
+ const character=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters[0].character);
+ await page.getByRole('button',{name:'Record journey'}).click();
+ await expect(page.locator('#timeline-list')).toContainText('Journey: Forest road');await expect(page.locator('#timeline-list')).toContainText('Watch 1: Mira Thorn');await expect(page.locator('#timeline-list')).toContainText('Watch 2: Arin');await expect(page.locator('#timeline-list')).toContainText('Refilled water');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters[0].character)).toEqual(character);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#timeline-list')).toContainText('10 hours at slow pace: 20 miles');await page.locator('#exploration-panel summary').click();await page.locator('#travel-terrain').selectOption('arctic');await page.locator('#travel-pace').selectOption('fast');await expect(page.locator('#travel-preview')).toContainText('Pace exceeds terrain');await page.locator('#travel-gear').check();await expect(page.locator('#travel-preview')).toContainText('30 miles');}finally{await context.setOffline(false)}
+});
+
+test('content-addressed compact catalog is cached and all four reference families remain accessible offline',async({page,context})=>{
+ await create(page);await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await expect(page.locator('#offline-status')).toContainText('offline ready');
+ const catalogPaths=await page.evaluate(async()=>{const all=await caches.keys();const keys=await(await caches.open(all.find(k=>k.startsWith('wayfarer-')))).keys();return keys.map(r=>new URL(r.url).pathname).filter(p=>/catalog-[a-f0-9]{20}\.json\.gz$/.test(p))});
+ expect(catalogPaths).toHaveLength(1);
+ await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await page.locator('#subclass-panel summary').click();await page.locator('#subclass-reference').selectOption('evoker');await expect(page.locator('#subclass-features')).toContainText('Overchannel');
+  await page.locator('#reference-kind').selectOption('rule');await page.locator('#reference-search').fill('Concentration');await page.getByRole('button',{name:'Open reference Concentration',exact:true}).click();await expect(page.locator('#reference-body')).toContainText('Constitution save');await page.getByRole('button',{name:'Bookmark',exact:true}).click();
+  await page.locator('#reference-kind').selectOption('spell');await page.locator('#reference-search').fill('Fireball');await page.getByRole('button',{name:'Open reference Fireball',exact:true}).click();await expect(page.locator('#reference-body')).toContainText('8d6 Fire damage');
+  await page.locator('#weapon').selectOption({label:'Longsword'});await page.getByRole('button',{name:'Add attack'}).click();await expect(page.locator('#attack-list')).toContainText('Longsword');
+ }finally{await context.setOffline(false)}
+});

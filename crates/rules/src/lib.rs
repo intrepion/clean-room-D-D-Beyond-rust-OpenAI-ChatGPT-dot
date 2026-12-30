@@ -5,6 +5,7 @@ pub mod campaign;
 pub mod collection;
 pub mod combat;
 mod creature_names;
+pub mod exploration;
 pub mod library;
 pub mod origin;
 pub mod progression;
@@ -612,6 +613,9 @@ pub fn roll(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Travel {
+        journey: exploration::Journey,
+    },
     RuleCatalog,
     SpellCatalog,
     Spellbook {
@@ -732,15 +736,22 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    Travel {
+        plan: exploration::Plan,
+    },
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     SubclassCatalog {
         subclasses: &'static [subclasses::Definition],
     },
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     RuleCatalog {
         rules: &'static [library::Rule],
     },
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     SpellCatalog {
         spells: &'static [spellcasting::SpellDef],
     },
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     WeaponCatalog {
         weapons: &'static [combat::WeaponDef],
     },
@@ -768,6 +779,15 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::Travel { journey } => Ok(Response::Travel {
+            plan: exploration::plan(journey)?,
+        }),
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        Command::SubclassCatalog
+        | Command::RuleCatalog
+        | Command::SpellCatalog
+        | Command::WeaponCatalog => Err(Error::Invalid("Use the bundled web reference catalog")),
+        #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
         Command::SubclassCatalog => Ok(Response::SubclassCatalog {
             subclasses: subclasses::CATALOG,
         }),
@@ -778,9 +798,11 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             subclasses::apply(&mut character, change)?;
             sheet(character)
         }
+        #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
         Command::RuleCatalog => Ok(Response::RuleCatalog {
             rules: library::RULES,
         }),
+        #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
         Command::SpellCatalog => Ok(Response::SpellCatalog {
             spells: spellcasting::SPELLS,
         }),
@@ -791,6 +813,7 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             spellcasting::apply(&mut character, change)?;
             sheet(character)
         }
+        #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
         Command::WeaponCatalog => Ok(Response::WeaponCatalog {
             weapons: combat::WEAPONS,
         }),

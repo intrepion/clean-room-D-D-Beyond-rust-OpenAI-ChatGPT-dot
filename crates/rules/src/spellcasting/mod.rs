@@ -8,9 +8,11 @@ pub use catalog::SPELLS;
 pub struct SpellDef {
     pub name: &'static str,
     pub level: u8,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub school: &'static str,
     pub concentration: bool,
     pub ritual: bool,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub material: bool,
     pub classes: &'static [Class],
 }

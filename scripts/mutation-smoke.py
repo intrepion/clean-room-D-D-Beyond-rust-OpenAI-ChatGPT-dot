@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("exploration.rs","travel day distances use the printed table","[18, 24, 30]","[16, 24, 32]"),
+ ("exploration.rs","travel rejects faster pace than terrain cap","if j.pace > cap","if false"),
+ ("exploration.rs","extended travel starts at DC 11","(11..=j.amount + 2).collect()","(10..=j.amount + 2).collect()"),
  ("collection.rs","party rest respects selected roster membership","if ordered.len() != chosen.len()","if false"),
  ("collection.rs","party rests distinguish long and short","let change = if long {","let change = if !long {"),
  ("collection.rs","party rest rejects duplicate selections","chosen.len() != recipients.len() || chosen.is_empty()","chosen.is_empty()"),

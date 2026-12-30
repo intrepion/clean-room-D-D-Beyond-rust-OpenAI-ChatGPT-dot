@@ -49,9 +49,13 @@ pub struct WeaponDef {
     pub finesse: bool,
     pub light: bool,
     pub versatile: u8,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub weight_quarters: u16,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub cost_cp: u32,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub range: Option<[u16; 2]>,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub mastery: &'static str,
 }
 macro_rules! w {
@@ -66,9 +70,13 @@ macro_rules! w {
             finesse: $finesse,
             light: $light,
             versatile: $versatile,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             weight_quarters: $weight,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             cost_cp: $cost,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             range: $range,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             mastery: $mastery,
         }
     };

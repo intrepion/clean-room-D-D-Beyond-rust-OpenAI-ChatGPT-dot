@@ -31,9 +31,12 @@ pub struct Feature {
 pub struct Definition {
     pub id: Subclass,
     pub class: Class,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub name: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub features: &'static [Feature],
 }
+#[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
 macro_rules! feature {
     ($level:literal,$name:literal,$summary:literal,$page:literal) => {
         Feature {
@@ -46,7 +49,13 @@ macro_rules! feature {
 }
 macro_rules! subclass {
     ($id:ident,$class:ident,$name:literal,$($feature:expr),+ $(,)?) => {
-        Definition { id:Subclass::$id, class:Class::$class, name:$name, features:&[$($feature),+] }
+        Definition {
+            id:Subclass::$id, class:Class::$class,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+            name:$name,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+            features:&[$($feature),+],
+        }
     };
 }
 /// Original condensed descriptions of the licensed SRD; page numbers are

@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+web-catalog-assets = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

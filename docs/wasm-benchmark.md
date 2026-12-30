@@ -97,3 +97,40 @@ and the two path builds produced identical engine SHA-256
 Re-running the same benchmark on this exact raw/optimized pair confirmed both
 response digests match: dice 79.38 / 81.18 ms; campaign edits 344.89 / 266.77 ms
 (raw / optimized median). Both browser suites passed 41/41.
+
+## v0.37 compact reference distribution
+
+The ordinary engine continues to return all four native Rust catalog responses.
+The opt-in `web-catalog-assets` feature, enabled only for the web distribution,
+omits those response serializers and display-only fields in the WASM target.
+Spell eligibility, ritual/concentration flags, weapon calculations, subclass
+class identity, reference keys, and all saved document validation remain in
+Rust. `web/prepare-reference.mjs` generates the full canonical catalog from the
+ordinary native CLI, gzip-compresses it (69,758 → 9,618 B), verifies decoding,
+and names it by content hash. The browser reads it locally, and the service
+worker includes it in the offline cache. `npm test` checks all four catalogs
+against the ordinary native API and verifies compact WASM explicitly directs
+catalog requests to the bundled asset.
+
+Measured on Omarchy ARM64, Node 26, exact v0.37 source, both binaries compiled
+using web-release and the existing Binaryen -Oz flags. Three serial warmed
+trials per workload, medians below:
+
+| Build | Optimized WASM bytes | 50,000 dice rolls | 1,000 campaign edits |
+|---|---:|---:|---:|
+| Ordinary complete WASM (comparison only) | 914,780 | 77.30 ms | 263.29 ms |
+| Compact web distribution | 897,437 | 77.39 ms | 261.15 ms |
+
+Both response SHA-256 digests match. The ordinary WASM also returned all four
+full catalogs matching the generated asset exactly. The delivered browser
+engine saves 17,343 B with the feature enabled, or 7,725 B after counting the
+additional compressed catalog. The full Pages offline payload is 1,289,922 B
+(10 files). No size budget or test was relaxed; 60/60 browser tests passed at
+root and Pages bases.
+
+To reproduce: build the web app via `cd web && npm run build`; preserve its
+optimized engine file. From repo root, build the ordinary comparison with
+`cargo build --locked --profile web-release --target wasm32-unknown-unknown -p wayfarer-wasm`;
+optimize that binary using the exact flags in `web/prepare-wasm.mjs` into a
+separate output file (do not copy it into the distribution). Run
+`node scripts/benchmark-wasm.mjs ordinary.optimized.wasm web/dist/generated/engine-*.wasm`.
