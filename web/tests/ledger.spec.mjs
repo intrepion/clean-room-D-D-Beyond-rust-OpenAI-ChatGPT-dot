@@ -1629,3 +1629,30 @@ test('named modifiers affect derived checks and remove cleanly offline without a
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await page.locator('#temporary-modifiers-panel summary').click();await expect(panel).toContainText('Focus · Skill check · Perception +3');await panel.getByRole('button',{name:'Remove modifier Ward Armor class'}).click();await expect(page.locator('#ac')).toHaveText(String(baseline.ac));await panel.getByRole('button',{name:'Remove modifier Focus Skill check · Perception'}).click();await expect(page.locator('#passive')).toHaveText(String(baseline.passive));}finally{await context.setOffline(false)}
 });
+
+test('nested inventory containers separate carried and stored weight offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ const add=page.locator('#item-save'),summary=page.locator('#inventory-summary'),list=page.locator('#inventory');
+ async function item(name,qty,weight,bag,parent=''){
+  await page.locator('#item').fill(name);await page.locator('#quantity').fill(String(qty));await page.locator('#item-weight').fill(weight);
+  if(bag)await page.locator('#item-container').check();
+  if(parent)await page.locator('#item-parent').selectOption({label:parent});
+  await add.click();await expect(list).toContainText(name+' × '+qty);
+ }
+ await item('Backpack',1,'2',true);
+ await item('Pouch',1,'1',true,'Backpack');
+ await item('Coin',10,'0.05',false,'Pouch');
+ await item('Note',1,'',false,'Backpack');
+ await expect(summary).toContainText('3.5 lb known · 1 units unknown');
+ await expect(list).toContainText('In Backpack');await expect(list).toContainText('In Pouch');
+ await page.getByRole('button',{name:'Edit Backpack',exact:true}).click();await page.locator('#item-stored').check();await add.click();
+ await expect(summary).toContainText('Carried 0 lb known · 0 units unknown');await expect(summary).toContainText('Stored 3.5 lb known, 1 units unknown');
+ await page.getByRole('button',{name:'Remove Backpack',exact:true}).click();await expect(page.locator('#status')).toContainText('Unknown containing item');await expect(list).toContainText('Backpack');
+ await page.getByRole('button',{name:'Edit Backpack',exact:true}).click();await page.locator('#item-parent').selectOption({label:'Pouch'});await expect(page.locator('#item-stored')).toBeDisabled();await add.click();await expect(page.locator('#status')).toContainText('cycle or depth exceeded');await page.locator('#item-cancel').click();
+ await page.getByRole('button',{name:'Edit Coin',exact:true}).click();await page.locator('#item-parent').selectOption('');await add.click();
+ await expect(summary).toContainText('Carried 0.5 lb known');await expect(summary).toContainText('Stored 3 lb known, 1 units unknown');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);
+ await page.reload();await expect(summary).toContainText('Stored 3 lb known, 1 units unknown');
+ await expect(list).toContainText('In Backpack');await page.getByRole('button',{name:'Edit Backpack',exact:true}).click();await page.locator('#item-stored').uncheck();await add.click();await expect(summary).toContainText('3.5 lb known · 1 units unknown');await expect(summary).not.toContainText('Stored');
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

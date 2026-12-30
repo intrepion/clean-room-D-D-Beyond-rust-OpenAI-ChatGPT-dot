@@ -1289,3 +1289,188 @@ fn temporary_modifier_capacity_and_ac_bounds_are_atomic() {
     assert!(combat::apply(&mut c, make("Over capacity", Initiative, 1)).is_err());
     assert_eq!(c, old);
 }
+
+#[test]
+fn nested_inventory_containers_track_carried_and_stored_weight_without_cycles() {
+    let mut c = serde_json::to_value(hero()).unwrap();
+    let add = |character: Value, item: Value| {
+        call(json!({"action":"add_item","character":character,"item":item}))
+    };
+    let edit = |character: Value, index, item: Value| {
+        call(json!({"action":"edit_item","character":character,"index":index,"item":item}))
+    };
+    let remove = |character: Value, index| {
+        call(json!({"action":"remove_item","character":character,"index":index}))
+    };
+    let bag = json!({"name":"Backpack","quantity":1,"weight_hundredths":200,"container_id":0,"stored":false});
+    let r = add(c, bag);
+    assert_eq!(r["kind"], "sheet");
+    c = r["sheet"]["character"].clone();
+    let root = c["inventory"][0]["container_id"].as_u64().unwrap();
+    assert!(root > 0);
+    let nested = json!({"name":"Pouch","quantity":1,"weight_hundredths":100,"container_id":0,"parent_container":root});
+    let r = add(c, nested);
+    assert_eq!(r["kind"], "sheet");
+    c = r["sheet"]["character"].clone();
+    let pouch = c["inventory"][1]["container_id"].as_u64().unwrap();
+    let r = add(
+        c,
+        json!({"name":"Coin","quantity":10,"weight_hundredths":5,"parent_container":pouch}),
+    );
+    assert_eq!(r["kind"], "sheet");
+    c = r["sheet"]["character"].clone();
+    let r = add(
+        c,
+        json!({"name":"Note","quantity":1,"parent_container":root}),
+    );
+    assert_eq!(
+        r["sheet"]["derived"]["inventory"]["known_weight_hundredths"],
+        350
+    );
+    assert_eq!(r["sheet"]["derived"]["inventory"]["unknown_quantity"], 1);
+    c = r["sheet"]["character"].clone();
+    let mut item = c["inventory"][0].clone();
+    item["stored"] = json!(true);
+    let r = edit(c, 0, item);
+    assert_eq!(r["kind"], "sheet");
+    assert_eq!(
+        r["sheet"]["derived"]["inventory"]["known_weight_hundredths"],
+        0
+    );
+    assert_eq!(
+        r["sheet"]["derived"]["inventory"]["stored"]["known_weight_hundredths"],
+        350
+    );
+    assert_eq!(
+        r["sheet"]["derived"]["inventory"]["stored"]["unknown_quantity"],
+        1
+    );
+    c = r["sheet"]["character"].clone();
+    let mut item = c["inventory"][0].clone();
+    item["parent_container"] = json!(pouch);
+    item["stored"] = json!(false);
+    assert_eq!(edit(c.clone(), 0, item)["kind"], "error");
+    assert_eq!(remove(c.clone(), 0)["kind"], "error");
+    let mut item = c["inventory"][1].clone();
+    item["parent_container"] = json!(999);
+    assert_eq!(edit(c.clone(), 1, item)["kind"], "error");
+    let mut item = c["inventory"][1].clone();
+    item["container_id"] = json!(root);
+    assert_eq!(edit(c.clone(), 1, item)["kind"], "error");
+    let mut item = c["inventory"][1].clone();
+    item["stored"] = json!(true);
+    assert_eq!(edit(c.clone(), 1, item)["kind"], "error");
+    assert_eq!(
+        add(
+            c.clone(),
+            json!({"name":"Bad bag","quantity":2,"container_id":0})
+        )["kind"],
+        "error"
+    );
+    assert_eq!(
+        add(
+            c.clone(),
+            json!({"name":"Fake bag","quantity":1,"container_id":999})
+        )["kind"],
+        "error"
+    );
+    let mut item = c["inventory"][2].clone();
+    item["parent_container"] = Value::Null;
+    let r = edit(c, 2, item);
+    assert_eq!(
+        r["sheet"]["derived"]["inventory"]["known_weight_hundredths"],
+        50
+    );
+    assert_eq!(
+        r["sheet"]["derived"]["inventory"]["stored"]["known_weight_hundredths"],
+        300
+    );
+    let c = r["sheet"]["character"].clone();
+    let r = call(json!({"action":"inspect","character":c}));
+    assert_eq!(r["kind"], "sheet");
+    assert_eq!(r["sheet"]["character"], c);
+}
+
+#[test]
+fn container_id_allocation_bounds_and_invalid_derived_links_are_safe() {
+    let mut c = serde_json::to_value(hero()).unwrap();
+    let add = |character: Value, item: Value| {
+        call(json!({"action":"add_item","character":character,"item":item}))
+    };
+    let edit = |character: Value, index, item: Value| {
+        call(json!({"action":"edit_item","character":character,"index":index,"item":item}))
+    };
+    let remove = |character: Value, index| {
+        call(json!({"action":"remove_item","character":character,"index":index}))
+    };
+    assert_eq!(
+        add(
+            c.clone(),
+            json!({"name":"Ordinary","quantity":1,"stored":true})
+        )["kind"],
+        "error"
+    );
+    let mut bad = c.clone();
+    bad["next_container_id"] = json!(0);
+    assert_eq!(
+        call(json!({"action":"inspect","character":bad}))["kind"],
+        "error"
+    );
+    let mut bad = c.clone();
+    bad["next_container_id"] = json!(u32::MAX);
+    assert_eq!(
+        add(bad, json!({"name":"Bag","quantity":1,"container_id":0}))["kind"],
+        "error"
+    );
+    let r = add(c, json!({"name":"Bag","quantity":1}));
+    c = r["sheet"]["character"].clone();
+    let item = json!({"name":"Bag","quantity":1,"container_id":0});
+    let r = edit(c, 0, item.clone());
+    assert_eq!(r["kind"], "sheet");
+    c = r["sheet"]["character"].clone();
+    let first = c["inventory"][0]["container_id"].as_u64().unwrap();
+    assert_eq!(edit(c.clone(), 0, item.clone())["kind"], "error");
+    let r = remove(c, 0);
+    assert_eq!(r["kind"], "sheet");
+    c = r["sheet"]["character"].clone();
+    let r = add(c, item.clone());
+    assert_eq!(r["kind"], "sheet");
+    c = r["sheet"]["character"].clone();
+    assert!(c["inventory"][0]["container_id"].as_u64().unwrap() > first);
+    for i in 1..20 {
+        let r = add(
+            c,
+            json!({"name":format!("Bag {i}"),"quantity":1,"container_id":0}),
+        );
+        assert_eq!(r["kind"], "sheet");
+        c = r["sheet"]["character"].clone();
+    }
+    assert_eq!(add(c.clone(), item)["kind"], "error");
+    for invalid_id in [
+        0,
+        c["next_container_id"].as_u64().unwrap(),
+        c["inventory"][1]["container_id"].as_u64().unwrap(),
+    ] {
+        let mut bad = c.clone();
+        bad["inventory"][0]["container_id"] = json!(invalid_id);
+        assert_eq!(
+            call(json!({"action":"inspect","character":bad}))["kind"],
+            "error"
+        );
+    }
+    let id = c["inventory"][0]["container_id"].as_u64().unwrap();
+    let mut bad = c.clone();
+    bad["inventory"][0]["parent_container"] = json!(id);
+    let bad: Character = serde_json::from_value(bad).unwrap();
+    assert!(bad.validate().is_err());
+    let _ = bad.derived();
+    let mut bad = c.clone();
+    bad["inventory"][0]["parent_container"] = json!(99999);
+    let bad: Character = serde_json::from_value(bad).unwrap();
+    assert!(bad.validate().is_err());
+    let _ = bad.derived();
+    let mut item = c["inventory"][0].clone();
+    item["container_id"] = Value::Null;
+    let r = edit(c, 0, item);
+    assert_eq!(r["kind"], "sheet");
+}

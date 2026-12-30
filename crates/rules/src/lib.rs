@@ -197,6 +197,11 @@ pub struct Character {
     pub shield: bool,
     pub hp: i16,
     pub inventory: Vec<Item>,
+    #[serde(
+        default = "first_container_id",
+        skip_serializing_if = "is_first_container_id"
+    )]
+    pub next_container_id: u32,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -221,12 +226,31 @@ pub struct Item {
     pub requires_attunement: bool,
     #[serde(default, skip_serializing_if = "false_value")]
     pub attuned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_container: Option<u32>,
+    #[serde(default, skip_serializing_if = "false_value")]
+    pub stored: bool,
+}
+fn first_container_id() -> u32 {
+    1
+}
+fn is_first_container_id(id: &u32) -> bool {
+    *id == 1
 }
 fn false_value(value: &bool) -> bool {
     !*value
 }
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct StoredWeight {
+    pub known_weight_hundredths: u64,
+    pub unknown_quantity: u32,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct InventorySummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stored: Option<StoredWeight>,
     pub known_weight_hundredths: u64,
     pub unknown_quantity: u32,
     pub base_capacity_hundredths: u32,
@@ -324,6 +348,7 @@ impl Character {
             shield: false,
             hp: 0,
             inventory: Vec::new(),
+            next_container_id: 1,
         };
         value.hp = value.derived().max_hp;
         value.validate()?;
@@ -376,20 +401,103 @@ impl Character {
             3
         }
     }
+    fn container(&self, id: u32) -> Option<&Item> {
+        self.inventory
+            .iter()
+            .find(|item| item.container_id == Some(id))
+    }
+    // Bounded even when called on an untrusted character before validation.
+    fn stored_item<'a>(&'a self, mut item: &'a Item) -> bool {
+        for _ in 0..=20 {
+            if let Some(parent) = item.parent_container {
+                let Some(container) = self.container(parent) else {
+                    return false;
+                };
+                item = container;
+            } else {
+                return item.stored;
+            }
+        }
+        false
+    }
+    fn validate_containers(&self) -> Result<(), Error> {
+        let mut ids = std::collections::BTreeSet::new();
+        for item in &self.inventory {
+            if let Some(id) = item.container_id
+                && (id == 0
+                    || id >= self.next_container_id
+                    || item.quantity != 1
+                    || !ids.insert(id)
+                    || ids.len() > 20)
+            {
+                return Err(invalid!("Invalid or duplicate inventory container"));
+            }
+            if item.stored && (item.container_id.is_none() || item.parent_container.is_some()) {
+                return Err(invalid!("Only a root container may be stored"));
+            }
+        }
+        for item in &self.inventory {
+            let mut parent = item.parent_container;
+            for _ in 0..20 {
+                if let Some(id) = parent {
+                    parent = self
+                        .container(id)
+                        .ok_or(invalid!("Unknown containing item"))?
+                        .parent_container;
+                } else {
+                    break;
+                }
+            }
+            if parent.is_some() {
+                return Err(invalid!("Inventory container cycle or depth exceeded"));
+            }
+        }
+        if self.next_container_id == 0 {
+            return Err(invalid!("Invalid inventory container counter"));
+        }
+        Ok(())
+    }
+    fn prepare_container_item(&mut self, mut item: Item, old: Option<u32>) -> Result<Item, Error> {
+        match (old, item.container_id) {
+            (_, None) => {}
+            (None, Some(0)) => {
+                item.container_id = Some(self.next_container_id);
+                self.next_container_id = self
+                    .next_container_id
+                    .checked_add(1)
+                    .ok_or(invalid!("Inventory container ID space exhausted"))?;
+            }
+            (Some(old), Some(id)) if old == id => {}
+            _ => {
+                return Err(invalid!(
+                    "Container IDs cannot be assigned or changed manually"
+                ));
+            }
+        }
+        Ok(item)
+    }
     fn inventory_summary(&self) -> InventorySummary {
-        let mut known = 0u64;
-        let mut unknown = 0u32;
+        let mut carried = StoredWeight::default();
+        let mut stored: Option<StoredWeight> = None;
         let mut attuned = 0;
         for item in &self.inventory {
+            let totals = if self.stored_item(item) {
+                stored.get_or_insert_with(StoredWeight::default)
+            } else {
+                &mut carried
+            };
             match item.weight_hundredths {
-                Some(weight) => known += u64::from(weight) * u64::from(item.quantity),
-                None => unknown += u32::from(item.quantity),
+                Some(weight) => {
+                    totals.known_weight_hundredths += u64::from(weight) * u64::from(item.quantity)
+                }
+                None => totals.unknown_quantity += u32::from(item.quantity),
             }
             attuned += usize::from(item.attuned);
         }
         InventorySummary {
-            known_weight_hundredths: known,
-            unknown_quantity: unknown,
+            stored,
+            known_weight_hundredths: carried.known_weight_hundredths,
+            unknown_quantity: carried.unknown_quantity,
             base_capacity_hundredths: u32::from(self.scores[0]) * 1500,
             attuned_count: attuned,
             attunement_capacity: self.attunement_capacity(self.class_level(Class::Rogue)),
@@ -575,6 +683,7 @@ impl Character {
         {
             return Err(invalid!("Invalid inventory item or quantity"));
         }
+        self.validate_containers()?;
         self.validate_attunement(self.class_level(Class::Rogue))?;
         Ok(())
     }
@@ -1177,6 +1286,7 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             item,
         } => {
             character.validate()?;
+            let item = character.prepare_container_item(item, None)?;
             character.inventory.push(item);
             sheet(character)
         }
@@ -1186,10 +1296,13 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             item,
         } => {
             character.validate()?;
-            *character
+            let old = character
                 .inventory
-                .get_mut(index)
-                .ok_or(invalid!("Unknown item"))? = item;
+                .get(index)
+                .ok_or(invalid!("Unknown item"))?
+                .container_id;
+            let item = character.prepare_container_item(item, old)?;
+            character.inventory[index] = item;
             sheet(character)
         }
         Command::RemoveItem {

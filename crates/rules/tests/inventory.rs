@@ -14,6 +14,9 @@ fn item(name: &str, qty: u16, weight: Option<u32>, requires: bool, attuned: bool
         weight_hundredths: weight,
         requires_attunement: requires,
         attuned,
+        container_id: None,
+        parent_container: None,
+        stored: false,
     }
 }
 fn call(input: Value) -> Value {

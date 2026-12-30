@@ -280,3 +280,21 @@ campaign edits, 9.86 / 20.33 ms for 1,000 encodings, and 67.13 / 67.27 ms for
 0.010 ms per request; this is a measured tradeoff for smaller WASM and
 unchanged native/saved schema, not a claim of end-to-end speedup. All 86 browser
 tests on both paths and the exact v0.10 offline migration passed.
+
+### v0.68 target-specific allocation-only dependencies
+
+On the exact v0.67 baseline, selecting the already-locked serde_json 1.0.157
+and base64 0.22.1 allocation-only features for the WASM target reduced the
+optimized engine from 894,251 to 877,728 B (16,523 B saved). Native dependencies
+retain their original standard-library features. The isolated candidate kept
+both deterministic success digests identical. Warm serial medians for
+50,000 rolls were 64.71 / 64.41 ms and for 1,000 campaign edits 259.20 /
+248.72 ms (baseline / candidate). This is a size optimization, not a claim
+of general speedup; the existing 900,000 B engine and 1,500,000 B offline
+budgets are unchanged.
+
+The complete v0.68 engine, including nested inventory containers, is 879,970 B
+with 1,417,843 B total offline payload. Both baseline response digests are still
+identical; warm serial medians were 63.44 ms for rolls and 246.95 ms for
+campaign edits. All 89 web tests on both paths, compact/native catalog parity,
+malformed input checks, and actual v0.10 offline migration passed.
