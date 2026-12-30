@@ -72,6 +72,9 @@ impl ApplicationHandler for App {
                     Key::Named(NamedKey::Escape) => ev.exit(),
                     Key::Named(NamedKey::ArrowLeft) => self.view.navigate(false),
                     Key::Named(NamedKey::ArrowRight) => self.view.navigate(true),
+                    Key::Named(NamedKey::Tab) => self.view.cycle_section(),
+                    Key::Named(NamedKey::ArrowUp) => self.view.navigate_page(false),
+                    Key::Named(NamedKey::ArrowDown) => self.view.navigate_page(true),
                     Key::Character(s) if s.eq_ignore_ascii_case("r") => {
                         let mut bytes = [0; 4];
                         for _ in 0..8 {

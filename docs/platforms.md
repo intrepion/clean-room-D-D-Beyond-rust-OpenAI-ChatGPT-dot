@@ -1,6 +1,6 @@
 # Native and server previews
 
-Web remains the full-featured offline client. Native desktop reads an exported collection and rolls dice, without editing the file. SwiftUI and native Kotlin are starter single-character sheets, not full campaign or spellbook clients. No signed installers or mobile-store deployment have been made. Local host tests exercise actual Rust ABI through Swift and JNI, rather than substitute mock rules.
+Web remains the full-featured offline client. Native desktop reads an exported collection without editing it. Tab cycles character sheet, at-table resources/attacks and linked campaign player briefs; left/right select characters, up/down paginate, R rolls. SwiftUI and native Kotlin are starter single-character sheets with all 12 class choices, explicit HP +/- actions and initiative rolls, not full campaign or spellbook clients. No signed installers or mobile-store deployment have been made. Local host tests exercise actual Rust ABI through Swift and JNI, rather than substitute mock rules.
 
 ## Local server
 

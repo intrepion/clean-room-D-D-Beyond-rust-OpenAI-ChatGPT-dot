@@ -122,6 +122,10 @@ mutations=[
  ("library.rs","homebrew bookmark deletion","*k != ReferenceKey::Homebrew { id }","*k == ReferenceKey::Homebrew { id }"),
 ]
 additional=[
+ ("desktop","lib.rs","native campaign brief requires active member",".any(|m| m.character_id == Some(entry.id))",".any(|m| m.character_id.is_some())"),
+ ("desktop","lib.rs","native resource pagination advances","(self.page + 1) % count","self.page % count"),
+ ("desktop","lib.rs","native view cycle reaches campaign briefs","Section::Resources => Section::Campaigns","Section::Resources => Section::Sheet"),
+
  ("server","lib.rs","history records predecessor","INSERT INTO ledger_history SELECT revision,payload FROM ledger WHERE id=1","INSERT INTO ledger_history SELECT revision,payload FROM ledger WHERE id=0"),
  ("server","lib.rs","bounded revision retention","const HISTORY_LIMIT: i64 = 8","const HISTORY_LIMIT: i64 = 1"),
  ("server","lib.rs","restore disables startup grant","sessions.static_allowed = false","sessions.static_allowed = true"),

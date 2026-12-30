@@ -6,8 +6,8 @@ Accepted: shared Cargo workspace and lockfile; deterministic core receives expli
 - `crates/wasm`: small synchronous byte-buffer ABI. Browser owns the entropy source, UI, caching and local storage. The host must copy output before invoking another command.
 - `crates/cli`: stdin JSON / stdout JSON command protocol, useful for independent cross-platform fixtures.
 - `web`: static Astro, browser DOM and WASM. Offline app shell and versioned local collection (up to 20 characters), stable non-reused IDs, whole-collection atomic writes, separate validated backups. No analytics or external service required.
-- Desktop preview: raw wgpu and winit render the shared collection model, read-only, with local dice. Native UI, not a WebView. Clipboard/file dialogs and broader editing remain future work.
-- Mobile previews: SwiftUI (iOS) and Kotlin (Android), thin byte FFI wrappers, same validation and calculations; basic single-character creation, persistence and dice.
+- Desktop preview: raw wgpu and winit render the shared collection model, read-only, including derived resources/attacks and linked player briefs, with local dice. Native UI, not a WebView. Clipboard/file dialogs and broader editing remain future work.
+- Mobile previews: SwiftUI (iOS) and Kotlin (Android), thin byte FFI wrappers, same validation and calculations; basic single-character creation across all classes, validated HP edits, persistence and initiative/dice.
 - Optional server: Axum + official ConnectRPC + SQLite, one owner, distinct DM bearer token, loopback only, versioned snapshot compare-and-swap with atomic bounded predecessor history and owner-only explicit restore as a new revision; optional static read-only player bearer and process-local dynamic invitation/join/revoke grants scoped to player snapshot/map projection and compare-and-swap own HP adjustments. No automatic synchronization or public deployment.
 
 ## Content boundaries
