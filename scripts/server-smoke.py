@@ -113,3 +113,100 @@ with tempfile.TemporaryDirectory() as temp:
     finally:
         close(process)
 print('Real loopback ConnectRPC listener: roles, collaboration, atomic history/restore, stale edits and restart verified')
+
+# Rehearse the same canonical adventure as the offline browser suite. No real
+# player data, external listener, network peer or persistent test DB is used.
+def reedwater_view(url, credential, name, hp, visible_tokens):
+    status, view = rpc(url, 'ReadPlayer', {}, credential=credential)
+    assert status == 200 and set(view) == {'playerJson', 'mapJson'}
+    player, board = json.loads(view['playerJson']), json.loads(view['mapJson'])
+    assert set(player) == {'format', 'version', 'campaign', 'brief', 'character'}
+    assert set(player['character']) == {'name', 'class', 'level', 'hp', 'max_hp', 'ac'}
+    assert player['campaign'] == 'The Ferry at Reedwater'
+    assert 'Bera is waiting' in player['brief']
+    assert player['character']['name'] == name and player['character']['hp'] == hp
+    assert set(board) == {'format', 'version', 'width', 'height', 'feet', 'terrain', 'tokens'}
+    assert (board['width'], board['height'], board['feet']) == (8, 6, 5)
+    assert board['terrain'][7] == 4
+    assert {t['name'] for t in board['tokens']} == set(visible_tokens)
+    assert all(set(t) == {'name', 'x', 'y', 'size', 'color'} for t in board['tokens'])
+    assert 'Tovin opened' not in json.dumps(view)
+    return view
+
+def reedwater_join(url, character):
+    status, invite = rpc(url, 'CreateInvite', {'campaign': 1, 'character': character, 'map': 27})
+    assert status == 200
+    status, joined = rpc(url, 'JoinPlayer', {'code': invite['code']}, False)
+    assert status == 200
+    assert rpc(url, 'JoinPlayer', {'code': invite['code']}, False)[0] == 401
+    return joined['token']
+
+with tempfile.TemporaryDirectory(prefix='reedwater-rehearsal-') as temp:
+    db = pathlib.Path(temp) / 'ledger.sqlite3'
+    fixture = json.loads((root / 'crates/rules/tests/fixtures/reedwater-campaign.json').read_text(encoding='utf-8'))
+    assert fixture['format'] == 'wayfarer-campaign' and fixture['version'] == 1
+    collection = fixture['collection']
+    process, url = boot(db)
+    try:
+        status, initial = rpc(url, 'WriteLedger', {
+            'expectedRevision': '0', 'collectionJson': json.dumps(collection)})
+        assert status == 200 and initial['revision'] == '1'
+        sable, neri = reedwater_join(url, 1), reedwater_join(url, 2)
+        allies = ('Sable', 'Neri')
+        reedwater_view(url, sable, 'Sable Reed', 11, allies)
+        reedwater_view(url, neri, 'Neri Vale', 10, allies)
+        assert rpc(url, 'ReadLedger', {}, credential=sable)[0] == 401
+        assert rpc(url, 'ListRevisions', {}, credential=neri)[0] == 401
+        assert rpc(url, 'AdjustPlayerHp', {'expectedHp': 11, 'delta': -1}, credential=sable)[0] == 200
+        assert rpc(url, 'AdjustPlayerHp', {'expectedHp': 11, 'delta': -1}, credential=sable)[1]['code'] == 'aborted'
+        assert rpc(url, 'AdjustPlayerHp', {'expectedHp': 10, 'delta': -1}, credential=neri)[0] == 200
+        reedwater_view(url, sable, 'Sable Reed', 10, allies)
+        reedwater_view(url, neri, 'Neri Vale', 9, allies)
+        status, current = rpc(url, 'ReadLedger', {})
+        assert status == 200 and current['revision'] == '3'
+        changed = json.loads(current['collectionJson'])
+        campaign = changed['campaigns']['campaigns'][0]
+        # Sheet HP edits do not modify separate initiative snapshots.
+        assert [p['hp'] for p in campaign['encounters'][0]['participants']] == [11, 11, 10]
+        board = campaign['maps'][0]
+        wolf = next(t for t in board['tokens'] if t['name'] == 'Wolf')
+        board['fog'][wolf['y'] * board['width'] + wolf['x']] = False
+        wolf['shared'] = True
+        request = {'expectedRevision': '3', 'collectionJson': json.dumps(changed)}
+        status, revealed = rpc(url, 'WriteLedger', request)
+        assert status == 200 and revealed['revision'] == '4'
+        assert rpc(url, 'WriteLedger', request)[1]['code'] == 'aborted'
+        reedwater_view(url, sable, 'Sable Reed', 10, (*allies, 'Wolf'))
+        reedwater_view(url, neri, 'Neri Vale', 9, (*allies, 'Wolf'))
+        assert rpc(url, 'ListRevisions', {})[1]['revisions'] == ['4', '3', '2', '1', '0']
+    finally:
+        close(process)
+    process, url = boot(db)
+    try:
+        assert rpc(url, 'ReadLedger', {}) == (200, revealed)
+        assert rpc(url, 'ReadRevision', {'revision': '1'}) == (200, initial)
+        assert rpc(url, 'ReadPlayer', {}, credential=sable)[0] == 401
+        assert rpc(url, 'ReadPlayer', {}, credential=neri)[0] == 401
+        neri = reedwater_join(url, 2)
+        reedwater_view(url, neri, 'Neri Vale', 9, (*allies, 'Wolf'))
+        assert rpc(url, 'RestoreRevision', {'revision': '1', 'expectedRevision': '3'})[1]['code'] == 'aborted'
+        assert rpc(url, 'ReadLedger', {}) == (200, revealed)
+        status, restored = rpc(url, 'RestoreRevision', {'revision': '1', 'expectedRevision': '4'})
+        assert status == 200 and restored['revision'] == '5'
+        assert restored['collectionJson'] == initial['collectionJson']
+        assert rpc(url, 'ReadRevision', {'revision': '4'}) == (200, revealed)
+        assert rpc(url, 'ReadPlayer', {}, credential=neri)[0] == 401
+        sable, neri = reedwater_join(url, 1), reedwater_join(url, 2)
+        reedwater_view(url, sable, 'Sable Reed', 11, allies)
+        reedwater_view(url, neri, 'Neri Vale', 10, allies)
+    finally:
+        close(process)
+    process, url = boot(db)
+    try:
+        assert rpc(url, 'ReadLedger', {}) == (200, restored)
+        assert rpc(url, 'ListRevisions', {})[1]['revisions'] == ['5', '4', '3', '2', '1', '0']
+        assert rpc(url, 'ReadPlayer', {}, credential=sable)[0] == 401
+        assert rpc(url, 'ReadPlayer', {}, credential=neri)[0] == 401
+    finally:
+        close(process)
+print('Reedwater loopback rehearsal: separate players, map reveal, stale edits, restart and explicit restore verified')
