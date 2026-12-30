@@ -946,3 +946,148 @@ fn party_rests_are_atomic_and_only_affect_selected_linked_sheets() {
     assert_eq!(reply["kind"], "error");
     assert!(reply.get("view").is_none());
 }
+
+#[test]
+fn player_snapshot_is_an_explicit_read_only_allowlist() {
+    use wayfarer_rules::campaign::Change as C;
+    let mut c = add(add(Collection::default(), "Player"), "PRIVATE-other");
+    c.characters[0]
+        .character
+        .inventory
+        .push(wayfarer_rules::Item {
+            name: "PRIVATE-inventory".into(),
+            quantity: 1,
+            ..Default::default()
+        });
+    c.campaigns
+        .apply_at(
+            C::AddCampaign {
+                name: "Road".into(),
+            },
+            None,
+        )
+        .unwrap();
+    c.campaigns
+        .apply_at(
+            C::EditCampaign {
+                id: 1,
+                name: "Road".into(),
+                notes: "PRIVATE-campaign".into(),
+            },
+            None,
+        )
+        .unwrap();
+    c.campaigns
+        .apply_at(
+            C::AddPartyMember {
+                campaign: 1,
+                name: "Player".into(),
+                character_id: Some(1),
+            },
+            None,
+        )
+        .unwrap();
+    c.campaigns
+        .apply_at(
+            C::AddPartyMember {
+                campaign: 1,
+                name: "PRIVATE-guest".into(),
+                character_id: None,
+            },
+            None,
+        )
+        .unwrap();
+    c.campaigns
+        .apply_at(
+            C::SetPrep {
+                campaign: 1,
+                agenda: "PRIVATE-prep".into(),
+                brief: "<b>Meet at dawn</b>".into(),
+            },
+            None,
+        )
+        .unwrap();
+    c.campaigns
+        .apply_at(
+            C::AddSession {
+                campaign: 1,
+                date: "2026-12-29".into(),
+                title: "PRIVATE-session".into(),
+                notes: "PRIVATE-recap".into(),
+            },
+            None,
+        )
+        .unwrap();
+    use wayfarer_rules::campaign::{Attitude, NpcProfile, QuestProfile, QuestStatus};
+    c.campaigns
+        .apply_at(
+            C::SetNpc {
+                campaign: 1,
+                id: None,
+                profile: NpcProfile {
+                    name: "PRIVATE-npc".into(),
+                    role: "Spy".into(),
+                    location: "Cave".into(),
+                    attitude: Attitude::Neutral,
+                    notes: "PRIVATE-npc-notes".into(),
+                    party_member: None,
+                    location_id: None,
+                    faction_id: None,
+                },
+            },
+            None,
+        )
+        .unwrap();
+    c.campaigns
+        .apply_at(
+            C::SetQuest {
+                campaign: 1,
+                id: None,
+                profile: QuestProfile {
+                    name: "PRIVATE-quest".into(),
+                    notes: "PRIVATE-quest-notes".into(),
+                    reward: "PRIVATE-reward".into(),
+                    status: QuestStatus::Open,
+                },
+            },
+            None,
+        )
+        .unwrap();
+    c.campaigns
+        .apply_at(
+            C::AddEncounter {
+                campaign: 1,
+                name: "PRIVATE-encounter".into(),
+            },
+            None,
+        )
+        .unwrap();
+    c.library
+        .apply(wayfarer_rules::library::Change::Add {
+            name: "PRIVATE-homebrew".into(),
+            description: "PRIVATE-homebrew-description".into(),
+            data: wayfarer_rules::library::HomebrewData::Rule,
+        })
+        .unwrap();
+    let before = c.clone();
+    let export = |c: &Collection, campaign, character_id| -> Value {
+        serde_json::from_slice(&wayfarer_rules::execute_json(&serde_json::to_vec(&json!({
+            "action": "player_snapshot", "collection": c, "campaign": campaign, "character_id": character_id
+        })).unwrap())).unwrap()
+    };
+    let response = export(&c, 1, 1);
+    assert_eq!(response["kind"], "player_snapshot");
+    assert_eq!(
+        response["snapshot"],
+        json!({"format":"wayfarer-player-snapshot","version":1,"campaign":"Road","brief":"<b>Meet at dawn</b>","character":{"name":"Player","class":"cleric","level":1,"hp":8,"max_hp":8,"ac":10}})
+    );
+    assert!(!response.to_string().contains("PRIVATE"));
+    assert_eq!(c, before);
+    for (campaign, id) in [(99, 1), (1, 2), (1, 99)] {
+        assert_eq!(export(&c, campaign, id)["kind"], "error");
+    }
+    c.campaigns.campaigns[0].prep = None;
+    assert_eq!(export(&c, 1, 1)["snapshot"]["brief"], "");
+    c.characters[0].character.hp = 999;
+    assert_eq!(export(&c, 1, 1)["kind"], "error");
+}

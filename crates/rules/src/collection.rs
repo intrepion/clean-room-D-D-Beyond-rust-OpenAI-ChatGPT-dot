@@ -43,7 +43,66 @@ pub struct CollectionView {
     pub collection: Collection,
     pub sheet: Option<Sheet>,
 }
+/// Deliberately non-restorable, shareable summary. Never serialize a full sheet,
+/// party roster, campaign, library, stable ID or any private notes here.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PlayerSnapshot {
+    format: &'static str,
+    version: u8,
+    campaign: String,
+    brief: String,
+    character: PlayerStats,
+}
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct PlayerStats {
+    name: String,
+    class: crate::Class,
+    level: u8,
+    hp: i16,
+    max_hp: i16,
+    ac: i16,
+}
 impl Collection {
+    pub fn player_snapshot(
+        &self,
+        campaign: u32,
+        character_id: u32,
+    ) -> Result<PlayerSnapshot, Error> {
+        self.validate()?;
+        let campaign = self
+            .campaigns
+            .campaigns
+            .iter()
+            .find(|c| c.id == campaign)
+            .ok_or(Error::Invalid("Unknown campaign ID"))?;
+        let c = &self.characters[self.index(character_id)?].character;
+        if !campaign
+            .party
+            .iter()
+            .any(|member| member.character_id == Some(character_id))
+        {
+            return Err(Error::Invalid("Character is not linked to this campaign"));
+        }
+        let d = c.derived();
+        Ok(PlayerSnapshot {
+            format: "wayfarer-player-snapshot",
+            version: 1,
+            campaign: campaign.name.clone(),
+            brief: campaign
+                .prep
+                .as_ref()
+                .map(|prep| prep.brief.clone())
+                .unwrap_or_default(),
+            character: PlayerStats {
+                name: c.name.clone(),
+                class: c.class,
+                level: c.progression.level,
+                hp: c.hp,
+                max_hp: d.max_hp,
+                ac: d.ac,
+            },
+        })
+    }
     pub fn validate(&self) -> Result<(), Error> {
         if self.version != 1 || self.next_id == 0 || self.characters.len() > MAX_CHARACTERS {
             return Err(Error::Invalid(

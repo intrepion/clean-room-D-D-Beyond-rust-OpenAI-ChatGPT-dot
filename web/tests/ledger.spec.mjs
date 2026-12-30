@@ -979,3 +979,27 @@ test('structured homebrew authoring and standalone library imports preserve priv
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await page.locator('#reference-kind').selectOption('homebrew');await page.locator('#reference-search').fill('Wind sprite');await expect(page.locator('#reference-count')).toContainText('2 results');await page.getByRole('button',{name:'Open reference Wind sprite',exact:true}).last().click();await expect(page.locator('#reference-body')).toContainText('Push the target safely.');await expect(page.getByRole('button',{name:'Remove bookmark'})).toBeVisible();}finally{await context.setOffline(false)}
 });
+
+test('player dashboard keeps actions local and exports only reviewed linked-player stats and brief',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await expect(page.locator('#player-export')).toBeDisabled();
+ await page.locator('#party-link').click();
+ await page.locator('#prep-agenda').fill('PRIVATE-prep');await page.locator('#prep-brief').fill('<b>Meet at dawn</b>');await page.getByRole('button',{name:'Save preparation'}).click();
+ await page.locator('#session-date').fill('2026-12-29');await page.locator('#session-title').fill('PRIVATE-session');await page.getByRole('button',{name:'Add session'}).click();
+ await page.locator('#name').fill('PRIVATE-other');await page.getByRole('button',{name:'Save as new'}).click();await expect(page.locator('#player-export')).toBeDisabled();
+ await page.locator('#roster').selectOption('1');await expect(page.locator('#player-health')).toContainText('11 / 11 HP');await expect(page.locator('#player-roster')).toHaveText('Mira Thorn · Level 1 · 11 HP');
+ await expect(page.locator('#player-brief')).toHaveText('<b>Meet at dawn</b>');await expect(page.locator('#player-brief b')).toHaveCount(0);
+ await page.locator('#player-damage').click();await expect(page.locator('#player-health')).toContainText('10 / 11 HP');await expect(page.locator('#hp')).toHaveText('10 / 11');
+ await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(2);return a}});await page.locator('#player-check').selectOption('initiative');await page.locator('#player-roll').click();await expect(page.locator('#player-roll-result')).toContainText('Initiative');
+ await page.locator('#weapon').selectOption({label:'Longsword'});await page.getByRole('button',{name:'Add attack'}).click();await expect(page.locator('#player-attacks')).toContainText('Longsword');await page.getByRole('button',{name:'Player attack Longsword',exact:true}).click();await expect(page.locator('#player-roll-result')).toContainText('Longsword attack (natural 3)');
+ page.once('dialog',d=>d.dismiss());await page.locator('#player-long-rest').click();await expect(page.locator('#hp')).toHaveText('10 / 11');
+ page.once('dialog',d=>d.accept());await page.locator('#player-short-rest').click();await expect(page.locator('#hp')).toHaveText('10 / 11');
+ const before=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await page.locator('#player-preview-toggle').click();const preview=JSON.parse(await page.locator('#player-preview').textContent());
+ const downloading=page.waitForEvent('download');await page.locator('#player-export').click();const stream=await(await downloading).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const exported=JSON.parse(Buffer.concat(chunks));
+ expect(exported).toEqual(preview);expect(exported).toEqual({format:'wayfarer-player-snapshot',version:1,campaign:'Road',brief:'<b>Meet at dawn</b>',character:{name:'Mira Thorn',class:'fighter',level:1,hp:10,max_hp:11,ac:12}});
+ expect(JSON.stringify(exported)).not.toContain('PRIVATE');expect(await page.locator('#player-panel').textContent()).not.toContain('PRIVATE');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#player-health')).toContainText('10 / 11 HP');await expect(page.locator('#player-brief')).toContainText('Meet at dawn');await page.locator('#player-heal').click();await expect(page.locator('#hp')).toHaveText('11 / 11');await page.locator('#player-damage').click();page.once('dialog',d=>d.accept());await page.locator('#player-long-rest').click();await expect(page.locator('#hp')).toHaveText('11 / 11');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()}finally{await context.setOffline(false)}
+});

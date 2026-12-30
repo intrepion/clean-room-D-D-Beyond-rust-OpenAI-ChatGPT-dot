@@ -626,6 +626,11 @@ pub fn roll(
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    PlayerSnapshot {
+        collection: collection::Collection,
+        campaign: u32,
+        character_id: u32,
+    },
     HomebrewExport {
         collection: collection::Collection,
     },
@@ -752,6 +757,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    PlayerSnapshot {
+        snapshot: collection::PlayerSnapshot,
+    },
     HomebrewBundle {
         bundle: library::HomebrewBundle,
     },
@@ -798,6 +806,13 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::PlayerSnapshot {
+            collection,
+            campaign,
+            character_id,
+        } => Ok(Response::PlayerSnapshot {
+            snapshot: collection.player_snapshot(campaign, character_id)?,
+        }),
         Command::HomebrewExport { collection } => {
             collection.validate()?;
             Ok(Response::HomebrewBundle {
