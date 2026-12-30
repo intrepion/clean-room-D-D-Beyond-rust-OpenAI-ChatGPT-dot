@@ -94,7 +94,22 @@ with tempfile.TemporaryDirectory() as temp:
         assert rpc(url,'ReadPlayer',{},credential=credential)[0]==401
         status,after=rpc(url,'ReadLedger',{})
         assert status==200 and after['revision']=='2' and credential not in after['collectionJson']
+        assert rpc(url,'ListRevisions',{},credential=player_token)[0]==401
+        assert rpc(url,'ListRevisions',{})[1]['revisions']==['2','1','0']
+        assert rpc(url,'ReadRevision',{'revision':'1'})==(200,saved)
+        assert rpc(url,'RestoreRevision',{'revision':'1','expectedRevision':'3'})[1]['code']=='aborted'
+        status,restored=rpc(url,'RestoreRevision',{'revision':'1','expectedRevision':'2'})
+        assert status==200 and restored['revision']=='3' and restored['collectionJson']==saved['collectionJson']
+        assert rpc(url,'ReadPlayer',{},credential=player_token)[0]==401
+        assert rpc(url,'ReadRevision',{'revision':'2'})==(200,after)
+
 
     finally:
         close(process)
-print('Real loopback ConnectRPC listener: DM/player isolation, invite/join/revoke, stale HP/revision and restart verified')
+    process,url=boot(db)
+    try:
+        assert rpc(url,'ReadLedger',{})==(200,restored)
+        assert rpc(url,'ListRevisions',{})[1]['revisions']==['3','2','1','0']
+    finally:
+        close(process)
+print('Real loopback ConnectRPC listener: roles, collaboration, atomic history/restore, stale edits and restart verified')

@@ -1,7 +1,7 @@
 //! Loopback-only authenticated DM snapshot store and opt-in scoped player views. No cloud sync.
 use axum::{Router, routing::get};
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::sync::{Arc, Mutex, MutexGuard};
 use subtle::ConstantTimeEq;
 use wayfarer_rules::{MAX_DOCUMENT, collection::Collection};
@@ -25,6 +25,7 @@ struct PlayerGrant {
     map: Option<u32>,
 }
 const SESSION_LIMIT: usize = 10;
+const HISTORY_LIMIT: i64 = 8;
 struct PendingInvite {
     code: String,
     grant: PlayerGrant,
@@ -32,6 +33,7 @@ struct PendingInvite {
 }
 struct Sessions {
     next_id: u32,
+    static_allowed: bool,
     pending: Vec<PendingInvite>,
     grants: Vec<PlayerGrant>,
 }
@@ -39,6 +41,7 @@ impl Default for Sessions {
     fn default() -> Self {
         Self {
             next_id: 1,
+            static_allowed: true,
             pending: vec![],
             grants: vec![],
         }
@@ -73,13 +76,19 @@ fn authorization(token: &str) -> Result<Vec<u8>, ConnectError> {
 fn player_scope_error(_: wayfarer_rules::Error) -> ConnectError {
     ConnectError::permission_denied("Player access is no longer available")
 }
+fn check_document_size(payload: &str) -> Result<(), ConnectError> {
+    if payload.len() > MAX_DOCUMENT {
+        return Err(ConnectError::invalid_argument("Ledger too large"));
+    }
+    Ok(())
+}
 fn database_error(_: rusqlite::Error) -> ConnectError {
     ConnectError::internal("Database operation failed")
 }
 impl Ledger {
     pub fn new(db: Connection, token: &str) -> Result<Self, ConnectError> {
         let authorization = authorization(token)?;
-        db.execute_batch("CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL CHECK(revision>=0), payload TEXT NOT NULL);").map_err(database_error)?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL CHECK(revision>=0), payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS ledger_history (revision INTEGER PRIMARY KEY CHECK(revision>=0),payload TEXT NOT NULL);").map_err(database_error)?;
         let empty = serde_json::to_string(&Collection::default())
             .map_err(|_| ConnectError::internal("Cannot encode ledger"))?;
         db.execute("INSERT OR IGNORE INTO ledger VALUES(1,0,?1)", [empty])
@@ -197,6 +206,7 @@ impl Ledger {
         let token = ctx.header("authorization").ok_or_else(unauthorized)?;
         self.player
             .iter()
+            .filter(|_| sessions.static_allowed)
             .chain(&sessions.grants)
             .find(|grant| bool::from(token.as_bytes().ct_eq(&grant.authorization)))
             .ok_or_else(unauthorized)
@@ -370,10 +380,46 @@ impl Ledger {
         })
         .map_err(database_error)
     }
-    fn write(&self, expected: u64, payload: &str) -> Result<LedgerSnapshot, ConnectError> {
-        if payload.len() > MAX_DOCUMENT {
-            return Err(ConnectError::invalid_argument("Ledger too large"));
+    fn list_revisions(&self) -> Result<RevisionList, ConnectError> {
+        let db = self
+            .db
+            .lock()
+            .map_err(|_| ConnectError::internal("Database unavailable"))?;
+        let mut stmt=db.prepare("SELECT revision FROM ledger UNION ALL SELECT revision FROM ledger_history ORDER BY revision DESC").map_err(database_error)?;
+        let revisions = stmt
+            .query_map([], |r| Ok(r.get::<_, i64>(0)? as u64))
+            .map_err(database_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(database_error)?;
+        Ok(RevisionList {
+            revisions,
+            ..Default::default()
+        })
+    }
+    fn read_revision(&self, revision: u64) -> Result<LedgerSnapshot, ConnectError> {
+        let revision = i64::try_from(revision)
+            .map_err(|_| ConnectError::invalid_argument("Revision outside supported range"))?;
+        let db = self
+            .db
+            .lock()
+            .map_err(|_| ConnectError::internal("Database unavailable"))?;
+        db.query_row("SELECT revision,payload FROM ledger WHERE revision=?1 UNION ALL SELECT revision,payload FROM ledger_history WHERE revision=?1",[revision],|r|Ok(LedgerSnapshot{revision:r.get::<_,i64>(0)? as u64,collection_json:r.get(1)?,..Default::default()})).optional().map_err(database_error)?.ok_or_else(||ConnectError::not_found("Revision unavailable"))
+    }
+    fn restore_revision(
+        &self,
+        expected: u64,
+        revision: u64,
+    ) -> Result<LedgerSnapshot, ConnectError> {
+        if revision >= expected {
+            return Err(ConnectError::invalid_argument(
+                "Choose an earlier revision to restore",
+            ));
         }
+        let selected = self.read_revision(revision)?;
+        self.write(expected, &selected.collection_json)
+    }
+    fn write(&self, expected: u64, payload: &str) -> Result<LedgerSnapshot, ConnectError> {
+        check_document_size(payload)?;
         let collection: Collection = serde_json::from_str(payload)
             .map_err(|_| ConnectError::invalid_argument("Malformed ledger JSON"))?;
         collection
@@ -385,11 +431,22 @@ impl Ledger {
             .ok_or_else(|| ConnectError::invalid_argument("Revision outside supported range"))?;
         let payload = serde_json::to_string(&collection)
             .map_err(|_| ConnectError::internal("Cannot encode ledger"))?;
-        let db = self
+        check_document_size(&payload)?;
+        let mut db = self
             .db
             .lock()
             .map_err(|_| ConnectError::internal("Database unavailable"))?;
-        let count = db
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(database_error)?;
+        // Insert only the predecessor of a successful CAS. A stale update
+        // or any error rolls the entire transaction back.
+        tx.execute(
+            "INSERT INTO ledger_history SELECT revision,payload FROM ledger WHERE id=1",
+            [],
+        )
+        .map_err(database_error)?;
+        let count = tx
             .execute(
                 "UPDATE ledger SET revision=?1,payload=?2 WHERE id=1 AND revision=?3",
                 params![next as i64, payload, expected as i64],
@@ -400,6 +457,8 @@ impl Ledger {
                 "Ledger revision changed; read and reconcile before retrying",
             ));
         }
+        tx.execute("DELETE FROM ledger_history WHERE revision NOT IN (SELECT revision FROM ledger_history ORDER BY revision DESC LIMIT ?1)",[HISTORY_LIMIT]).map_err(database_error)?;
+        tx.commit().map_err(database_error)?;
         Ok(LedgerSnapshot {
             revision: next,
             collection_json: payload,
@@ -416,6 +475,41 @@ impl LedgerService for Ledger {
     ) -> ServiceResult<LedgerSnapshot> {
         self.authenticate(&ctx)?;
         Response::ok(self.read()?)
+    }
+    async fn list_revisions(
+        &self,
+        ctx: RequestContext,
+        _: ServiceRequest<'_, ListRevisionsRequest>,
+    ) -> ServiceResult<RevisionList> {
+        self.authenticate(&ctx)?;
+        Response::ok(self.list_revisions()?)
+    }
+    async fn read_revision(
+        &self,
+        ctx: RequestContext,
+        req: ServiceRequest<'_, ReadRevisionRequest>,
+    ) -> ServiceResult<LedgerSnapshot> {
+        self.authenticate(&ctx)?;
+        Response::ok(self.read_revision(req.revision)?)
+    }
+    async fn restore_revision(
+        &self,
+        ctx: RequestContext,
+        req: ServiceRequest<'_, RestoreRevisionRequest>,
+    ) -> ServiceResult<LedgerSnapshot> {
+        self.authenticate(&ctx)?;
+        let mut sessions = self.sessions()?;
+        let expected = req
+            .expected_revision
+            .ok_or_else(|| ConnectError::invalid_argument("Expected current revision required"))?;
+        let revision = req
+            .revision
+            .ok_or_else(|| ConnectError::invalid_argument("Selected revision required"))?;
+        let result = self.restore_revision(expected, revision)?;
+        sessions.pending.clear();
+        sessions.grants.clear();
+        sessions.static_allowed = false;
+        Response::ok(result)
     }
     async fn read_player(
         &self,
@@ -497,6 +591,9 @@ pub fn router(ledger: Ledger) -> Router {
         .add_service(Arc::new(ledger))
         .with_route_limits("wayfarer.v1.LedgerService/WriteLedger", limits)
         .with_route_limits("wayfarer.v1.LedgerService/ReadLedger", limits)
+        .with_route_limits("wayfarer.v1.LedgerService/ListRevisions", player_limits)
+        .with_route_limits("wayfarer.v1.LedgerService/ReadRevision", limits)
+        .with_route_limits("wayfarer.v1.LedgerService/RestoreRevision", limits)
         .with_route_limits("wayfarer.v1.LedgerService/ReadPlayer", player_limits)
         .with_route_limits("wayfarer.v1.LedgerService/CreateInvite", player_limits)
         .with_route_limits("wayfarer.v1.LedgerService/JoinPlayer", player_limits)
@@ -621,6 +718,8 @@ mod tests {
             panic!("test poison");
         }));
         assert!(ledger.read().is_err());
+        assert!(ledger.list_revisions().is_err());
+        assert!(ledger.read_revision(0).is_err());
         assert!(
             ledger
                 .write(0, &serde_json::to_string(&Collection::default()).unwrap())
@@ -651,6 +750,30 @@ mod tests {
             map: None,
         };
         assert!(ledger.project_player(&grant).is_err());
+    }
+    #[test]
+    fn history_prune_failure_rolls_back_predecessor_and_head() {
+        let ledger = fixture_ledger();
+        let snapshot = ledger.read().unwrap();
+        for revision in 1..8 {
+            ledger.write(revision, &snapshot.collection_json).unwrap();
+        }
+        let before = ledger.read().unwrap();
+        let versions = ledger.list_revisions().unwrap();
+        ledger.db.lock().unwrap().execute_batch("CREATE TRIGGER reject_prune BEFORE DELETE ON ledger_history BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
+        assert!(ledger.write(8, &snapshot.collection_json).is_err());
+        assert_eq!(ledger.read().unwrap(), before);
+        assert_eq!(ledger.list_revisions().unwrap(), versions);
+        ledger
+            .db
+            .lock()
+            .unwrap()
+            .execute("DROP TABLE ledger_history", [])
+            .unwrap();
+        assert!(ledger.list_revisions().is_err());
+        assert!(ledger.read_revision(7).is_err());
+        assert!(ledger.write(8, &snapshot.collection_json).is_err());
+        assert_eq!(ledger.read().unwrap(), before);
     }
     #[test]
     fn oversized_payload_and_database_read_error() {

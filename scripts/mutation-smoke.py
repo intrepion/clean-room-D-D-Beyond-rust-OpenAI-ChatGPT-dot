@@ -122,6 +122,10 @@ mutations=[
  ("library.rs","homebrew bookmark deletion","*k != ReferenceKey::Homebrew { id }","*k == ReferenceKey::Homebrew { id }"),
 ]
 additional=[
+ ("server","lib.rs","history records predecessor","INSERT INTO ledger_history SELECT revision,payload FROM ledger WHERE id=1","INSERT INTO ledger_history SELECT revision,payload FROM ledger WHERE id=0"),
+ ("server","lib.rs","bounded revision retention","const HISTORY_LIMIT: i64 = 8","const HISTORY_LIMIT: i64 = 1"),
+ ("server","lib.rs","restore disables startup grant","sessions.static_allowed = false","sessions.static_allowed = true"),
+
  ("server","lib.rs","single use invite","let inv = sessions.pending.remove(index);","let inv = PendingInvite { code:sessions.pending[index].code.clone(), token:sessions.pending[index].token.clone(), grant:PlayerGrant { id:sessions.pending[index].grant.id, authorization:sessions.pending[index].grant.authorization.clone(), campaign:sessions.pending[index].grant.campaign, character:sessions.pending[index].grant.character, map:sessions.pending[index].grant.map } };"),
  ("server","lib.rs","stale player HP rejected","if i32::from(character.hp) != expected_hp","if false"),
  ("server","lib.rs","revoke invalid grants","retain(|grant| valid_scope(&collection, grant))","retain(|grant| !valid_scope(&collection, grant))"),

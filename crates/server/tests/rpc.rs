@@ -157,6 +157,10 @@ async fn concurrent_writers_and_restart_keep_exactly_one_revision() {
         assert_eq!(r1.1["code"], "aborted");
         r2.1
     };
+    assert_eq!(
+        rpc(&a, "ListRevisions", Some(TOKEN), json!({})).await.1["revisions"],
+        json!(["1", "0"])
+    );
     drop(a);
     drop(b);
     assert_eq!(
@@ -693,4 +697,236 @@ async fn invitation_can_only_be_consumed_once_concurrently() {
     );
     let (_, state) = rpc(&app, "ReadLedger", Some(TOKEN), json!({})).await;
     assert_eq!(state["revision"], "2");
+}
+
+#[tokio::test]
+async fn durable_bounded_history_migrates_old_db_and_restores_as_new_revision() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("history.sqlite3");
+    let fixture = role_fixture();
+    {
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch("CREATE TABLE ledger (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL CHECK(revision>=0), payload TEXT NOT NULL);").unwrap();
+        db.execute(
+            "INSERT INTO ledger VALUES(1,7,?1)",
+            [serde_json::to_string(&fixture).unwrap()],
+        )
+        .unwrap();
+    }
+    let make = || Ledger::new(Connection::open(&path).unwrap(), TOKEN).unwrap();
+    let app = router(make().with_player(PLAYER_TOKEN, 1, 1, None).unwrap());
+    let (status, initial) = rpc(&app, "ListRevisions", Some(TOKEN), json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(initial["revisions"], json!(["7"]));
+    for (method, body) in [
+        ("ListRevisions", json!({})),
+        ("ReadRevision", json!({"revision":"7"})),
+        (
+            "RestoreRevision",
+            json!({"revision":"7","expectedRevision":"8"}),
+        ),
+    ] {
+        for token in [None, Some(PLAYER_TOKEN), Some("incorrect")] {
+            assert_eq!(
+                rpc(&app, method, token, body.clone()).await.0,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+    }
+    for body in [
+        json!({}),
+        json!({"revision":"7"}),
+        json!({"expectedRevision":"8"}),
+    ] {
+        assert_eq!(
+            rpc(&app, "RestoreRevision", Some(TOKEN), body).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let (_, original) = rpc(&app, "ReadRevision", Some(TOKEN), json!({"revision":"7"})).await;
+    assert_eq!(
+        serde_json::from_str::<Collection>(original["collectionJson"].as_str().unwrap()).unwrap(),
+        fixture
+    );
+    let (_, invite) = rpc(
+        &app,
+        "CreateInvite",
+        Some(TOKEN),
+        json!({"campaign":1,"character":1,"map":4}),
+    )
+    .await;
+    let (_, joined) = rpc(&app, "JoinPlayer", None, json!({"code":invite["code"]})).await;
+    let player = joined["token"].as_str().unwrap();
+    assert_eq!(
+        rpc(
+            &app,
+            "AdjustPlayerHp",
+            Some(player),
+            json!({"expectedHp":10,"delta":-1})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, after_hp) = rpc(&app, "ReadLedger", Some(TOKEN), json!({})).await;
+    assert_eq!(after_hp["revision"], "8");
+    assert_eq!(
+        rpc(&app, "ReadRevision", Some(TOKEN), json!({"revision":"7"}))
+            .await
+            .1,
+        original
+    );
+    assert_eq!(
+        rpc(
+            &app,
+            "WriteLedger",
+            Some(TOKEN),
+            json!({"expectedRevision":"7","collectionJson":original["collectionJson"]})
+        )
+        .await
+        .1["code"],
+        "aborted"
+    );
+    assert_eq!(
+        rpc(&app, "ListRevisions", Some(TOKEN), json!({})).await.1["revisions"],
+        json!(["8", "7"])
+    );
+    assert_eq!(
+        rpc(
+            &app,
+            "ReadRevision",
+            Some(TOKEN),
+            json!({"revision":"18446744073709551615"})
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        rpc(&app, "ReadRevision", Some(TOKEN), json!({"revision":"6"}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        rpc(
+            &app,
+            "RestoreRevision",
+            Some(TOKEN),
+            json!({"revision":"8","expectedRevision":"8"})
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        rpc(
+            &app,
+            "RestoreRevision",
+            Some(TOKEN),
+            json!({"revision":"6","expectedRevision":"8"})
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        rpc(
+            &app,
+            "RestoreRevision",
+            Some(TOKEN),
+            json!({"revision":"7","expectedRevision":"9"})
+        )
+        .await
+        .1["code"],
+        "aborted"
+    );
+    assert_eq!(
+        rpc(&app, "ReadPlayer", Some(player), json!({})).await.0,
+        StatusCode::OK
+    );
+    let (_, pending) = rpc(
+        &app,
+        "CreateInvite",
+        Some(TOKEN),
+        json!({"campaign":1,"character":1}),
+    )
+    .await;
+    let (status, restored) = rpc(
+        &app,
+        "RestoreRevision",
+        Some(TOKEN),
+        json!({"revision":"7","expectedRevision":"8"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(restored["revision"], "9");
+    assert_eq!(restored["collectionJson"], original["collectionJson"]);
+    assert_eq!(
+        rpc(&app, "ReadRevision", Some(TOKEN), json!({"revision":"8"}))
+            .await
+            .1,
+        after_hp
+    );
+    for token in [player, PLAYER_TOKEN] {
+        assert_eq!(
+            rpc(&app, "ReadPlayer", Some(token), json!({})).await.0,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        rpc(&app, "JoinPlayer", None, json!({"code":pending["code"]}))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (_, fresh) = rpc(
+        &app,
+        "CreateInvite",
+        Some(TOKEN),
+        json!({"campaign":1,"character":1}),
+    )
+    .await;
+    let (_, fresh_join) = rpc(&app, "JoinPlayer", None, json!({"code":fresh["code"]})).await;
+    assert_eq!(
+        rpc(&app, "ReadPlayer", fresh_join["token"].as_str(), json!({}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let mut fixture = fixture;
+    for rev in 9..20 {
+        fixture.campaigns.campaigns[0].notes = format!("Changed {rev}");
+        assert_eq!(rpc(&app,"WriteLedger",Some(TOKEN),json!({"expectedRevision":rev.to_string(),"collectionJson":serde_json::to_string(&fixture).unwrap()})).await.0,StatusCode::OK);
+    }
+    let expected: Vec<String> = (12..=20).rev().map(|r| r.to_string()).collect();
+    assert_eq!(
+        rpc(&app, "ListRevisions", Some(TOKEN), json!({})).await.1["revisions"],
+        json!(expected)
+    );
+    assert_eq!(
+        rpc(&app, "ReadRevision", Some(TOKEN), json!({"revision":"11"}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    drop(app);
+    let restarted = router(make());
+    assert_eq!(
+        rpc(&restarted, "ListRevisions", Some(TOKEN), json!({}))
+            .await
+            .1["revisions"],
+        json!(expected)
+    );
+    let (_, current) = rpc(
+        &restarted,
+        "ReadRevision",
+        Some(TOKEN),
+        json!({"revision":"20"}),
+    )
+    .await;
+    assert_eq!(
+        serde_json::from_str::<Collection>(current["collectionJson"].as_str().unwrap()).unwrap(),
+        fixture
+    );
 }

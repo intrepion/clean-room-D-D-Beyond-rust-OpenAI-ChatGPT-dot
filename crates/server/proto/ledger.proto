@@ -4,6 +4,10 @@ package wayfarer.v1;
 service LedgerService {
   rpc ReadLedger(ReadLedgerRequest) returns (LedgerSnapshot);
   rpc WriteLedger(WriteLedgerRequest) returns (LedgerSnapshot);
+  // DM-only private history and explicit compare-and-swap recovery.
+  rpc ListRevisions(ListRevisionsRequest) returns (RevisionList);
+  rpc ReadRevision(ReadRevisionRequest) returns (LedgerSnapshot);
+  rpc RestoreRevision(RestoreRevisionRequest) returns (LedgerSnapshot);
   // Scope is assigned by the local owner at startup, not by the request.
   rpc ReadPlayer(ReadPlayerRequest) returns (PlayerView);
   rpc CreateInvite(CreateInviteRequest) returns (PlayerInvite);
@@ -38,3 +42,8 @@ message PlayerSession { uint32 grant_id = 1; string token = 2; }
 message RevokePlayerRequest { uint32 grant_id = 1; }
 message RevokePlayerResult {}
 message AdjustPlayerHpRequest { int32 expected_hp = 1; int32 delta = 2; }
+
+message ListRevisionsRequest {}
+message RevisionList { repeated uint64 revisions = 1; }
+message ReadRevisionRequest { uint64 revision = 1; }
+message RestoreRevisionRequest { optional uint64 revision = 1; optional uint64 expected_revision = 2; }

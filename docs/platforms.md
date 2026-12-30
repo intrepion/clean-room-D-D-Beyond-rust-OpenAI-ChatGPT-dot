@@ -73,6 +73,36 @@ edits and private snapshots remain DM-only. This is a loopback API foundation;
 the browser remains offline-first and does not yet connect to another device.
 No automatic offline merge or public deployment.
 
+### Private revision history and explicit recovery
+
+The server keeps the current snapshot plus at most eight committed predecessors
+in SQLite. Opening an older database adds the history table without inventing
+older revisions. New canonical snapshots are limited to 4 MiB; SQLite can
+retain allocated pages for reuse, and pre-existing data is not truncated.
+Every successful write (including an authorized player HP edit) records the
+prior snapshot, updates the current revision, and prunes history in one
+transaction. Stale or failed writes leave both the head and history unchanged.
+
+- DM-only **ListRevisions** returns retained revision numbers newest first.
+- DM-only **ReadRevision** accepts `revision` and returns that full private
+  snapshot, allowing the owner to inspect/reconcile before changing anything.
+- DM-only **RestoreRevision** requires both the selected older `revision` and
+  the most recently read `expectedRevision`. Both are uint64 decimal strings
+  in Connect JSON. Compare the snapshots explicitly; the server does not
+  automatically merge or silently retry. A successful restore creates the
+  next revision, never rewinds the counter, and saves the replaced head in
+  history. Missing/pruned revisions and stale expectations are rejected.
+
+All active dynamic grants and pending invitations are revoked on successful
+restore, including suppression of a configured static player for the running
+process. Issue new invitations explicitly, or restart only with fresh static
+credentials. This protects against numeric IDs being reused in an older
+collection. Player reads and commands cannot see history or restore it.
+Retention is bounded recovery history, not a substitute for an independent
+private backup. The browser remains offline-first; this is tested persistence
+and conflict recovery in the local service rather than automatic offline
+client synchronization.
+
 The checked-in protobuf descriptor allows offline Cargo code generation without protoc. Regenerate descriptor after changing the schema:
 ```sh
 cd crates/server
