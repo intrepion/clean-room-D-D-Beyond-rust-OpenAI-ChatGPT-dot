@@ -2110,3 +2110,116 @@ fn tactical_maps_validate_atomic_moves_and_local_tiles() {
     assert_eq!(original.terrain, copy.terrain);
     assert_eq!(original.tokens[0].x, copy.tokens[0].x);
 }
+
+#[test]
+fn dm_map_links_fog_and_player_projection_are_explicit_and_safe() {
+    let mut c = setup();
+    apply(&mut c, participant("PRIVATE-foe", 20));
+    apply(&mut c, participant("Hero", 10));
+    apply(
+        &mut c,
+        json!({"operation":"add_map","campaign":1,"name":"PRIVATE-map","width":4,"height":4,"feet":5,"layout":".##.\n.~~.\n.::.\n...."}),
+    );
+    let token = |name, x, y, size| json!({"operation":"add_map_token","campaign":1,"map":5,"name":name,"x":x,"y":y,"size":size,"color":"ally"});
+    apply(&mut c, token("Hero", 0, 0, 2));
+    apply(&mut c, token("PRIVATE-hidden", 3, 3, 1));
+    let map_link = |encounter: Option<u32>| json!({"operation":"link_map_encounter","campaign":1,"map":5,"encounter":encounter});
+    let token_link = |id, participant: Option<u32>| json!({"operation":"link_map_token","campaign":1,"map":5,"id":id,"participant":participant});
+    let share = |id, shared| json!({"operation":"share_map_token","campaign":1,"map":5,"id":id,"shared":shared});
+    let fog = |cell: Option<[u8; 2]>, hidden| json!({"operation":"set_map_fog","campaign":1,"map":5,"cell":cell,"hidden":hidden});
+    let project = |c: &Campaigns, campaign, map| {
+        let collection = Collection {
+            campaigns: c.clone(),
+            ..Collection::default()
+        };
+        let response:Value=serde_json::from_slice(&wayfarer_rules::execute_json(&serde_json::to_vec(&json!({"action":"player_map","collection":collection,"campaign":campaign,"map":map})).unwrap())).unwrap();
+        response
+    };
+    reject(&mut c, token_link(6, Some(4)));
+    reject(&mut c, map_link(Some(999)));
+    apply(&mut c, map_link(Some(2)));
+    reject(&mut c, token_link(6, Some(999)));
+    apply(&mut c, token_link(6, Some(4)));
+    reject(&mut c, token_link(7, Some(4)));
+    apply(&mut c, token_link(7, Some(3)));
+    apply(&mut c, map_link(Some(2)));
+    assert_eq!(c.campaigns[0].maps[0].tokens[0].participant, Some(4));
+    let response = project(&c, 1, 5);
+    assert_eq!(response["kind"], "player_map");
+    assert_eq!(response["map"]["tokens"], json!([]));
+    assert!(!response.to_string().contains("PRIVATE"));
+    assert_eq!(project(&c, 999, 5)["kind"], "error");
+    assert_eq!(project(&c, 1, 999)["kind"], "error");
+    apply(
+        &mut c,
+        json!({"operation":"add_map","campaign":1,"name":"Unlinked","width":4,"height":4,"feet":5,"layout":""}),
+    );
+    let before = c.clone();
+    apply(&mut c, share(6, true));
+    let response = project(&c, 1, 5);
+    assert_eq!(
+        response["map"],
+        json!({"format":"wayfarer-player-map","version":1,"width":4,"height":4,"feet":5,"terrain":[0,1,1,0,0,2,2,0,0,3,3,0,0,0,0,0],"tokens":[{"name":"Hero","x":0,"y":0,"size":2,"color":"ally"}]})
+    );
+    assert_eq!(c.campaigns[0].encounters, before.campaigns[0].encounters);
+    reject(&mut c, fog(Some([4, 0]), true));
+    reject(&mut c, fog(Some([0, 4]), true));
+    apply(&mut c, fog(Some([1, 1]), true));
+    let response = project(&c, 1, 5);
+    assert_eq!(response["map"]["terrain"][5], 4);
+    assert_eq!(response["map"]["tokens"], json!([]));
+    apply(&mut c, fog(Some([1, 1]), false));
+    assert_eq!(
+        project(&c, 1, 5)["map"]["tokens"].as_array().unwrap().len(),
+        1
+    );
+    apply(&mut c, fog(None, true));
+    assert_eq!(project(&c, 1, 5)["map"]["terrain"], json!(vec![4; 16]));
+    assert_eq!(project(&c, 1, 5)["map"]["tokens"], json!([]));
+    apply(&mut c, fog(None, false));
+    assert!(c.campaigns[0].maps[0].fog.is_empty());
+    apply(&mut c, fog(Some([2, 0]), false));
+    assert_eq!(project(&c, 1, 5)["map"]["terrain"][2], 1);
+    apply(&mut c, share(6, false));
+    assert_eq!(project(&c, 1, 5)["map"]["tokens"], json!([]));
+    let mut invalid = c.clone();
+    invalid.campaigns[0].maps[0].fog = vec![true];
+    assert!(invalid.validate().is_err());
+    let bundle = Collection {
+        campaigns: c.clone(),
+        ..Collection::default()
+    };
+    let copy = bundle
+        .clone()
+        .apply(CollectionChange::ImportCampaign {
+            bundle: Box::new(bundle),
+        })
+        .unwrap()
+        .collection;
+    let copy = &copy.campaigns.campaigns[1];
+    assert_ne!(copy.maps[0].encounter, Some(2));
+    assert_eq!(copy.maps[0].encounter, Some(copy.encounters[0].id));
+    assert!(
+        copy.encounters[0]
+            .participants
+            .iter()
+            .any(|p| Some(p.id) == copy.maps[0].tokens[0].participant)
+    );
+    apply(
+        &mut c,
+        json!({"operation":"remove_participant","campaign":1,"encounter":2,"id":3}),
+    );
+    assert_eq!(c.campaigns[0].maps[0].tokens[1].participant, None);
+    assert_eq!(c.campaigns[0].maps[0].tokens[0].participant, Some(4));
+    apply(&mut c, map_link(None));
+    assert_eq!(c.campaigns[0].maps[0].tokens[0].participant, None);
+    apply(&mut c, map_link(Some(2)));
+    apply(&mut c, token_link(6, Some(4)));
+    apply(
+        &mut c,
+        json!({"operation":"delete_encounter","campaign":1,"id":2}),
+    );
+    assert_eq!(c.campaigns[0].maps[0].encounter, None);
+    assert_eq!(c.campaigns[0].maps[0].tokens[0].participant, None);
+    assert_eq!(c.campaigns[0].maps[0].tokens.len(), 2);
+}

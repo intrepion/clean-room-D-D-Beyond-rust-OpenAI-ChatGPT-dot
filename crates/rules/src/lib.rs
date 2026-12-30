@@ -627,6 +627,11 @@ pub fn roll(
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    PlayerMap {
+        collection: collection::Collection,
+        campaign: u32,
+        map: u32,
+    },
     PlayerSnapshot {
         collection: collection::Collection,
         campaign: u32,
@@ -758,6 +763,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    PlayerMap {
+        map: maps::PlayerMap,
+    },
     PlayerSnapshot {
         snapshot: collection::PlayerSnapshot,
     },
@@ -807,6 +815,27 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::PlayerMap {
+            collection,
+            campaign,
+            map,
+        } => {
+            collection.validate()?;
+            let c = collection
+                .campaigns
+                .campaigns
+                .iter()
+                .find(|c| c.id == campaign)
+                .ok_or(Error::Invalid("Unknown campaign ID"))?;
+            let m = c
+                .maps
+                .iter()
+                .find(|m| m.id == map)
+                .ok_or(Error::Invalid("Unknown tactical map"))?;
+            Ok(Response::PlayerMap {
+                map: m.player_view(),
+            })
+        }
         Command::PlayerSnapshot {
             collection,
             campaign,

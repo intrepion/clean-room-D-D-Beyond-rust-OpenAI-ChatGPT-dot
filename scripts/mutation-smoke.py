@@ -2,8 +2,12 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("maps.rs","fog projection never exposes concealed terrain","if self.hidden(i) { 4 } else { tile }","if self.hidden(i) { tile } else { tile }"),
+ ("maps.rs","player tokens require explicit sharing","t.shared\n                    &&","!t.shared\n                    &&"),
+ ("maps.rs","all footprint squares must be visible","(t.x..t.x + t.size).all(|x|","(t.x..t.x + t.size).any(|x|"),
+
  ("maps.rs","map footprints cannot overlap","if !occupied.insert((x, y))","if occupied.insert((x, y)) && !occupied.contains(&(x, y))"),
- ("maps.rs","terrain uses row-major coordinates","usize::from(y) * usize::from(self.width) + usize::from(x)","usize::from(x) * usize::from(self.width) + usize::from(y)"),
+ ("maps.rs","terrain uses row-major coordinates","usize::from(y) * usize::from(self.width) + usize::from(x);\n        *self\n            .terrain","usize::from(x) * usize::from(self.width) + usize::from(y);\n        *self\n            .terrain"),
  ("campaign.rs","private imports remap map token IDs","assign(&mut token.id)?;","let _ = token.id;"),
 
  ("collection.rs","player snapshot rejects unlinked characters","member.character_id == Some(character_id)","member.character_id.is_some()"),

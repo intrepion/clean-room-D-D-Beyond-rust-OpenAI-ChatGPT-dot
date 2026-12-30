@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.42 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.43 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#player-panel">Player</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -80,12 +80,17 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <hr/><details id="map-panel"><summary>Tactical maps (private)</summary><p class="helper">Draw a local grid or load an original plain-text layout. Terrain is descriptive only: floor, wall, water or difficult terrain. Movement never changes HP, initiative, speed or actions. Token footprints cannot overlap. Private campaign backups contain maps; the player snapshot does not.</p>
 <form id="map-form"><label>Map name<input id="map-name" maxlength="80" required/></label><div class="three"><label>Columns<input id="map-width" type="number" min="4" max="40" value="12" required/></label><label>Rows<input id="map-height" type="number" min="4" max="40" value="10" required/></label><label>Feet per square<input id="map-feet" type="number" min="1" max="100" value="5" required/></label></div><label>Optional tile layout (exactly one row per grid row; . floor, # wall, ~ water, : difficult)<textarea id="map-layout" rows="4" maxlength="1680" placeholder="Leave blank for an empty grid"></textarea></label><label class="import">Load local text layout<input id="map-file" type="file" accept=".txt,text/plain"/></label><button id="map-create" type="submit">Create tactical map</button></form>
 <div class="roster-row"><label>Saved map<select id="map-select"></select></label><button id="map-delete" type="button" disabled>Delete map</button></div>
-<div id="map-content" hidden><p id="map-summary" class="helper"></p><p class="helper">Select a square by tapping the map, entering its column/row or pressing arrow keys while the grid has focus. Then paint or move a token. Coordinates are 1-based here.</p>
+<div id="map-content" hidden><p id="map-summary" class="helper"></p>
+<div class="roster-row"><label>Map encounter<select id="map-encounter"></select></label><button id="map-link-encounter" type="button">Link encounter to map</button></div><p class="helper">Changing the linked encounter clears participant links, but keeps each token and its position.</p><p id="map-initiative" class="helper" role="status"></p><p class="helper">Select a square by tapping the map, entering its column/row or pressing arrow keys while the grid has focus. Then paint or move a token. Coordinates are 1-based here.</p>
 <div id="map-scroll" class="map-scroll"><canvas id="map-canvas" tabindex="0" role="img" aria-label="Tactical grid; use arrow keys or choose coordinates below"></canvas></div><p id="map-cursor" role="status" class="helper"></p>
 <div class="two"><label>Map column<input id="map-x" type="number" min="1" value="1" required/></label><label>Map row<input id="map-y" type="number" min="1" value="1" required/></label></div>
 <div class="roster-row"><label>Terrain<select id="map-tile"><option value="0">Floor</option><option value="1">Wall</option><option value="2">Water</option><option value="3">Difficult</option></select></label><button id="map-paint" type="button">Paint selected square</button></div>
+<div class="roster-row"><button id="map-measure-start" type="button">Measure from selected square</button><button id="map-measure-clear" type="button">Clear measurement</button></div><p id="map-distance" class="helper" role="status"></p>
+<div class="roster-row"><button id="map-fog-hide" type="button">Conceal selected square</button><button id="map-fog-reveal" type="button">Reveal selected square</button><button id="map-fog-all" type="button">Conceal whole map</button><button id="map-reveal-all" type="button">Reveal whole map</button></div><p class="helper" id="map-fog-status"></p>
 <p id="map-token-summary" class="helper"></p><div class="roster-row"><label>Token<select id="map-token-select"></select></label><button id="map-token-move" type="button">Move selected token</button><button id="map-token-remove" type="button">Remove token</button></div>
+<div class="roster-row"><label>Linked participant<select id="map-participant"></select></label><button id="map-link-token" type="button">Link selected token</button><button id="map-share-token" type="button">Share selected token</button></div><p id="map-share-status" class="helper"></p>
 <form id="map-token-form"><div class="two"><label>Token name<input id="map-token-name" required maxlength="80"/></label><label>Footprint<select id="map-token-size">{[1,2,3,4].map(n=><option value={n}>{n} × {n}</option>)}</select></label><label>Token color<select id="map-token-color"><option value="ally">Ally</option><option value="enemy">Enemy</option><option value="neutral">Neutral</option><option value="object">Object</option></select></label></div><button id="map-token-add" type="submit">Place token at selected square</button></form>
+<details id="map-player-preview"><summary>Player map preview</summary><p class="helper">Only revealed terrain and explicitly shared tokens whose entire footprint is revealed. Review names before sharing. This is a local preview, not a login or access-control boundary.</p><div class="map-scroll"><canvas id="map-player-canvas" role="img" aria-label="Player-visible tactical grid"></canvas></div><p id="map-player-summary" class="helper"></p><button id="map-player-download" type="button" disabled>Download visible map snapshot</button></details>
 </div></details><hr/><section aria-labelledby="prep-heading"><h3 id="prep-heading">DM preparation</h3><p class="helper">Your private agenda and checklist stay in this ledger. Only the player brief is included in its dedicated export. Whole-ledger backups include private notes.</p><form id="prep-form"><label>Private DM agenda<textarea id="prep-agenda" maxlength="8192" rows="5"></textarea></label><label>Player brief<textarea id="prep-brief" maxlength="8192" rows="4"></textarea></label><button type="submit">Save preparation</button></form><details><summary>Player brief preview</summary><p id="prep-player-preview" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><button id="prep-export" type="button">Export player brief</button></details><h4>Preparation checklist</h4><p id="prep-progress" role="status" class="helper"></p><div id="prep-tasks"></div><form id="prep-task-form"><label>New preparation task<input id="prep-task-title" maxlength="80" required/></label><button type="submit">Add preparation task</button></form></section>
 <hr/><section aria-labelledby="party-heading"><h3 id="party-heading">Campaign party</h3><p class="helper">Link an existing adventurer or add a named guest or NPC. Deleting a character preserves the roster entry with its last saved name.</p><p id="party-summary" role="status" class="helper"></p><div id="party-list"></div><div class="two"><label>Adventurer to link<select id="party-character"></select></label><button id="party-link" type="button">Link adventurer</button></div><form id="party-custom-form"><label>Guest or NPC name<input id="party-custom-name" required maxlength="80"/></label><button type="submit">Add guest or NPC</button></form></section>
 <hr/><section aria-labelledby="party-rest-heading"><h3 id="party-rest-heading">Party rests &amp; downtime</h3><p class="helper">Apply a confirmed short or long rest to selected linked character sheets. The short rest does not roll or spend Hit Dice; use individual recovery controls for those. Guests, missing characters, characters at 0 HP and encounter snapshots are unaffected. GM confirms timing and any special features.</p>
@@ -170,8 +175,10 @@ type Npc={id:number,profile:NpcProfile};
 type QuestProfile={name:string,notes:string,reward:string,status:'open'|'completed'|'failed'};
 type Quest={id:number,profile:QuestProfile,objectives:PrepTask[]};
 type Reward={id:number,title:string,loot:string,reversed:boolean,shares:{character_id:number,name:string,xp:number,coins:number[]}[]};
-type MapToken={id:number,name:string,x:number,y:number,size:number,color:"ally"|"enemy"|"neutral"|"object"};
-type TacticalMap={id:number,name:string,width:number,height:number,feet:number,terrain:number[],tokens:MapToken[]};
+type PlayerMapToken={name:string,x:number,y:number,size:number,color:"ally"|"enemy"|"neutral"|"object"};
+type MapToken=PlayerMapToken&{id:number,participant?:number,shared?:boolean};
+type TacticalMap={id:number,name:string,width:number,height:number,feet:number,terrain:number[],tokens:MapToken[],encounter?:number,fog?:boolean[]};
+type PlayerMap={format:string,version:number,width:number,height:number,feet:number,terrain:number[],tokens:PlayerMapToken[]};
 type Campaign={maps?:TacticalMap[],id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[],prep?:Preparation|null,npcs?:Npc[],world?:WorldEntry[],quests?:Quest[],templates?:Encounter[],rewards?:Reward[]};
 type Campaigns={next_id:number,campaigns:Campaign[]};
 type MonsterFeature={name:string,attack?:number,dice?:[number,number,number][],limit?:number,recharge?:number};
@@ -180,7 +187,7 @@ type Collection={version:number,campaigns:Campaigns,library:Library,next_id:numb
 type View={collection:Collection,sheet:Sheet|null};
 type TravelPlan={distance:number,distance_unit:string,maximum_pace:string,terrain_dcs:number[]|null,extended_save_dcs:number[],food_quarters:number,water_quarters:number,supply_days:number};
 type PlayerSnapshot={format:string,version:number,campaign:string,brief:string,character:{name:string,class:string,level:number,hp:number,max_hp:number,ac:number}};
-type Result={kind:'player_snapshot',snapshot:PlayerSnapshot}|{kind:'homebrew_bundle',bundle:HomebrewBundle}|{kind:'travel',plan:TravelPlan}|{kind:'subclass_catalog',subclasses:SubclassDef[]}|{kind:'rule_catalog',rules:RuleDef[]}|{kind:'spell_catalog',spells:SpellDef[]}|{kind:'weapon_catalog',weapons:WeaponDef[]}|{kind:'budget',budget:{spent:number,remaining:number}}|{kind:'encounter_budget',budget:{targets:number[],known_xp:number,unknown:number,band:string|null}}|{kind:'collection',view:View}|{kind:'sheet',sheet:Sheet}|{kind:'roll',roll:{dice:number[],total:number}}|{kind:'error',error:string};
+type Result={kind:'player_map',map:PlayerMap}|{kind:'player_snapshot',snapshot:PlayerSnapshot}|{kind:'homebrew_bundle',bundle:HomebrewBundle}|{kind:'travel',plan:TravelPlan}|{kind:'subclass_catalog',subclasses:SubclassDef[]}|{kind:'rule_catalog',rules:RuleDef[]}|{kind:'spell_catalog',spells:SpellDef[]}|{kind:'weapon_catalog',weapons:WeaponDef[]}|{kind:'budget',budget:{spent:number,remaining:number}}|{kind:'encounter_budget',budget:{targets:number[],known_xp:number,unknown:number,band:string|null}}|{kind:'collection',view:View}|{kind:'sheet',sheet:Sheet}|{kind:'roll',roll:{dice:number[],total:number}}|{kind:'error',error:string};
 let sheet:Sheet|null=null;let weapons:WeaponDef[]=[];let spells:SpellDef[]=[];let rules:RuleDef[]=[];let descriptions:Record<string,string>|null=null;
 let collection:Collection={version:1,next_id:1,active:null,characters:[],campaigns:{next_id:1,campaigns:[]},library:{version:1,next_id:1,bookmarks:[],homebrew:[]}};
 
@@ -643,31 +650,59 @@ $('player-short-rest').addEventListener('click',()=>{if(sheet&&confirm('Complete
 $('player-long-rest').addEventListener('click',()=>{if(sheet&&confirm('Complete a long rest for '+sheet.character.name+'?'))combatChange({operation:'long_rest'})});
 $('player-roll').addEventListener('click',()=>rollCheck('player-check','player-mode','player-roll-result'));
 let mapId:number|null=null,mapCampaign:number|null=null;
-const gridSquare=32,terrainColors=['#ded9c0','#6a6a62','#4b899f','#909b65'],terrainNames=['Floor','Wall','Water','Difficult'];
+const gridSquare=32,terrainColors=['#ded9c0','#6a6a62','#4b899f','#909b65','#232a26'],terrainNames=['Floor','Wall','Water','Difficult'];
 const tokenColors={ally:'#275b91',enemy:'#9e3142',neutral:'#55448b',object:'#7d5017'};
 function activeMap(){return campaign()?.maps?.find(m=>m.id===mapId)}
 function mapCoords(m:TacticalMap){const x=Number($('map-x').value)-1,y=Number($('map-y').value)-1;return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<m.width&&y<m.height?{x,y}:null}
-function drawMap(){
- const m=activeMap();if(!m||!($('map-panel') as unknown as HTMLDetailsElement).open)return;const canvas=$('map-canvas') as unknown as HTMLCanvasElement,ctx=canvas.getContext('2d'),coords=mapCoords(m);
- $('map-cursor').textContent=coords?'Column '+(coords.x+1)+', row '+(coords.y+1)+' · '+terrainNames[m.terrain[coords.y*m.width+coords.x]]:'Choose a square inside the map.';
- if(!ctx)return;const w=m.width*gridSquare,h=m.height*gridSquare;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
- for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++){ctx.fillStyle=terrainColors[m.terrain[y*m.width+x]];ctx.fillRect(x*gridSquare,y*gridSquare,gridSquare,gridSquare)}
+let measureStart:{map:number,x:number,y:number}|null=null,playerMap:PlayerMap|null=null;
+function mapEncounter(){const m=activeMap();return campaign()?.encounters.find(e=>e.id===m?.encounter)}
+function selectedMapToken(){return activeMap()?.tokens.find(t=>String(t.id)===$('map-token-select').value)}
+function drawGrid(canvas:HTMLCanvasElement,m:{width:number,height:number,terrain:number[],tokens:PlayerMapToken[]},coords?:{x:number,y:number}|null,fog?:boolean[],active?:PlayerMapToken,origin?:{x:number,y:number}|null){
+ const ctx=canvas.getContext('2d');if(!ctx)return;const w=m.width*gridSquare,h=m.height*gridSquare;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
+ for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++){const i=y*m.width+x;ctx.fillStyle=terrainColors[m.terrain[i]];ctx.fillRect(x*gridSquare,y*gridSquare,gridSquare,gridSquare);if(fog?.[i]){ctx.fillStyle='rgba(20,25,23,0.55)';ctx.fillRect(x*gridSquare,y*gridSquare,gridSquare,gridSquare)}}
  ctx.strokeStyle='#454b43';ctx.lineWidth=1;ctx.beginPath();for(let x=1;x<m.width;x++){ctx.moveTo(x*gridSquare+.5,0);ctx.lineTo(x*gridSquare+.5,h)}for(let y=1;y<m.height;y++){ctx.moveTo(0,y*gridSquare+.5);ctx.lineTo(w,y*gridSquare+.5)}ctx.stroke();
- for(const t of m.tokens){const size=t.size*gridSquare;ctx.fillStyle=tokenColors[t.color];ctx.fillRect(t.x*gridSquare+3,t.y*gridSquare+3,size-6,size-6);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(Array.from(t.name).slice(0,t.size*3).join(''),t.x*gridSquare+size/2,t.y*gridSquare+size/2,size-8)}
+ for(const t of m.tokens){const size=t.size*gridSquare;ctx.fillStyle=tokenColors[t.color];ctx.fillRect(t.x*gridSquare+3,t.y*gridSquare+3,size-6,size-6);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(Array.from(t.name).slice(0,t.size*3).join(''),t.x*gridSquare+size/2,t.y*gridSquare+size/2,size-8);if(t===active){ctx.strokeStyle='#f5cf5e';ctx.lineWidth=3;ctx.strokeRect(t.x*gridSquare+2,t.y*gridSquare+2,size-4,size-4)}}
+ if(origin&&coords){ctx.strokeStyle='#faf2db';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo((origin.x+.5)*gridSquare,(origin.y+.5)*gridSquare);ctx.lineTo((coords.x+.5)*gridSquare,(coords.y+.5)*gridSquare);ctx.stroke()}
  if(coords){ctx.strokeStyle='#e79b20';ctx.lineWidth=3;ctx.strokeRect(coords.x*gridSquare+2,coords.y*gridSquare+2,gridSquare-4,gridSquare-4)}
 }
+function drawMap(){
+ const m=activeMap();if(!m||!($('map-panel') as unknown as HTMLDetailsElement).open)return;const coords=mapCoords(m),e=mapEncounter(),current=e?.completion?undefined:m.tokens.find(t=>t.participant!==undefined&&t.participant===e?.turn);
+ const i=coords?coords.y*m.width+coords.x:0;
+ $('map-cursor').textContent=coords?'Column '+(coords.x+1)+', row '+(coords.y+1)+' · '+terrainNames[m.terrain[i]]+(m.fog?.[i]?' · concealed':' · revealed'):'Choose a square inside the map.';
+ const origin=measureStart?.map===m.id?measureStart:null;
+ $('map-distance').textContent=origin&&coords?'Distance: '+(Math.max(Math.abs(coords.x-origin.x),Math.abs(coords.y-origin.y))*m.feet)+' ft (diagonal counts as one square; ignores terrain and paths).':'Choose a measurement origin.';
+ drawGrid($('map-canvas') as unknown as HTMLCanvasElement,m,coords,m.fog,current,origin);
+}
+function renderPlayerMap(){
+ playerMap=null;$('map-player-download').disabled=true;$('map-player-summary').textContent='';
+ const m=activeMap(),c=campaign(),canvas=$('map-player-canvas') as unknown as HTMLCanvasElement;
+ if(!m||!c||!($('map-panel') as unknown as HTMLDetailsElement).open||!($('map-player-preview') as unknown as HTMLDetailsElement).open){canvas.width=0;canvas.height=0;return}
+ try{const result=request({action:'player_map',collection,campaign:c.id,map:m.id});if(result.kind!=='player_map')throw Error('Player map unavailable');playerMap=result.map;drawGrid(canvas,playerMap);$('map-player-summary').textContent=playerMap.tokens.map(t=>t.name+' ('+(t.x+1)+', '+(t.y+1)+')').join(' | ')||'No visible tokens.';$('map-player-download').disabled=false}catch(e){canvas.width=0;canvas.height=0;$('map-player-summary').textContent=e instanceof Error?e.message:'Player map unavailable'}
+}
+function renderMapTokenLink(){
+ const t=selectedMapToken(),e=mapEncounter();
+ selectRows('map-participant',[{id:'',name:'No participant'},...(e?.participants??[]).map(p=>({id:String(p.id),name:p.name}))],String(t?.participant??''));
+ $('map-link-token').disabled=!t||!e;$('map-share-token').disabled=!t;$('map-share-token').textContent=t?.shared?'Hide selected token from players':'Share selected token';
+ $('map-share-status').textContent=t?(t.shared?'Shared when entire footprint is revealed.':'Private token; not in player preview.'):'Select a token.';
+}
 function renderMaps(c:Campaign|null){
- const maps=c?.maps??[];if(mapCampaign!==c?.id){mapCampaign=c?.id??null;mapId=null;}
+ const maps=c?.maps??[];if(mapCampaign!==c?.id){mapCampaign=c?.id??null;mapId=null;measureStart=null;}
  if(!maps.some(m=>m.id===mapId)){mapId=maps[0]?.id??null;$('map-x').value='1';$('map-y').value='1'}
  selectRows('map-select',maps.map(m=>({id:String(m.id),name:m.name})),mapId===null?'':String(mapId));$('map-create').disabled=!c||maps.length>=4;
- const m=activeMap();$('map-content').hidden=!m;$('map-delete').disabled=!m;if(!m)return;
+ const m=activeMap();$('map-content').hidden=!m;$('map-delete').disabled=!m;if(!m){renderPlayerMap();return}
  $('map-x').max=String(m.width);$('map-y').max=String(m.height);
  $('map-summary').textContent=m.name+' · '+m.width+' × '+m.height+' · '+m.feet+' ft per square · '+m.tokens.length+'/30 tokens';
  $('map-token-summary').textContent=m.tokens.map(t=>t.name+' ('+(t.x+1)+', '+(t.y+1)+') · '+t.size+' × '+t.size).join(' | ')||'No tokens placed.';
- selectRows('map-token-select',m.tokens.map(t=>({id:String(t.id),name:t.name})));$('map-token-move').disabled=$('map-token-remove').disabled=!m.tokens.length;$('map-token-add').disabled=m.tokens.length>=30;drawMap();
+ const e=mapEncounter();
+ selectRows('map-encounter',[{id:'',name:'No encounter'},...(c?.encounters??[]).map(e=>({id:String(e.id),name:e.name}))],String(m.encounter??''));
+ $('map-initiative').textContent=e?(e.completion?'Linked encounter finished':e.turn===null?'Linked encounter not started':'Current turn: '+(e.participants.find(p=>p.id===e.turn)?.name??'Unknown')):'No linked encounter';
+ $('map-fog-status').textContent=(m.fog?.filter(Boolean).length??0)+' concealed squares · shaded only in DM view.';
+ selectRows('map-token-select',m.tokens.map(t=>({id:String(t.id),name:t.name})));$('map-token-move').disabled=$('map-token-remove').disabled=!m.tokens.length;$('map-token-add').disabled=m.tokens.length>=30;renderMapTokenLink();drawMap();renderPlayerMap();
 }
-$('map-panel').addEventListener('toggle',drawMap);
-$('map-select').addEventListener('change',()=>{mapId=Number($('map-select').value);$('map-x').value='1';$('map-y').value='1';renderMaps(campaign()??null)});
+$('map-panel').addEventListener('toggle',()=>{drawMap();renderPlayerMap()});
+$('map-player-preview').addEventListener('toggle',renderPlayerMap);
+$('map-player-download').addEventListener('click',()=>{if(playerMap)downloadText('wayfarer-visible-map.json',JSON.stringify(playerMap,null,2))});
+$('map-select').addEventListener('change',()=>{mapId=Number($('map-select').value);measureStart=null;$('map-x').value='1';$('map-y').value='1';renderMaps(campaign()??null)});
 $('map-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId!==null&&campaignChange({operation:'add_map',campaign:campaignId,name:$('map-name').value,width:Number($('map-width').value),height:Number($('map-height').value),feet:Number($('map-feet').value),layout:$('map-layout').value})){mapId=campaign()?.maps?.at(-1)?.id??null;$('map-name').value='';$('map-layout').value='';$('map-x').value='1';$('map-y').value='1';renderMaps(campaign()??null)}});
 $('map-file').addEventListener('change',async()=>{const file=$('map-file').files?.[0],owner=campaign(),before=$('map-layout').value;if(!file)return;try{if(file.size>1680)throw Error('Text layout exceeds 1680 bytes');const layout=await file.text();if(campaign()!==owner||$('map-layout').value!==before)throw Error('Map draft changed; choose the file again');$('map-layout').value=layout}catch(e){status(e instanceof Error?e.message:'Cannot read local map layout')}finally{$('map-file').value=''}});
 $('map-delete').addEventListener('click',()=>{const m=activeMap();if(m&&confirm('Delete the private map '+m.name+' and its tokens?'))campaignChange({operation:'delete_map',campaign:campaignId,id:m.id})});
@@ -677,9 +712,20 @@ $('map-canvas').addEventListener('keydown',e=>{const m=activeMap(),direction:{[k
 for(const id of ['map-x','map-y'])$(id).addEventListener('input',drawMap);
 function mapEdit(operation:string,params:Record<string,unknown>={},usesSquare=true){const m=activeMap();if(!m)return false;const p=mapCoords(m);if(usesSquare&&!p){status('Choose a square inside the map.');return false}return campaignChange({operation,campaign:campaignId,map:m.id,...(usesSquare?p:{}),...params})}
 $('map-paint').addEventListener('click',()=>mapEdit('paint_map',{tile:Number($('map-tile').value)}));
-$('map-token-form').addEventListener('submit',e=>{e.preventDefault();if(mapEdit('add_map_token',{name:$('map-token-name').value,size:Number($('map-token-size').value),color:$('map-token-color').value})){const m=activeMap();$('map-token-select').value=String(m?.tokens.at(-1)?.id);$('map-token-name').value=''}});
+$('map-token-form').addEventListener('submit',e=>{e.preventDefault();if(mapEdit('add_map_token',{name:$('map-token-name').value,size:Number($('map-token-size').value),color:$('map-token-color').value})){const m=activeMap();$('map-token-select').value=String(m?.tokens.at(-1)?.id);renderMapTokenLink();$('map-token-name').value=''}});
 $('map-token-move').addEventListener('click',()=>mapEdit('move_map_token',{id:Number($('map-token-select').value)}));
 $('map-token-remove').addEventListener('click',()=>mapEdit('remove_map_token',{id:Number($('map-token-select').value)},false));
+$('map-token-select').addEventListener('change',renderMapTokenLink);
+$('map-link-encounter').addEventListener('click',()=>mapEdit('link_map_encounter',{encounter:$('map-encounter').value===''?null:Number($('map-encounter').value)},false));
+$('map-link-token').addEventListener('click',()=>mapEdit('link_map_token',{id:Number($('map-token-select').value),participant:$('map-participant').value===''?null:Number($('map-participant').value)},false));
+$('map-share-token').addEventListener('click',()=>{const t=selectedMapToken();if(t)mapEdit('share_map_token',{id:t.id,shared:!t.shared},false)});
+$('map-measure-start').addEventListener('click',()=>{const m=activeMap(),p=m&&mapCoords(m);if(m&&p){measureStart={map:m.id,...p};drawMap()}});
+$('map-measure-clear').addEventListener('click',()=>{measureStart=null;drawMap()});
+function fogSquare(hidden:boolean){const m=activeMap(),p=m&&mapCoords(m);if(p)mapEdit('set_map_fog',{cell:[p.x,p.y],hidden},false);else status('Choose a square inside the map.')}
+$('map-fog-hide').addEventListener('click',()=>fogSquare(true));
+$('map-fog-reveal').addEventListener('click',()=>fogSquare(false));
+$('map-fog-all').addEventListener('click',()=>{if(confirm('Conceal all terrain and tokens in the player view?'))mapEdit('set_map_fog',{cell:null,hidden:true},false)});
+$('map-reveal-all').addEventListener('click',()=>{if(confirm('Reveal all terrain and explicitly shared tokens?'))mapEdit('set_map_fog',{cell:null,hidden:false},false)});
 function renderCampaigns(){
  const campaigns=collection.campaigns.campaigns;if(!campaign())campaignId=campaigns[0]?.id??null;
  selectRows('campaign-select',campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
@@ -1318,7 +1364,7 @@ $('roster').addEventListener('change',()=>changeCollection({operation:'select',i
 $('duplicate').addEventListener('click',()=>{if(sheet&&collection.active!==null)changeCollection({operation:'duplicate',id:collection.active,name:Array.from(sheet.character.name).slice(0,73).join('')+' (copy)'})});
 $('delete').addEventListener('click',()=>{if(sheet&&collection.active!==null&&confirm('Delete '+sheet.character.name+' from this device? Export a backup first if needed.'))changeCollection({operation:'delete',id:collection.active})});
 $('export-collection').addEventListener('click',()=>{downloadText('wayfarer-collection.json',JSON.stringify(collection));});
-$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;campaignId=null;encounterId=null;mapId=null;mapCampaign=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
+$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;campaignId=null;encounterId=null;mapId=null;mapCampaign=null;measureStart=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
 $('damage').addEventListener('click',()=>mutate({action:'hp',delta:-1}));$('heal').addEventListener('click',()=>mutate({action:'hp',delta:1}));$('restore').addEventListener('click',()=>combatChange({operation:'long_rest'}));
 $('progression-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'progression',progression:{level:Number($('level').value),experience:Number($('xp').value)}})});
 function advancementPreview(command:Record<string,unknown>,title:string){

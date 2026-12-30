@@ -530,6 +530,7 @@ impl Campaigns {
                     return Err(Error::Invalid("Invalid map ID"));
                 }
                 map.validate(&mut id)?;
+                map.validate_links(&c.encounters)?;
             }
             if c.sessions.len() > 24
                 || c.sessions
@@ -812,6 +813,12 @@ impl Campaigns {
         let remap = |link: &mut Option<u32>| {
             *link = link.map(|old| ids[&old]);
         };
+        for map in &mut c.maps {
+            remap(&mut map.encounter);
+            for token in &mut map.tokens {
+                remap(&mut token.participant);
+            }
+        }
         for w in &mut c.world {
             remap(&mut w.profile.related);
         }
@@ -971,6 +978,8 @@ impl Campaigns {
                     y,
                     size,
                     color,
+                    participant: None,
+                    shared: false,
                 });
             }
             Change::MoveMapToken {
@@ -989,6 +998,29 @@ impl Campaigns {
                 map.token(id)?;
                 map.tokens.retain(|t| t.id != id);
             }
+            Change::LinkMapEncounter {
+                campaign,
+                map,
+                encounter,
+            } => next.map(campaign, map)?.link_encounter(encounter),
+            Change::LinkMapToken {
+                campaign,
+                map,
+                id,
+                participant,
+            } => next.map(campaign, map)?.token(id)?.participant = participant,
+            Change::ShareMapToken {
+                campaign,
+                map,
+                id,
+                shared,
+            } => next.map(campaign, map)?.token(id)?.shared = shared,
+            Change::SetMapFog {
+                campaign,
+                map,
+                cell,
+                hidden,
+            } => next.map(campaign, map)?.set_fog(cell, hidden)?,
             Change::SetQuest {
                 campaign,
                 id,
@@ -1361,6 +1393,11 @@ impl Campaigns {
                 next.encounter(campaign, id)?;
                 let c = next.campaign(campaign)?;
                 c.encounters.retain(|e| e.id != id);
+                for map in &mut c.maps {
+                    if map.encounter == Some(id) {
+                        map.link_encounter(None);
+                    }
+                }
                 for event in c.sessions.iter_mut().flat_map(|s| &mut s.events) {
                     if event.profile.encounter == Some(id) {
                         event.profile.encounter = None;
@@ -1519,6 +1556,15 @@ impl Campaigns {
                 e.undo_edit = None;
                 e.redo_edit = None;
                 e.participants.remove(i);
+                for map in &mut next.campaign(campaign)?.maps {
+                    if map.encounter == Some(encounter) {
+                        for token in &mut map.tokens {
+                            if token.participant == Some(id) {
+                                token.participant = None;
+                            }
+                        }
+                    }
+                }
             }
             Change::Start {
                 campaign,
@@ -1654,6 +1700,29 @@ pub enum Change {
         campaign: u32,
         map: u32,
         id: u32,
+    },
+    LinkMapEncounter {
+        campaign: u32,
+        map: u32,
+        encounter: Option<u32>,
+    },
+    LinkMapToken {
+        campaign: u32,
+        map: u32,
+        id: u32,
+        participant: Option<u32>,
+    },
+    ShareMapToken {
+        campaign: u32,
+        map: u32,
+        id: u32,
+        shared: bool,
+    },
+    SetMapFog {
+        campaign: u32,
+        map: u32,
+        cell: Option<[u8; 2]>,
+        hidden: bool,
     },
     SetQuest {
         campaign: u32,
