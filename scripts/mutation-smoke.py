@@ -12,6 +12,9 @@ mutations=[
  ("progression.rs","proficiency tiers","/ 4","/ 5"),
  ("progression.rs","fixed health gain","die / 2 + 1 + con","die / 2 + con"),
  ("progression.rs","point budget","spent > 27","spent > 28"),
+ ("origin.rs","language uniqueness","self.languages[0] == self.languages[1]","self.languages[0] != self.languages[1]"),
+ ("origin.rs","background bonus allocation",".sum::<u16>() != 3",".sum::<u16>() != 2"),
+ ("origin.rs","class training count","training.len() != count","training.len() > count"),
 ]
 with tempfile.TemporaryDirectory(prefix="wayfarer-mutations-") as tmp:
     copy=pathlib.Path(tmp)

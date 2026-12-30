@@ -4,8 +4,8 @@ An independent tabletop role-playing companion with original code and visual ide
 
 **[Open the web app](https://intrepion.github.io/clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/)** (live v0.1 until the consolidated v0.10 PR merges).
 
-## Current feature branch: v0.3 character collection and advancement
-- All twelve SRD classes, levels 1–20, fixed hit point advancement, XP and proficiency progression, standard array and 27-point buy or manual final ability scores. Descriptive ancestry/background.
+## Current feature branch: v0.4 guided character creation
+- All twelve SRD classes, levels 1–20, fixed hit point advancement, XP and proficiency progression, standard array and 27-point buy or manual final ability scores. Guided SRD species, backgrounds, language choices, ability bonuses and class skill training. Origin feature names and notes are reference material; size, speed, darkvision, Dwarven Toughness and skill effects are calculated. Other special abilities are not yet automated.
 - Derived ability modifiers, saving throws, skill checks, passive perception, initiative and armor class.
 - Hit points, armor/shield and simple inventory.
 - d4 through d100, advantage/disadvantage, bounded roll history and unbiased browser-generated entropy.

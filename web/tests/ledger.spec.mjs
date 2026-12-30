@@ -5,7 +5,7 @@ async function create(page){
 test('create, calculated class and ability stats, equipment and skill',async({page})=>{
  await create(page);await expect(page.locator('#mod-0')).toHaveText('+2');await expect(page.locator('#save-0')).toHaveText('+4');
  await page.locator('#armor').selectOption('chain_mail');await page.locator('#shield').check();await expect(page.locator('#ac')).toHaveText('18');
- await page.getByLabel('Perception',{exact:false}).check();await expect(page.locator('#passive')).toHaveText('12');
+ await page.locator('.skill[data-index="11"]').check();await expect(page.locator('#passive')).toHaveText('12');
  await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();await expect(page.locator('#hp')).toHaveText('7 / 7');await expect(page.locator('#save-3')).toHaveText('+3');
 });
 test('health inventory and reload',async({page})=>{
@@ -74,4 +74,19 @@ test('v0.2 collection migrates optional level without altering IDs or HP',async(
  const collection={version:1,next_id:9,active:8,characters:[{id:8,character:old}]};
  await page.addInitScript(doc=>{if(!localStorage.getItem('wayfarer:collection:v1'))localStorage.setItem('wayfarer:collection:v1',JSON.stringify(doc))},collection);
  await page.goto('./');await expect(page.locator('#sheet-name')).toHaveText('V2 hero');await expect(page.locator('#hp')).toHaveText('4 / 11');await expect(page.locator('#level')).toHaveValue('1');await expect(page.locator('#roster')).toHaveValue('8');
+});
+test('guided origin validates and derives species and background effects',async({page})=>{
+ await create(page);await page.locator('#species').selectOption('elf');await page.locator('#lineage').selectOption('wood');await page.locator('#origin-background').selectOption('sage');
+ await page.locator('.origin-bonus').nth(2).selectOption('1');await page.locator('.origin-bonus').nth(3).selectOption('2');await page.locator('#feature-notes').fill('My extra feat');
+ await page.getByRole('button',{name:'Apply guided origin'}).click();await expect(page.locator('#origin-movement')).toContainText('35 ft');await expect(page.locator('#origin-feat')).toContainText('Magic Initiate (Wizard)');await expect(page.locator('#origin-languages')).toContainText('Common, Dwarvish, Elvish');await expect(page.locator('#origin-notes')).toContainText('My extra feat');
+ await expect(page.locator('.ability').nth(2)).toHaveValue('14');await expect(page.locator('.ability').nth(3)).toHaveValue('14');await expect(page.locator('.skill').nth(2)).toBeChecked();await expect(page.locator('.skill').nth(2)).toBeDisabled();await expect(page.locator('#skill-2')).toHaveText('+4');
+ await page.getByRole('button',{name:'Apply guided origin'}).click();await expect(page.locator('.ability').nth(3)).toHaveValue('14');await page.reload();await expect(page.locator('#origin-movement')).toContainText('35 ft');
+ await page.locator('#language2').selectOption('dwarvish');await page.getByRole('button',{name:'Apply guided origin'}).click();await expect(page.locator('#status')).toContainText('different additional languages');await expect(page.locator('#origin-languages')).toContainText('Elvish');
+ await page.getByRole('button',{name:'Clear guided origin'}).click();await expect(page.locator('#origin-summary')).toBeHidden();await expect(page.locator('.skill').nth(2)).not.toBeChecked();await expect(page.locator('.ability').nth(3)).toHaveValue('14');
+});
+test('class skill options and union with background skills remain accurate',async({page})=>{
+ await create(page);await expect(page.locator('#training-hint')).toContainText('Choose 2');
+ await page.locator('#class-training input[value="0"]').check();await page.getByRole('button',{name:'Apply class skills'}).click();await expect(page.locator('#status')).toContainText('required number');
+ await page.locator('#class-training input[value="3"]').check();await page.getByRole('button',{name:'Apply class skills'}).click();await expect(page.locator('.skill').nth(0)).toBeChecked();await expect(page.locator('.skill').nth(3)).toBeDisabled();
+ await page.reload();await expect(page.locator('.skill').nth(0)).toBeChecked();await page.getByRole('button',{name:'Clear class skills'}).click();await expect(page.locator('.skill').nth(0)).not.toBeChecked();
 });
