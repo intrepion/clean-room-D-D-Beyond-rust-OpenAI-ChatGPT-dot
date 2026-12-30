@@ -4,7 +4,18 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['advancement-feat',[
+const groups=[['advancement-commit',[
+ ['advancement commit active identity','next.active!==id','false'],
+ ['advancement commit existing version','next.version!==collection.version','false'],
+ ['advancement commit next ID unchanged','next.next_id!==collection.next_id','false'],
+ ['advancement commit exact roster count','next.characters.length!==collection.characters.length','false'],
+ ['advancement commit campaign integrity','JSON.stringify(next.campaigns)!==JSON.stringify(collection.campaigns)','false'],
+ ['advancement commit library integrity','JSON.stringify(next.library)!==JSON.stringify(collection.library)','false'],
+ ['advancement commit other sheet integrity','i!==index&&JSON.stringify(entry)!==JSON.stringify(before)','false'],
+ ['advancement commit exact candidate','JSON.stringify(updated)!==JSON.stringify(candidate.character)','false'],
+ ['advancement commit exact derived sheet','JSON.stringify(view.sheet.character)!==JSON.stringify(updated)','false'],
+ ['advancement receipt truthful state',"saved?'Saved on this device.'","true?'Saved on this device.'"],
+]],['advancement-feat',[
  ['feat draft native level availability','!candidate.derived.unclaimed_feat_levels.includes(level)','false'],
  ['feat draft exact native response',"result.kind!=='sheet'","false"],
  ['feat draft exact returned level','d.level===level&&',''],

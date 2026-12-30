@@ -2594,14 +2594,14 @@ test('guided advancement is exact, cancelable, offline and bound to selected sav
  await page.locator('#level').fill('4');await review.click();await expect(commit).toBeEnabled();await page.locator('#roster').selectOption(String(before.characters[0].id));await expect(commit).toBeDisabled();
  await page.locator('#roster').selectOption(String(before.active));await page.locator('#level').fill('4');await page.locator('#xp').fill('2700');await review.click();await expect(commit).toBeEnabled();
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
- try{await commit.click();await expect(commit).toBeDisabled();await expect(page.locator('#current-level')).toHaveValue('4');const saved=await read();expect(saved.characters[0]).toEqual(before.characters[0]);expect(saved.characters[1].character.progression).toEqual({level:4,experience:2700});
+ try{page.once('dialog',d=>d.accept());await commit.click();await expect(commit).toBeDisabled();await expect(page.locator('#current-level')).toHaveValue('4');const saved=await read();expect(saved.characters[0]).toEqual(before.characters[0]);expect(saved.characters[1].character.progression).toEqual({level:4,experience:2700});
  await page.reload();await expect(page.locator('#current-level')).toHaveValue('4');expect(await read()).toEqual(saved);
  }finally{await context.setOffline(false)}
 });
 test('guided advancement cannot overwrite a newer saved collection from another tab',async({page,context})=>{
  await create(page);await page.locator('#advancement-draft-panel summary').click();await page.locator('#level').fill('3');await page.locator('#advancement-draft-review').click();await expect(page.locator('#advancement-draft-commit')).toBeEnabled();
  const other=await context.newPage();await other.goto('./');await expect(other.locator('#status')).toHaveText('Saved ledger restored');await other.getByRole('button',{name:'Take one damage'}).click();
- const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));await page.locator('#advancement-draft-commit').click();await expect(page.locator('#status')).toContainText('Reload before editing');
+ const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));page.once('dialog',d=>d.accept());await page.locator('#advancement-draft-commit').click();await expect(page.locator('#status')).toContainText('Reload before editing');
  expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);await other.close();
 });
 test('guided subclass review uses the native new class level and applies only once when committed',async({page,context})=>{
@@ -2613,7 +2613,7 @@ test('guided subclass review uses the native new class level and applies only on
  await expect(result).toContainText('Reviewed Champion');await expect(result).toContainText('critical threshold 20 → 19');await expect(commit).toBeEnabled();const prior=await result.textContent();await sub.click();await expect(result).toHaveText(prior);expect(await read()).toEqual(before);
  await page.locator('#advancement-subclass-skip').click();await expect(result).toHaveText('');await expect(commit).toBeEnabled();await sub.click();await expect(result).toContainText('Reviewed Champion');expect(await read()).toEqual(before);
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
- try{await commit.click();await expect(page.locator('#current-level')).toHaveValue('3');await expect(page.locator('#attack-list')).toContainText('Critical: natural 19–20');
+ try{page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#current-level')).toHaveValue('3');await expect(page.locator('#attack-list')).toContainText('Critical: natural 19–20');
  const saved=await read();expect(saved.characters).toHaveLength(1);expect(saved.characters[0].character.subclasses).toEqual(['champion']);await page.reload();await expect(page.locator('#current-level')).toHaveValue('3');expect(await read()).toEqual(saved);
  }finally{await context.setOffline(false)}
 });
@@ -2626,7 +2626,7 @@ test('guided feat review starts from reviewed subclass and level without stackin
  await page.locator('#advancement-feat-kind').selectOption('alert');await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Alert');await expect(commit).toBeEnabled();
  await page.locator('#advancement-feat-kind').selectOption('asi');await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Strength '+score+' → '+(score+2));
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
- try{await commit.click();await expect(page.locator('#current-level')).toHaveValue('4');const saved=await read(),hero=saved.characters[0].character;expect(hero.scores[0]).toBe(score+2);expect(hero.subclasses).toEqual(['champion']);expect(hero.feat_decisions).toEqual([{level:4,choice:{kind:'asi',bonuses:[2,0,0,0,0,0]}}]);await page.reload();await expect(page.locator('#current-level')).toHaveValue('4');expect(await read()).toEqual(saved);}finally{await context.setOffline(false)}
+ try{page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#current-level')).toHaveValue('4');const saved=await read(),hero=saved.characters[0].character;expect(hero.scores[0]).toBe(score+2);expect(hero.subclasses).toEqual(['champion']);expect(hero.feat_decisions).toEqual([{level:4,choice:{kind:'asi',bonuses:[2,0,0,0,0,0]}}]);await page.reload();await expect(page.locator('#current-level')).toHaveValue('4');expect(await read()).toEqual(saved);}finally{await context.setOffline(false)}
 });
 test('guided advancement changes explicit prepared spells but preserves existing reference, spent slot and concentration',async({page,context})=>{
  await create(page);await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();
@@ -2641,8 +2641,33 @@ test('guided advancement changes explicit prepared spells but preserves existing
  await expect(result).toContainText('5 slots remaining');await expect(result).toContainText('concentration Fog Cloud');await expect(commit).toBeEnabled();const prior=await result.textContent();await review.click();await expect(result).toHaveText(prior);expect(await read()).toEqual(before);
  await page.locator('#advancement-spell-skip').click();await expect(commit).toBeEnabled();await expect(page.locator('#advancement-spell-list')).toContainText('Magic Missile');await page.getByRole('button',{name:'Remove advancement spell Magic Missile',exact:true}).click();await page.locator('#advancement-spell-search').fill('Shield');await page.locator('#advancement-spell-select').selectOption('Shield');await page.locator('#advancement-spell-add').click();await review.click();
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
- try{await commit.click();await expect(page.locator('#current-level')).toHaveValue('3');await expect(page.locator('#slot-1')).toHaveText('3 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');
+ try{page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#current-level')).toHaveValue('3');await expect(page.locator('#slot-1')).toHaveText('3 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');
  const saved=await read(),book=saved.characters[0].character.spellbook;expect(book.entries.map(e=>e.name).sort()).toEqual(['Fog Cloud','Magic Missile','Shield']);expect(book.entries.filter(e=>e.prepared).map(e=>e.name).sort()).toEqual(['Fog Cloud','Shield']);expect(book.spent).toEqual(before.characters[0].character.spellbook.spent);expect(book.concentration).toBe('Fog Cloud');
  await page.reload();await expect(page.locator('#slot-1')).toHaveText('3 / 4');expect(await read()).toEqual(saved);
  }finally{await context.setOffline(false)}
+});
+test('reviewed advancement confirmation preserves other characters and linked encounter snapshots',async({page,context})=>{
+ await create(page);await page.locator('#campaign-name').fill('Private advancement');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ await page.getByRole('button',{name:'Save as new'}).click();const active=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).active);
+ await page.locator('#party-character').selectOption(String(active));await page.locator('#party-link').click();await page.locator('#encounter-name').fill('Original encounter');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#encounter-character').selectOption(String(active));await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read();
+ await page.locator('#advancement-draft-panel summary').click();await page.locator('#level').fill('4');await page.locator('#xp').fill('2700');await page.locator('#advancement-draft-review').click();
+ await page.locator('#advancement-subclass-choice').selectOption('champion');await page.locator('#advancement-subclass-review').click();await page.locator('#advancement-feat-kind').selectOption('alert');await page.locator('#advancement-feat-review').click();
+ const commit=page.locator('#advancement-draft-commit'),receipt=page.locator('#advancement-draft-receipt');
+ page.once('dialog',async d=>{expect(d.message()).toContain('Mira Thorn (#'+active+')');expect(d.message()).toContain('Level 1 → 4');expect(d.message()).toContain('Linked campaign snapshots remain unchanged');await d.dismiss()});await commit.click();
+ await expect(commit).toBeEnabled();await expect(receipt).toBeEmpty();expect(await read()).toEqual(before);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{page.once('dialog',d=>d.accept());await commit.click();await expect(receipt).toContainText('Updated Mira Thorn (#'+active+') · Saved on this device.');
+ const after=await read();expect(after.active).toBe(active);expect(after.next_id).toBe(before.next_id);expect(after.characters[0]).toEqual(before.characters[0]);expect(after.characters[1].character.subclasses).toEqual(['champion']);expect(after.characters[1].character.feat_decisions).toEqual([{level:4,choice:{kind:'alert'}}]);expect(after.campaigns).toEqual(before.campaigns);expect(after.library).toEqual(before.library);
+ await page.reload();await expect(page.locator('#current-level')).toHaveValue('4');await expect(receipt).toBeEmpty();expect(await read()).toEqual(after);
+ }finally{await context.setOffline(false)}
+});
+test('advancement receipt distinguishes a quota-failed candidate from saved advancement',async({page})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read();
+ await page.locator('#advancement-draft-panel summary').click();await page.locator('#level').fill('3');await page.locator('#advancement-draft-review').click();
+ await page.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException('Full','QuotaExceededError')}});
+ page.once('dialog',d=>d.accept());await page.locator('#advancement-draft-commit').click();await expect(page.locator('#current-level')).toHaveValue('3');
+ await expect(page.locator('#advancement-draft-receipt')).toContainText('Not yet saved');await expect(page.locator('#recovery-panel')).toBeVisible();expect(await read()).toEqual(before);
+ await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem});await page.getByRole('button',{name:'Retry saving'}).click();await expect(page.locator('#recovery-panel')).toBeHidden();expect((await read()).characters[0].character.progression.level).toBe(3);
 });
