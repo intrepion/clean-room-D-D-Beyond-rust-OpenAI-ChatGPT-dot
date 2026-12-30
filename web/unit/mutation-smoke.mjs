@@ -5,6 +5,11 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const groups=[['group-attack',[
+ ['attack handoff exact current review','review.signature!==JSON.stringify([campaign,e,targets])','false'],
+ ['attack handoff excludes misses',"r.outcome==='hit'||r.outcome==='critical'","true"],
+ ['attack handoff critical flag',"critical:r.outcome==='critical'","critical:false"],
+ ['attack handoff rejects all misses','return rows.length?rows:null','return rows'],
+
  ['group attacks require a selection','targets.length===0||',''],
  ['group attack bound','targets.length>10','targets.length>11'],
  ['group attack distinct identities','new Set(targets.map(t=>t.id)).size!==targets.length','false'],
@@ -15,7 +20,7 @@ const groups=[['group-attack',[
  ['attack meets AC exactly',"result.total>=p.ac","result.total>p.ac"],
  ['attack kept die respects advantage','Math.max(...result.dice)','Math.min(...result.dice)'],
  ['attack validates native total','result.total!==natural+p.bonus','false'],
- ['group attack exact encounter signature','JSON.stringify([campaign,e,targets])','JSON.stringify([campaign,e.id,targets])'],
+ ['group attack exact encounter signature','return {signature:JSON.stringify([campaign,e,targets]),rows};','return {signature:JSON.stringify([campaign,e.id,targets]),rows};'],
 ]],['group-save',[
  ['private save record requires timeline capacity','(session.events??[]).length>=20','(session.events??[]).length>=21'],
  ['private save record preserves byte limit','new TextEncoder().encode(notes).length>2048','new TextEncoder().encode(notes).length>4096'],

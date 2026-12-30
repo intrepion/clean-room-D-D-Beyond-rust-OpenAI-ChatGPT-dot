@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId = "com.intrepion.wayfarer"
         minSdk = 28; targetSdk = 37
-        versionCode = 90; versionName = "0.90.0"
+        versionCode = 91; versionName = "0.91.0"
         ndk.abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
     }
     compileOptions {

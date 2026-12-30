@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupAttackReview} from '../src/lib/group-attack.mjs';
+import {groupAttackReview,groupAttackDamagePlan} from '../src/lib/group-attack.mjs';
 const enc=()=>({id:1,turn:2,participants:[{id:1,name:'Guard',ac:15,hp:10},{id:2,name:'Guard',ac:15,hp:9},{id:3,name:'Other',ac:10,hp:8},{id:4,name:'Mote',ac:12,hp:7}]});
 const t=(id,bonus='0',ac='15',mode='normal')=>({id,bonus,ac,mode});
 test('ordinary attacks keep exact natural dice and classify boundary, advantage, disadvantage and critical',()=>{
@@ -19,4 +19,14 @@ test('invalid targets, AC, modifier, mode or native output cannot create a revie
  for(const target of [t(99),t(2,''),t(2,'0',''),t(2,'1.5'),t(2,'-101'),t(2,'101'),t(2,'0','1.5'),t(2,'0','0'),t(2,'0','41'),t(2,'0','15','maybe')])assert.throws(()=>trial([t(1),target]),/existing target/);
  assert.equal(calls,0);
  for(const v of [null,{dice:null,total:1},{dice:[],total:1},{dice:[0],total:0},{dice:[21],total:21},{dice:[1.5],total:1.5},{dice:[15],total:14}])assert.throws(()=>trial(valid,e,()=>v),/roll unavailable/);
+});
+
+test('attack handoff copies exact reviewed hits and critical flags, excludes misses and rejects stale reviews',()=>{
+ const e=enc(),selected=[t(1,'100'),t(2,'-100'),t(3,'2','15','advantage'),t(4,'1','15','disadvantage')],values=[{dice:[1],total:101},{dice:[20],total:-80},{dice:[7,13],total:15},{dice:[13,20],total:14}];let calls=0;
+ const review=groupAttackReview(1,e,selected,()=>values[calls++]),before=structuredClone(review);
+ const plan=(r=review,c=1,encounter=e,targets=selected)=>groupAttackDamagePlan(r,c,encounter,targets);
+ assert.deepEqual(plan(),[{id:2,outcome:'full',critical:true},{id:3,outcome:'full',critical:false}]);
+ for(const args of [[null],[review,2],[review,1,null],[review,1,{...e,completion:{}}],[review,1,{...e,turn:4}],[review,1,e,[selected[1]]]])assert.equal(plan(...args),null);
+ const misses=groupAttackReview(1,e,[t(1,'0','15')],()=>({dice:[1],total:1}));assert.equal(plan(misses,1,e,[t(1,'0','15')]),null);
+ assert.deepEqual(review,before);assert.equal(calls,4);
 });

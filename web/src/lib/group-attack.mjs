@@ -17,3 +17,12 @@ export function groupAttackReview(campaign,e,targets,roll){
  });
  return {signature:JSON.stringify([campaign,e,targets]),rows};
 }
+
+
+// Transfer adjudicated hits, never damage amounts. Critical only selects the
+// existing native death-save treatment; the GM rolls actual damage separately.
+export function groupAttackDamagePlan(review,campaign,e,targets){
+ if(!review||!e||e.completion||review.signature!==JSON.stringify([campaign,e,targets]))return null;
+ const rows=review.rows.filter(r=>r.outcome==='hit'||r.outcome==='critical').map(r=>({id:r.id,outcome:'full',critical:r.outcome==='critical'}));
+ return rows.length?rows:null;
+}
