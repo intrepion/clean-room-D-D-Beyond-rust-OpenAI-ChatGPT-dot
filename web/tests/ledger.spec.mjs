@@ -704,7 +704,7 @@ test('licensed species and feat references distinguish actual Alert and Resource
 test('catalog equipment weights, edits and bounded attunement persist offline',async({page,context})=>{
  await page.setViewportSize({width:390,height:844});await create(page);
  await page.locator('#equipment-catalog summary').click();
- await expect(page.locator('#gear-select option')).toHaveCount(192);
+ await expect(page.locator('#gear-select option')).toHaveCount(202);
  async function copy(name,qty='1'){
   await page.locator('#gear-search').fill(name);await page.locator('#gear-select').selectOption({label:name+' · '+({'Potion of Healing':'Gear','Rope':'Gear','Ring of Protection':'Magic item','Cloak of Protection':'Magic item'}[name])});
   await page.getByRole('button',{name:'Copy to item form'}).click();await page.locator('#quantity').fill(qty);
@@ -1654,5 +1654,43 @@ test('nested inventory containers separate carried and stored weight offline',as
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);
  await page.reload();await expect(summary).toContainText('Stored 3 lb known, 1 units unknown');
  await expect(list).toContainText('In Backpack');await page.getByRole('button',{name:'Edit Backpack',exact:true}).click();await page.locator('#item-stored').uncheck();await add.click();await expect(summary).toContainText('3.5 lb known · 1 units unknown');await expect(summary).not.toContainText('Stored');
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('magic item references and individual charges remain manual offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ const list=page.locator('#inventory'),add=page.locator('#item-save'),max=page.locator('#item-charge-max'),remaining=page.locator('#item-charge-remaining');
+ const hp=await page.locator('#hp').textContent(),ac=await page.locator('#ac').textContent();
+ await page.locator('#equipment-catalog summary').click();
+ await page.locator('#gear-category').selectOption('Magic item');
+ await expect(page.locator('#gear-select option')).toHaveCount(14);
+ async function copy(name){
+  await page.locator('#gear-search').fill(name);await page.locator('#gear-select').selectOption({label:name+' · Magic item'});await page.locator('#gear-copy').click();
+ }
+ await copy('Wand of Web');await expect(page.locator('#gear-description')).toContainText('Spellcaster');
+ await expect(page.locator('#gear-description')).toContainText('SRD 5.2.1 p. 251');
+ await expect(page.locator('#gear-description')).toContainText('1d6 + 1 at dawn');
+ await expect(max).toHaveValue('7');await expect(remaining).toHaveValue('');
+ await add.click();await expect(page.locator('#status')).toContainText('Enter both charge maximum');await expect(list).toBeEmpty();
+ await remaining.fill('1');await add.click();
+ const web=list.locator('li').filter({hasText:'Wand of Web'});
+ await expect(web).toContainText('Charges 1 / 7');
+ await expect(web.getByRole('button',{name:'Spend charge Wand of Web'})).toBeDisabled();
+ await web.getByRole('button',{name:'Attune Wand of Web',exact:true}).click();await web.getByRole('button',{name:'Spend charge Wand of Web'}).click();
+ await expect(web).toContainText('Charges 0 / 7');await expect(web.getByRole('button',{name:'Spend charge Wand of Web'})).toBeDisabled();
+ await web.getByRole('button',{name:'Restore charge Wand of Web'}).click();await expect(web).toContainText('Charges 1 / 7');
+ await copy('Wand of Magic Detection');await remaining.fill('3');await add.click();
+ await copy('Wand of Magic Detection');await remaining.fill('1');await add.click();
+ const wands=list.locator('li').filter({hasText:'Wand of Magic Detection'});
+ await expect(wands).toHaveCount(2);await expect(wands.nth(0).getByRole('button',{name:/Restore charge/})).toBeDisabled();
+ await wands.nth(1).getByRole('button',{name:/Spend charge/}).click();
+ await expect(wands.nth(0)).toContainText('Charges 3 / 3');await expect(wands.nth(1)).toContainText('Charges 0 / 3');
+ await expect(page.locator('#hp')).toHaveText(hp);await expect(page.locator('#ac')).toHaveText(ac);
+ await page.getByRole('button',{name:'Rest',exact:true}).click();await expect(wands.nth(1)).toContainText('Charges 0 / 3');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);
+ await page.reload();await expect(wands.nth(1)).toContainText('Charges 0 / 3');
+ await wands.nth(1).getByRole('button',{name:/Edit Wand of Magic Detection/}).click();await expect(max).toHaveValue('3');await expect(remaining).toHaveValue('0');
+ await remaining.fill('4');await add.click();await expect(page.locator('#status')).toContainText('Invalid individual item charges');await expect(wands.nth(1)).toContainText('Charges 0 / 3');
+ await max.fill('');await remaining.fill('');await add.click();await expect(wands.nth(1)).not.toContainText('Charges');
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

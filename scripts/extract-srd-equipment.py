@@ -50,11 +50,26 @@ for name,w,c in [('Crystal','1 lb.','10 GP'),('Orb','3 lb.','20 GP'),('Rod','2 l
 for name,w,c in [('Sprig of Mistletoe','—','1 GP'),('Wooden Staff','4 lb.','5 GP'),('Yew Wand','1 lb.','10 GP')]:
     row('Druidic Focus: '+name,'Focus',w,c,97)
 for name,w in [('Amulet','1 lb.'),('Emblem','—'),('Reliquary','2 lb.')]:row('Holy Symbol: '+name,'Focus',w,'5 GP',97)
-# Representative licensed magic items; actual prices and unlisted weights are GM decisions.
-row('Bag of Holding','Magic item','5 lb.','GM pricing',212)
-row('Boots of Elvenkind','Magic item','Unknown','GM pricing',213)
-row('Cloak of Protection','Magic item','Unknown','GM pricing',216,True)
-row('Ring of Protection','Magic item','Unknown','GM pricing',238,True)
+# SRD 5.2.1 printed pages. Short original descriptions; no automated magic effects.
+def magic(name,weight,page,rarity,attunement,summary,maximum=None,recovery=None):
+    row(name,'Magic item',weight,'GM pricing',page,bool(attunement))
+    rows[-1].update(rarity=rarity,attunement_note=attunement,properties=summary)
+    if maximum is not None: rows[-1].update(charge_maximum=maximum,charge_recovery=recovery)
+
+magic('Bag of Holding','5 lb.',212,'Uncommon',None,'Holds up to 500 lb without exceeding 64 cubic feet; weighs 5 lb regardless of contents. Special retrieval and rupture rules; the ledger does not automate magical weight.')
+magic('Boots of Elvenkind','Unknown',213,'Uncommon',None,'Silent steps on any surface and advantage on Dexterity (Stealth) checks while worn.')
+magic('Cloak of Protection','Unknown',216,'Uncommon','No special prerequisite','While worn and attuned, +1 to AC and saving throws. Apply appropriate modifiers explicitly.')
+magic('Ring of Protection','Unknown',238,'Rare','No special prerequisite','While worn and attuned, +1 to AC and saving throws. Apply appropriate modifiers explicitly.')
+magic('Decanter of Endless Water','2 lb.',217,'Uncommon',None,'Magic action releases 1, 5 or 30 gallons; geyser effects require GM adjudication.')
+magic('Pearl of Power','Unknown',234,'Uncommon','Spellcaster','Magic action restores one expended spell slot of level 3 or lower.',1,'Regains use at dawn.')
+magic('Periapt of Health','Unknown',234,'Uncommon','No special prerequisite','Magic action heals 2d4 + 2 HP; advantage on saves to avoid or end Poisoned.',1,'Regains use at dawn.')
+magic('Pipes of the Sewers','Unknown',234,'Uncommon','No special prerequisite','Play as a Magic action; spend 1–3 charges as a Bonus Action to call nearby rat swarms if available.',3,'Regain 1d3 at dawn.')
+magic('Ring of Three Wishes','Unknown',239,'Legendary',None,'Spend one charge to cast Wish; after the last charge the ring becomes nonmagical.',3,'No recharge.')
+magic('Staff of Healing','Unknown',245,'Rare','Bard, Cleric or Druid','Cure Wounds costs 1 per spell level (maximum 4); Lesser Restoration 2; Mass Cure Wounds 5.',10,'Regain 1d6 + 4 at dawn; last charge risks destruction on a d20 roll of 1.')
+magic('Wand of Magic Detection','Unknown',251,'Uncommon',None,'Spend one charge to cast Detect Magic.',3,'Regain 1d3 at dawn.')
+magic('Wand of Magic Missiles','Unknown',251,'Uncommon',None,'Cast Magic Missile with 1–3 charges; spell level equals the charges spent.',7,'Regain 1d6 + 1 at dawn; last charge risks destruction on a d20 roll of 1.')
+magic('Wand of Secrets','Unknown',251,'Uncommon',None,'Magic action spends one charge to locate the nearest secret door or trap within 60 feet.',3,'Regain 1d3 at dawn.')
+magic('Wand of Web','Unknown',251,'Uncommon','Spellcaster','Spend one charge to cast Web (save DC 13).',7,'Regain 1d6 + 1 at dawn; last charge risks destruction on a d20 roll of 1.')
 assert len(rows)==len({r['name'] for r in rows})
 output=Path(__file__).resolve().parents[1]/'web/reference/srd-equipment.json'
 output.write_text(json.dumps({'source':'SRD 5.2.1','items':rows},ensure_ascii=False,indent=2)+'\n')

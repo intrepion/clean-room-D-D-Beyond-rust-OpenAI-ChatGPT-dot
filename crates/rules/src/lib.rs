@@ -232,6 +232,14 @@ pub struct Item {
     pub parent_container: Option<u32>,
     #[serde(default, skip_serializing_if = "false_value")]
     pub stored: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ItemCharges>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemCharges {
+    pub maximum: u16,
+    pub remaining: u16,
 }
 fn first_container_id() -> u32 {
     1
@@ -682,6 +690,16 @@ impl Character {
             })
         {
             return Err(invalid!("Invalid inventory item or quantity"));
+        }
+        if self.inventory.iter().any(|i| {
+            i.charges.as_ref().is_some_and(|charges| {
+                charges.maximum == 0
+                    || charges.maximum > 999
+                    || charges.remaining > charges.maximum
+                    || i.quantity != 1
+            })
+        }) {
+            return Err(invalid!("Invalid individual item charges"));
         }
         self.validate_containers()?;
         self.validate_attunement(self.class_level(Class::Rogue))?;

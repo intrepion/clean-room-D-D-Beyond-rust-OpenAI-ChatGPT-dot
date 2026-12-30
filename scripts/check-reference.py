@@ -59,7 +59,7 @@ print(f"{len(traits['feats'])} licensed feats and {len(traits['species'])} speci
 # attunement requirements and unlisted weights/prices remain unknown.
 equipment=json.loads((root/'web/reference/srd-equipment.json').read_text())
 items=equipment['items']
-assert equipment['source']=='SRD 5.2.1' and len(items)==len({i['name'] for i in items})==154
+assert equipment['source']=='SRD 5.2.1' and len(items)==len({i['name'] for i in items})==164
 assert sum(i['page']==95 for i in items)==82
 assert sum(i['category']=='Armor' for i in items)==13
 assert sum(i['category']=='Tool' for i in items)==39
@@ -74,8 +74,18 @@ assert gear['Ammunition']['weight_hundredths'] is None
 assert gear['Arrows (20)']['weight_hundredths']==100
 assert gear['Ink']['weight_hundredths']==0 and gear['Ink']['weight_label']=='—'
 assert gear['Plate Armor']['weight_hundredths']==6500 and gear['Plate Armor']['cost']=='1,500 GP'
-assert {i['name'] for i in items if i['requires_attunement']}=={'Cloak of Protection','Ring of Protection'}
+assert {i['name'] for i in items if i['requires_attunement']}=={'Cloak of Protection','Ring of Protection','Pearl of Power','Periapt of Health','Pipes of the Sewers','Staff of Healing','Wand of Web'}
 assert gear['Bag of Holding']['weight_hundredths']==500 and gear['Ring of Protection']['weight_hundredths'] is None
+magic={i['name']:i for i in items if i['category']=='Magic item'}
+assert len(magic)==14 and all(i['rarity'] and i['properties'] and bool(i['attunement_note'])==i['requires_attunement'] for i in magic.values())
+assert {n:(i['charge_maximum'],i['page']) for n,i in magic.items() if 'charge_maximum' in i}=={
+ 'Pearl of Power':(1,234),'Periapt of Health':(1,234),'Pipes of the Sewers':(3,234),
+ 'Ring of Three Wishes':(3,239),'Staff of Healing':(10,245),
+ 'Wand of Magic Detection':(3,251),'Wand of Magic Missiles':(7,251),
+ 'Wand of Secrets':(3,251),'Wand of Web':(7,251)}
+assert all(i.get('charge_recovery') for i in magic.values() if 'charge_maximum' in i)
+assert gear['Decanter of Endless Water']['weight_hundredths']==200 and gear['Decanter of Endless Water']['page']==217
+assert gear['Wand of Web']['attunement_note']=='Spellcaster' and gear['Staff of Healing']['attunement_note']=='Bard, Cleric or Druid'
 print(f"{len(items)} licensed equipment records verified (plus the existing 38-weapon catalog)")
 spell_text=json.loads((root/'web/reference/srd-spells.json').read_text())['spells']
 spell_names=set(re.findall(r'name: "([^"]+)"',(root/'crates/rules/src/spellcasting/catalog.rs').read_text()))

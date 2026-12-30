@@ -17,6 +17,7 @@ fn item(name: &str, qty: u16, weight: Option<u32>, requires: bool, attuned: bool
         container_id: None,
         parent_container: None,
         stored: false,
+        charges: None,
     }
 }
 fn call(input: Value) -> Value {
@@ -179,5 +180,76 @@ fn attunement_eligibility_duplicates_and_thief_cap() {
             }]
         )
         .is_err()
+    );
+}
+
+#[test]
+fn individual_magic_item_charges_roundtrip_and_preserve_other_state() {
+    let base = serde_json::to_value(hero(Class::Wizard)).unwrap();
+    let add = |character: Value, item: Value| {
+        call(json!({"action":"add_item","character":character,"item":item}))
+    };
+    let bag = add(
+        base.clone(),
+        json!({"name":"Pouch","quantity":1,"container_id":0,"stored":true}),
+    );
+    assert_eq!(bag["kind"], "sheet");
+    let base = bag["sheet"]["character"].clone();
+    let parent = base["inventory"][0]["container_id"].clone();
+    let wand = json!({"name":"Wand","quantity":1,"weight_hundredths":100,"parent_container":parent,"charges":{"maximum":7,"remaining":3}});
+    let r = add(base.clone(), wand.clone());
+    assert_eq!(r["kind"], "sheet");
+    let r = add(r["sheet"]["character"].clone(), wand.clone());
+    assert_eq!(r["kind"], "sheet");
+    let c = r["sheet"]["character"].clone();
+    let mut edit = wand.clone();
+    edit["charges"]["remaining"] = json!(0);
+    let r = call(json!({"action":"edit_item","character":c,"index":1,"item":edit}));
+    assert_eq!(r["kind"], "sheet");
+    let c = r["sheet"]["character"].clone();
+    assert_eq!(c["inventory"][1], edit);
+    assert_eq!(c["inventory"][2], wand);
+    assert_eq!(
+        r["sheet"]["derived"]["inventory"]["stored"]["known_weight_hundredths"],
+        200
+    );
+    let mut clone: Character = serde_json::from_value(c.clone()).unwrap();
+    wayfarer_rules::spellcasting::apply(
+        &mut clone,
+        wayfarer_rules::spellcasting::Change::FinishShortRest,
+    )
+    .unwrap();
+    wayfarer_rules::combat::apply(&mut clone, wayfarer_rules::combat::Change::LongRest).unwrap();
+    let after = serde_json::to_value(clone).unwrap();
+    assert_eq!(after["inventory"], c["inventory"]);
+    let r = call(json!({"action":"inspect","character":after}));
+    assert_eq!(r["kind"], "sheet");
+    assert_eq!(r["sheet"]["character"]["inventory"], c["inventory"]);
+    for (maximum, remaining, quantity) in [(0, 0, 1), (1000, 0, 1), (7, 8, 1), (7, 1, 2)] {
+        let mut invalid = wand.clone();
+        invalid["quantity"] = json!(quantity);
+        invalid["charges"] = json!({"maximum":maximum,"remaining":remaining});
+        assert_eq!(add(base.clone(), invalid)["kind"], "error");
+    }
+    let mut full = wand.clone();
+    full["charges"] = json!({"maximum":999,"remaining":999});
+    assert_eq!(add(base.clone(), full)["kind"], "sheet");
+    for charges in [
+        json!({"maximum":7}),
+        json!({"maximum":7,"remaining":1,"extra":true}),
+        json!({"maximum":7,"remaining":-1}),
+    ] {
+        let mut invalid = wand.clone();
+        invalid["charges"] = charges;
+        assert_eq!(add(base.clone(), invalid)["kind"], "error");
+    }
+    let mut no_charge = wand;
+    no_charge["charges"] = Value::Null;
+    let r = call(json!({"action":"edit_item","character":c,"index":1,"item":no_charge}));
+    assert_eq!(r["kind"], "sheet");
+    assert!(
+        r["sheet"]["character"]["inventory"][1]
+            .get("charges")
+            .is_none()
     );
 }
