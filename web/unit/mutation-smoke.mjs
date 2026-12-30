@@ -4,7 +4,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['combat-advancement',[
+const groups=[['advancement-draft',[
+ ['advancement binds full collection','JSON.stringify([scope,progression])','JSON.stringify([scope.active,progression])'],
+ ['advancement binds active exact sheet','JSON.stringify(entry.character)!==JSON.stringify(sheet.character)','false'],
+ ['advancement binds intended level and XP','JSON.stringify([scope,progression])','JSON.stringify([scope])'],
+ ['advancement validates native response kind',"result.kind!=='sheet'","false"],
+ ['advancement validates native exact progression','JSON.stringify(result.sheet.character.progression)!==JSON.stringify(progression)','false'],
+ ['advancement fails without current signature','signature&&review&&','review&&'],
+ ['advancement requires exact fresh signature','review.signature===signature','true'],
+]],['combat-advancement',[
  ['combat preview only changed fields','if(a!==b)lines.push','if(true)lines.push'],
  ['combat preview exact attack position','const b=next.attacks[i]','const b=next.attacks[0]'],
  ['combat preview config guard','JSON.stringify(before.character.combat.attacks)!==JSON.stringify(after.character.combat.attacks)','false'],

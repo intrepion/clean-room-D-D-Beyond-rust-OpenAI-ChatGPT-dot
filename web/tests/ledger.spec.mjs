@@ -2584,3 +2584,23 @@ test('native advancement readiness distinguishes starting-class feats and availa
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(feat).toContainText('1 / 1');await page.locator('#subclass-panel summary').click();await expect(summary).toContainText('1 available');await expect(evoker).toBeEnabled();page.once('dialog',d=>d.accept());await page.locator('#feat-undo').click();await expect(feat).toContainText('Unclaimed: 4');}finally{await context.setOffline(false)}
 });
+test('guided advancement is exact, cancelable, offline and bound to selected saved identity',async({page,context})=>{
+ await create(page);await page.getByRole('button',{name:'Save as new'}).click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read();
+ expect(before.characters).toHaveLength(2);expect(before.characters[0].character.name).toBe(before.characters[1].character.name);
+ await page.locator('#advancement-draft-panel summary').click();const review=page.locator('#advancement-draft-review'),commit=page.locator('#advancement-draft-commit'),cancel=page.locator('#advancement-draft-cancel'),result=page.locator('#advancement-draft-result');
+ await page.locator('#level').fill('4');await page.locator('#xp').fill('2700');await review.click();await expect(result).toContainText('Level 1 → 4');await expect(result).toContainText('#'+before.active);await expect(commit).toBeEnabled();expect(await read()).toEqual(before);
+ await page.locator('#level').fill('5');await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Level 1 → 5');await cancel.click();await expect(commit).toBeDisabled();expect(await read()).toEqual(before);
+ await page.locator('#level').fill('4');await review.click();await expect(commit).toBeEnabled();await page.locator('#roster').selectOption(String(before.characters[0].id));await expect(commit).toBeDisabled();
+ await page.locator('#roster').selectOption(String(before.active));await page.locator('#level').fill('4');await page.locator('#xp').fill('2700');await review.click();await expect(commit).toBeEnabled();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await commit.click();await expect(commit).toBeDisabled();await expect(page.locator('#current-level')).toHaveValue('4');const saved=await read();expect(saved.characters[0]).toEqual(before.characters[0]);expect(saved.characters[1].character.progression).toEqual({level:4,experience:2700});
+ await page.reload();await expect(page.locator('#current-level')).toHaveValue('4');expect(await read()).toEqual(saved);
+ }finally{await context.setOffline(false)}
+});
+test('guided advancement cannot overwrite a newer saved collection from another tab',async({page,context})=>{
+ await create(page);await page.locator('#advancement-draft-panel summary').click();await page.locator('#level').fill('3');await page.locator('#advancement-draft-review').click();await expect(page.locator('#advancement-draft-commit')).toBeEnabled();
+ const other=await context.newPage();await other.goto('./');await expect(other.locator('#status')).toHaveText('Saved ledger restored');await other.getByRole('button',{name:'Take one damage'}).click();
+ const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));await page.locator('#advancement-draft-commit').click();await expect(page.locator('#status')).toContainText('Reload before editing');
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);await other.close();
+});
