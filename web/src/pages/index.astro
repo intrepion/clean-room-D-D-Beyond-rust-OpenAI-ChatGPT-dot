@@ -1536,5 +1536,7 @@ body[data-workspace="player"] .intro{padding-block:0}
 body[data-workspace="player"] .player-health-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 body[data-workspace="player"] .player-health-actions strong{grid-column:1/-1}
 @media(max-width:700px){header{flex-wrap:wrap;gap:4px;padding:10px 16px}.version{display:block!important;font-size:.72rem;flex-basis:100%;text-align:left}}
+/* File pickers need their own row instead of shrinking beside export buttons. */
+@media(max-width:460px){.roster-row>.import{flex:1 1 100%;margin:0;min-width:0;overflow-wrap:anywhere}.roster-row>.import input{min-width:0;max-width:100%}}
 @media(max-width:500px){html{scroll-padding-top:154px}.workspace-controls{gap:4px;padding-inline:10px}.workspace-controls button{flex:1;min-width:0;padding-inline:5px}.workspace-controls .helper{flex-basis:100%;margin:0}.nav-inner{padding-block:5px}}
 </style></body></html>

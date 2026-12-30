@@ -199,7 +199,13 @@ test('storage quota failure exposes an unsaved collection and retry',async({page
 });
 test('mobile quick navigation, campaign roster and controls have no horizontal overflow',async({page})=>{
  await page.setViewportSize({width:360,height:780});await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByRole('navigation',{name:'Ledger sections'}).getByRole('link',{name:'Campaigns'}).click();await expect(page.locator('#campaigns')).toBeInViewport();
- await page.locator('#campaign-name').fill('Island');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.locator('#campaign-name').fill('Island');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const width of [360,320]){
+  await page.setViewportSize({width,height:780});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  const select=page.locator('#import-campaign');await expect(select).toBeVisible();
+  expect(await select.evaluate(el=>el.getBoundingClientRect().width>100)).toBeTruthy();
+ }
 });
 
 test('dated campaign session journal edits, ordering, isolation and offline restoration',async({page,context})=>{
