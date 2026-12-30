@@ -1560,3 +1560,20 @@ test('typed damage preview uses ordered defenses and applies explicitly to the c
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await d('button','Preview typed damage').click();await expect(dm.getByRole('status')).toContainText('5 cold damage → 2');await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');await d('button','Apply typed damage').click();await expect(page.locator('#encounter-roster')).toContainText('8 / 10 HP');await expect(page.locator('#hp')).toHaveText('11 / 11');await page.getByRole('button',{name:'Undo last combat edit'}).click();await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');}finally{await context.setOffline(false)}
 });
+
+test('scaled spell rays remain independent and expanded saving throws work offline',async({page,context})=>{
+ await create(page);await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();
+ await page.locator('#level').fill('7');await page.getByRole('button',{name:'Update advancement'}).click();await addSpell(page,'Scorching Ray');await addSpell(page,'Thunderwave');await addSpell(page,'Chill Touch');
+ await page.locator('#spell-resolution summary').click();await page.locator('#resolution-spell').selectOption('Scorching Ray');await page.locator('#resolution-slot').selectOption('4');
+ await expect(page.locator('#resolution-expression')).toContainText('5 total; resolve each separately');await page.locator('#resolution-outcome').selectOption('critical');
+ await expect(page.locator('#resolution-expression')).toContainText('4d6');await page.evaluate(()=>{crypto.getRandomValues=a=>{a.fill(0);return a}});await page.getByRole('button',{name:'Roll spell effect'}).click();
+ await expect(page.locator('#resolution-result')).toContainText('one beam');await expect(page.locator('#resolution-result')).toContainText('→ 4');await expect(page.locator('#slot-4')).toHaveText('1 / 1');
+ await page.locator('#resolution-spell').selectOption('Thunderwave');await page.locator('#resolution-slot').selectOption('4');await page.locator('#resolution-outcome').selectOption('succeeded');
+ await expect(page.locator('#resolution-expression')).toHaveText('5d8 · halve, round down');await page.getByRole('button',{name:'Roll spell effect'}).click();await expect(page.locator('#resolution-result')).toContainText('→ 2 · full roll 5');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.locator('#spell-resolution summary').click();await page.locator('#resolution-spell').selectOption('Chill Touch');await page.locator('#resolution-outcome').selectOption('hit');await expect(page.locator('#resolution-expression')).toHaveText('2d10');await expect(page.locator('#slot-4')).toHaveText('1 / 1');}finally{await context.setOffline(false)}
+ await page.locator('#class').selectOption('warlock');await page.getByRole('button',{name:'Update character'}).click();
+ await page.locator('#level').fill('11');await page.getByRole('button',{name:'Update advancement'}).click();await addSpell(page,'Eldritch Blast');
+ await page.locator('#resolution-spell').selectOption('Eldritch Blast');await expect(page.locator('#resolution-expression')).toContainText('3 total; resolve each separately');
+ await page.locator('#resolution-outcome').selectOption('critical');await expect(page.locator('#resolution-expression')).toContainText('2d10');await expect(page.locator('#slot-5')).toHaveText('3 / 3');
+});

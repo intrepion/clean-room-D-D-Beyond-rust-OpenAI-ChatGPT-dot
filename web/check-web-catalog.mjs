@@ -1,3 +1,4 @@
+import {resolutionHints} from './src/lib/spell-resolution.mjs';
 import {decodeResponse,errorId} from './src/lib/error-catalog.mjs';
 import {loadErrorCatalog} from './error-catalog-build.mjs';
 // Fail CI on missing, stale, incomplete or modified generated catalog data.
@@ -40,6 +41,14 @@ for(const cmd of [
  assert.equal(ordinary.kind,'error');assert.deepEqual(execute(cmd),ordinary);
 }
 
+const spellText=JSON.parse(await readFile('reference/srd-spells.json','utf8')).spells;
+assert.equal(Object.keys(resolutionHints).length,25);
+for(const [name,hint] of Object.entries(resolutionHints)){
+ const spell=catalog.spells.find(s=>s.name===name);
+ assert.ok(spell,name);assert.equal(spell.level,hint.level,name);
+ assert.ok(spellText[name].includes(hint.count+'d'+hint.sides),name);
+ assert.ok(Number.isInteger(hint.page)&&hint.page>=107&&hint.page<=171,name);
+}
 console.log('All four compressed catalogs exactly match the native Rust API; compact WASM uses bundled data.');
 // Exhaustive mechanical eligibility parity for compact class masks (the
 // native catalog is the independent source). Level 20 exposes all base slots.

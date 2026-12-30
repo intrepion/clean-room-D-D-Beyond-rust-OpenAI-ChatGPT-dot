@@ -31,3 +31,35 @@ test('upcasting: attack, save half rounded down, healing only adds ability once'
 test('invalid spells, slots, levels, modifiers and outcomes are rejected',()=>{
  for(const args of [['bogus',1,0,0,'hit'],['constructor',1,0,0,'hit'],['Fire Bolt',0,0,0,'hit'],['Fire Bolt',21,0,0,'hit'],['Fire Bolt',1.5,0,0,'hit'],['Fire Bolt',1,1,0,'hit'],['Guiding Bolt',1,0,0,'hit'],['Fireball',5,2,0,'failed'],['Fireball',5,10,0,'succeeded'],['Fireball',5,3.5,0,'failed'],['Fireball',5,3,0.5,'failed'],['Fireball',5,3,-6,'failed'],['Fireball',5,3,6,'failed'],['Fireball',5,3,0,'critical'],['Cure Wounds',1,1,0,'hit']])assert.throws(()=>effectExpression(...args));
 });
+
+test('expanded licensed saving throws and healing have independent expected dice and slot increments',()=>{
+ const fixtures=[
+ ['Burning Hands',1,3,6,1],['Dissonant Whispers',1,3,6,1],['Hellish Rebuke',1,2,10,1],
+ ['Inflict Wounds',1,2,10,1],['Thunderwave',1,2,8,1],['Shatter',2,3,8,1],
+ ['Lightning Bolt',3,8,6,1],['Cone of Cold',5,8,8,1]
+ ];
+ for(const [name,base,count,sides,increment] of fixtures){
+  for(let slot=base;slot<=9;slot++){
+   assert.deepEqual(effectExpression(name,20,slot,3,'failed'),{count:count+(slot-base)*increment,sides,bonus:0,reduction:'full'});
+   assert.equal(effectExpression(name,20,slot,3,'succeeded').reduction,'half');
+  }
+  assert.throws(()=>effectExpression(name,20,base-1,3,'failed'));
+ }
+ for(const [name,base,count,sides] of [['Mass Healing Word',3,2,4],['Mass Cure Wounds',5,5,8]]){
+  for(let slot=base;slot<=9;slot++)assert.deepEqual(effectExpression(name,20,slot,-2,'heal'),{count:count+slot-base,sides,bonus:-2,reduction:'full'});
+ }
+ for(const [name,sides,outcome] of [['Chill Touch',10,'hit'],['Poison Spray',12,'hit'],['Produce Flame',8,'hit'],['Vicious Mockery',6,'failed']]){
+  for(const [level,count] of [[1,1],[4,1],[5,2],[10,2],[11,3],[16,3],[17,4],[20,4]])assert.deepEqual(effectExpression(name,level,0,3,outcome),{count,sides,bonus:0,reduction:'full'});
+ }
+});
+test('separate rays scale count of attacks, not damage of a single hit',()=>{
+ for(const [level,beams] of [[1,1],[4,1],[5,2],[10,2],[11,3],[16,3],[17,4],[20,4]]){
+  assert.deepEqual(effectExpression('Eldritch Blast',level,0,5,'hit'),{count:1,sides:10,bonus:0,reduction:'full',beams});
+  assert.deepEqual(effectExpression('Eldritch Blast',level,0,5,'critical'),{count:2,sides:10,bonus:0,reduction:'full',beams});
+  assert.equal(effectExpression('Eldritch Blast',level,0,5,'miss').reduction,'none');
+ }
+ for(let slot=2;slot<=9;slot++){
+  assert.deepEqual(effectExpression('Scorching Ray',20,slot,5,'hit'),{count:2,sides:6,bonus:0,reduction:'full',beams:slot+1});
+  assert.equal(effectExpression('Scorching Ray',20,slot,5,'critical').count,4);
+ }
+});

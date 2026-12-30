@@ -25,6 +25,8 @@ const groups=[['error-catalog',[
  ['find planned scene title','scene.profile.title','undefined'],
 ]],['spell-resolution',[
  ['cantrip threshold','level>=5','level>=6'],
+ ['independent beam dice stay per hit','hint.beams?hint.count:','hint.beams?hint.count*tier:'],
+ ['upcast adds rays rather than extra damage dice','hint.beams+(slot-hint.level)','hint.beams'],
  ['critical dice multiplier',"outcome==='critical'?2:1","outcome==='critical'?1:1"],
  ['half damage rounds down','Math.floor(safe/2)','Math.ceil(safe/2)'],
 ]],['command-transport',[
