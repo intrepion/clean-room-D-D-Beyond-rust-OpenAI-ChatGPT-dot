@@ -1,6 +1,7 @@
 //! Original, deterministic level-one character calculations. SRD attribution in NOTICE.md.
 use serde::{Deserialize, Serialize};
 
+pub mod campaign;
 pub mod collection;
 pub mod combat;
 pub mod library;

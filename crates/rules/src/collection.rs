@@ -20,6 +20,8 @@ pub struct Collection {
     pub characters: Vec<Entry>,
     #[serde(default)]
     pub library: crate::library::Library,
+    #[serde(default)]
+    pub campaigns: crate::campaign::Campaigns,
 }
 impl Default for Collection {
     fn default() -> Self {
@@ -29,6 +31,7 @@ impl Default for Collection {
             active: None,
             characters: Vec::new(),
             library: crate::library::Library::default(),
+            campaigns: crate::campaign::Campaigns::default(),
         }
     }
 }
@@ -45,6 +48,7 @@ impl Collection {
             ));
         }
         self.library.validate()?;
+        self.campaigns.validate()?;
         let mut seen = BTreeSet::new();
         for e in &self.characters {
             if e.id == 0 || e.id >= self.next_id || !seen.insert(e.id) {
@@ -81,6 +85,7 @@ impl Collection {
         self.validate()?;
         match change {
             Change::Inspect => (),
+            Change::Campaign { change } => self.campaigns.apply(change)?,
             Change::Library { change } => self.library.apply(change)?,
             Change::Add { character } => self.add(character)?,
             Change::Select { id } => {
@@ -132,6 +137,7 @@ impl Collection {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    Campaign { change: crate::campaign::Change },
     Library { change: crate::library::Change },
     Inspect,
     Add { character: Character },

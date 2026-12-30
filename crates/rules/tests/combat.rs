@@ -410,6 +410,41 @@ fn maximum_collection_payload_fits_protocol() {
             })
             .unwrap();
     }
+    use wayfarer_rules::campaign::{Campaign, Encounter, Participant};
+    let mut id = 1u32;
+    let mut next_id = || {
+        let n = id;
+        id += 1;
+        n
+    };
+    collection.campaigns.campaigns = (0..10)
+        .map(|_| Campaign {
+            id: next_id(),
+            name: "🧭".repeat(80),
+            notes: "🧭".repeat(1000),
+            encounters: (0..4)
+                .map(|_| Encounter {
+                    id: next_id(),
+                    name: "🧭".repeat(80),
+                    round: 1,
+                    turn: None,
+                    participants: (0..30)
+                        .map(|_| Participant {
+                            id: next_id(),
+                            name: "🧭".repeat(100),
+                            source: "🧭".repeat(100),
+                            ac: 40,
+                            max_hp: 10000,
+                            hp: 10000,
+                            initiative: 100,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect();
+    collection.campaigns.next_id = id;
+    collection.validate().unwrap();
     let cmd =
         json!({"action":"collection","collection":collection,"change":{"operation":"inspect"}})
             .to_string();
