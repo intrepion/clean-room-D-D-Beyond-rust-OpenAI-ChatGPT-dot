@@ -741,6 +741,54 @@ impl Vitality {
         Ok(())
     }
 }
+/// SRD 5.2.1 pp. 16–17, one damage component. Apply other adjustments
+/// before entering the amount; repeated resistance/vulnerability do not stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DamageType {
+    Acid,
+    Bludgeoning,
+    Cold,
+    Fire,
+    Force,
+    Lightning,
+    Necrotic,
+    Piercing,
+    Poison,
+    Psychic,
+    Radiant,
+    Slashing,
+    Thunder,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct DamagePreview {
+    pub damage_type: DamageType,
+    pub original: u16,
+    pub amount: u16,
+}
+pub fn damage_preview(
+    damage_type: DamageType,
+    amount: u16,
+    resistant: bool,
+    vulnerable: bool,
+    immune: bool,
+) -> Result<DamagePreview, Error> {
+    if amount > 10000 {
+        return Err(invalid!("Damage amount exceeds 10000"));
+    }
+    let original = amount;
+    let amount = if immune {
+        0
+    } else {
+        let half = if resistant { amount / 2 } else { amount };
+        if vulnerable { half * 2 } else { half }
+    };
+    Ok(DamagePreview {
+        damage_type,
+        original,
+        amount,
+    })
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Recharge {

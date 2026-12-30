@@ -2,6 +2,11 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("combat.rs","typed damage resistance rounds down","if resistant { amount / 2 }","if resistant { amount.div_ceil(2) }"),
+ ("combat.rs","typed damage vulnerability doubles","if vulnerable { half * 2 }","if vulnerable { half }"),
+ ("combat.rs","typed damage immunity zeroes damage","let amount = if immune {","let amount = if false {"),
+ ("combat.rs","typed damage rejects excess raw input","if amount > 10000 {\n        return Err(invalid!(\"Damage amount exceeds 10000\"));","if amount > 10001 {\n        return Err(invalid!(\"Damage amount exceeds 10000\"));"),
+
  ("campaign.rs","action economy movement allowance bound","self.movement_limit <= 1000","self.movement_limit <= 1001"),
  ("campaign.rs","action economy movement remaining bound","self.movement_used <= self.movement_limit","self.movement_used <= 1000"),
  ("campaign.rs","action economy undo restores exact flags","p.economy = undo.economy;","p.economy = redo.economy;"),

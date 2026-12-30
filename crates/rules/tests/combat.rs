@@ -1120,3 +1120,58 @@ fn imported_custom_partial_recharge_is_bounded_and_manual_is_unchanged() {
     assert_eq!(c.combat.features[0].remaining, 3);
     assert_eq!(c.combat.features[1].remaining, 0);
 }
+
+#[test]
+fn damage_mitigation_is_ordered_typed_bounded_and_pure() {
+    let preview = |kind: &str, amount, resistant, vulnerable, immune| {
+        call(
+            json!({"action":"damage_preview","damage_type":kind,"amount":amount,
+            "resistant":resistant,"vulnerable":vulnerable,"immune":immune}),
+        )
+    };
+    for kind in [
+        "acid",
+        "bludgeoning",
+        "cold",
+        "fire",
+        "force",
+        "lightning",
+        "necrotic",
+        "piercing",
+        "poison",
+        "psychic",
+        "radiant",
+        "slashing",
+        "thunder",
+    ] {
+        for (resistant, vulnerable, immune, expected) in [
+            (false, false, false, 23),
+            (true, false, false, 11),
+            (false, true, false, 46),
+            (true, true, false, 22),
+            (true, true, true, 0),
+            (false, false, true, 0),
+            (true, false, true, 0),
+            (false, true, true, 0),
+        ] {
+            let result = preview(kind, 23, resistant, vulnerable, immune);
+            assert_eq!(result["kind"], "damage_preview");
+            assert_eq!(result["preview"]["damage_type"], kind);
+            assert_eq!(result["preview"]["amount"], expected);
+        }
+    }
+    assert_eq!(
+        preview("force", 1, true, false, false)["preview"]["amount"],
+        0
+    );
+    assert_eq!(
+        preview("fire", 0, false, true, false)["preview"]["amount"],
+        0
+    );
+    assert_eq!(
+        preview("fire", 10000, false, true, false)["preview"]["amount"],
+        20000
+    );
+    assert_eq!(preview("fire", 10001, false, false, false)["kind"], "error");
+    assert_eq!(preview("unknown", 12, false, false, false)["kind"], "error");
+}

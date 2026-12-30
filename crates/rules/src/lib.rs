@@ -704,6 +704,13 @@ pub fn roll(
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    DamagePreview {
+        damage_type: combat::DamageType,
+        amount: u16,
+        resistant: bool,
+        vulnerable: bool,
+        immune: bool,
+    },
     PlayerJournal {
         collection: collection::Collection,
         campaign: u32,
@@ -853,6 +860,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    DamagePreview {
+        preview: combat::DamagePreview,
+    },
     PlayerJournal {
         journal: campaign::PlayerJournal,
     },
@@ -911,6 +921,15 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::DamagePreview {
+            damage_type,
+            amount,
+            resistant,
+            vulnerable,
+            immune,
+        } => Ok(Response::DamagePreview {
+            preview: combat::damage_preview(damage_type, amount, resistant, vulnerable, immune)?,
+        }),
         Command::PlayerJournal {
             collection,
             campaign,

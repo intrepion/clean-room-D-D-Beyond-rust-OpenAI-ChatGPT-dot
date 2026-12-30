@@ -1541,3 +1541,22 @@ test('DM action economy is explicitly tracked, reversible, offline and encounter
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(panel.locator('summary')).toContainText('15 ft left');await panel.locator('summary').click();await page.getByRole('button',{name:'Reset economy Mira'}).click();await expect(panel.locator('summary')).toContainText('Action ready, Bonus action ready, Reaction ready · 35 ft left');await page.getByRole('button',{name:'Clear economy Mira'}).click();await expect(panel.locator('summary')).toContainText('not tracked');}finally{await context.setOffline(false)}
 });
+
+test('typed damage preview uses ordered defenses and applies explicitly to the chosen target offline',async({page,context})=>{
+ await create(page);const player=page.locator('#typed-damage-player details');await player.locator('summary').click();
+ const control=(role,name)=>player.getByRole(role,{name:name+' for Mira Thorn',exact:true});
+ await control('combobox','Damage type').selectOption('fire');await control('spinbutton','Adjusted base damage').fill('23');
+ await control('checkbox','Resistance').check();await control('checkbox','Vulnerability').check();
+ const apply=control('button','Apply typed damage');await expect(apply).toBeDisabled();await control('button','Preview typed damage').click();
+ await expect(player.getByRole('status')).toContainText('23 fire damage → 22');await expect(page.locator('#hp')).toHaveText('11 / 11');
+ await control('checkbox','Immunity').check();await expect(apply).toBeDisabled();await control('button','Preview typed damage').click();await expect(player.getByRole('status')).toContainText('→ 0');await apply.click();await expect(page.locator('#hp')).toHaveText('11 / 11');
+ await control('spinbutton','Adjusted base damage').fill('10000');await control('checkbox','Vulnerability').check();await control('button','Preview typed damage').click();await expect(player.getByRole('status')).toContainText('20000');await expect(apply).toBeDisabled();
+ await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#participant-name').fill('Rowan');await page.getByRole('button',{name:'Add participant'}).click();
+ const health=page.locator('details[data-health]').first();await health.locator('summary').first().click();const dm=health.locator('details[data-typed-damage]');await dm.locator('summary').click();
+ const d=(role,name)=>dm.getByRole(role,{name:name+' for Rowan',exact:true});
+ await d('combobox','Damage type').selectOption('cold');await d('spinbutton','Adjusted base damage').fill('5');await d('checkbox','Resistance').check();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await d('button','Preview typed damage').click();await expect(dm.getByRole('status')).toContainText('5 cold damage → 2');await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');await d('button','Apply typed damage').click();await expect(page.locator('#encounter-roster')).toContainText('8 / 10 HP');await expect(page.locator('#hp')).toHaveText('11 / 11');await page.getByRole('button',{name:'Undo last combat edit'}).click();await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');}finally{await context.setOffline(false)}
+});
