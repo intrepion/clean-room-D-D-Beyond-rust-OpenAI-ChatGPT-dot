@@ -4,7 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['spell-resolution',[
+const groups=[['campaign-search',[
+ ['normalize Unicode search',"text.normalize('NFC').toLowerCase()","text.toLowerCase()"],
+ ['bounded campaign search results','results.length<50','results.length<51'],
+ ['search excludes unmatched records',".includes(query))return;",".includes(query)&&false)return;"],
+ ['report archived campaign identity','archived:Boolean(c.archived)','archived:false'],
+ ['resolve linked NPC location','worldNames.get(p.location_id)','undefined'],
+ ['resolve linked session quest','questNames.get(e.profile.quest)','undefined'],
+]],['spell-resolution',[
  ['cantrip threshold','level>=5','level>=6'],
  ['critical dice multiplier',"outcome==='critical'?2:1","outcome==='critical'?1:1"],
  ['half damage rounds down','Math.floor(safe/2)','Math.ceil(safe/2)'],

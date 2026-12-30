@@ -1221,3 +1221,48 @@ test('campaign library archives and reopens full adventures and preserves indepe
   await expect(page.locator('#campaign-filter')).toHaveValue('all');
  }finally{await context.setOffline(false)}
 });
+
+test('private campaign dashboard finds duplicate records across archives and jumps by exact identity offline',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await expect(page.locator('#campaign-record-search')).toBeVisible();
+ await context.setOffline(true);try{
+  await page.locator('#sample-campaign-panel summary').click();
+  for(let i=0;i<2;i++){page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();}
+  await page.locator('#campaign-edit-name').fill('Winter crossing');await page.getByRole('button',{name:'Save campaign notes',exact:true}).click();
+  await page.getByRole('button',{name:'Archive campaign',exact:true}).click();
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  const before=await read(),[active,archived]=before.campaigns.campaigns;
+  await page.locator('#campaign-filter').selectOption('active');const search=page.locator('#campaign-record-search');
+  await search.fill('BERA KNOT');
+  await expect(page.getByRole('button',{name:'NPC · Bera Knot · The Ferry at Reedwater',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'NPC · Bera Knot · Winter crossing (archived)',exact:true})).toHaveCount(0);
+  await page.locator('#campaign-filter').selectOption('all');
+  await expect(page.locator('#campaign-dashboard-summary')).toContainText('2 campaigns · 6 NPCs · 4 quests · 4 sessions · 2 encounters');
+  await page.setViewportSize({width:320,height:780});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.setViewportSize({width:900,height:850});
+  await page.getByRole('button',{name:'NPC · Bera Knot · Winter crossing (archived)',exact:true}).click();
+  await expect(page.locator('#campaign-select')).toHaveValue(String(archived.id));
+  await expect(page.locator('#campaign-record-npc-'+archived.npcs[0].id)).toBeFocused();
+  await page.locator('#npc-search').fill('no matching NPC');
+  await page.getByRole('button',{name:'NPC · Bera Knot · Winter crossing (archived)',exact:true}).click();
+  await expect(page.locator('#npc-search')).toHaveValue('');
+  await search.fill('silt gate');
+  await page.getByRole('button',{name:'Encounter · Silt Gate watch · The Ferry at Reedwater',exact:true}).click();
+  await expect(page.locator('#campaign-select')).toHaveValue(String(active.id));
+  await expect(page.locator('#encounter-select')).toHaveValue(String(active.encounters[0].id));
+  await expect(page.locator('#encounter-select')).toBeFocused();
+  await page.locator('#quest-filter').selectOption('completed');
+  await page.getByRole('button',{name:'Quest · Pass Silt Gate safely · The Ferry at Reedwater',exact:true}).click();
+  await expect(page.locator('#quest-filter')).toHaveValue('');
+  await expect(page.locator('#campaign-record-quest-'+active.quests[1].id)).toBeFocused();
+  await page.getByRole('button',{name:'World · Silt Gate · The Ferry at Reedwater',exact:true}).click();
+  await expect(page.locator('#campaign-record-world-'+active.world[1].id)).toBeFocused();
+  await search.fill('broken mooring');await page.getByRole('button',{name:'Session · Plan · The broken mooring · The Ferry at Reedwater',exact:true}).click();
+  await expect(page.locator('#campaign-record-session-'+active.sessions[0].id)).toBeFocused();
+  await search.fill('unfindable record');await expect(page.locator('#campaign-search-count')).toHaveText('0 matches');
+  await search.fill('Bera');await page.getByRole('button',{name:'Player tools',exact:true}).click();await expect(search).toBeHidden();
+  expect(await read()).toEqual(before);
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();await expect(search).toHaveValue('');
+  expect(await read()).toEqual(before);
+ }finally{await context.setOffline(false)}
+});

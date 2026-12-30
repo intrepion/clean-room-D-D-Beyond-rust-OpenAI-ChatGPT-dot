@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body data-workspace="all" data-has-campaign="false">
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.51 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.52 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections">
  <div class="workspace-controls" role="group" aria-label="Workspace focus"><button type="button" data-workspace-choice="all" aria-pressed="true">All tools</button><button type="button" data-workspace-choice="player" aria-pressed="false">Player tools</button><button type="button" data-workspace-choice="dm" aria-pressed="false">DM tools</button><span id="workspace-description" class="helper" role="status">All tools · local layout, not access control.</span></div>
@@ -79,7 +79,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <button id="homebrew-save" type="submit" disabled>Save homebrew</button> <button id="homebrew-cancel" type="button" hidden>Cancel edit</button></form><p class="helper">Homebrew records are local reference data, not executable rules or automatically castable spells. They are included in collection backups.</p></details><details id="homebrew-portability"><summary>Portable homebrew library</summary><p class="helper">Export all authored records and their homebrew bookmarks only. No character sheets, campaigns or SRD favorites are included. Import makes independent copies with fresh IDs without replacing existing entries.</p><button id="homebrew-export" type="button" disabled>Export homebrew library</button><label class="import">Import homebrew copy<input id="homebrew-import" type="file" accept=".json,application/json" disabled/></label></details></section>
 <section data-view="dm" class="card" id="campaigns" inert aria-labelledby="campaign-title"><h2 id="campaign-title"><span>Campaigns & encounters</span></h2><p class="helper">Keep private session notes and build an initiative order. Encounter health is an independent snapshot, never a change to the character sheet.</p>
 <div class="two"><label>Campaign library<select id="campaign-filter"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All campaigns</option></select></label><p id="campaign-library-count" class="helper" role="status"></p></div><p class="helper">Archives keep all campaign records and linked sheets. Choose Archived to inspect, export, edit or reopen them; archiving does not revoke player access or undo rewards.</p><div class="two"><label>Campaign<select id="campaign-select"></select></label><form id="campaign-add-form"><label>New campaign name<input id="campaign-name" required maxlength="80"/></label><button type="submit">Create campaign</button></form></div>
-<details id="sample-campaign-panel"><summary>Try an original sample adventure</summary><h3>The Ferry at Reedwater</h3><p class="helper">A swollen river, a missing ferry keeper and a crossing that can be resolved by negotiation, exploration or combat. Two premade level-one adventurers, two session plans, an encounter and a fogged map. Adds a private independent campaign copy; never replaces your ledger. Available offline.</p><button id="load-sample-campaign" type="button">Load Reedwater sample</button></details>
+<section id="campaign-dashboard" aria-labelledby="campaign-dashboard-heading"><h3 id="campaign-dashboard-heading">Campaign finder</h3><p id="campaign-dashboard-summary" class="helper"></p><label>Search visible campaigns<input id="campaign-record-search" type="search" maxlength="120" placeholder="NPC, quest, session, encounter, location…"/></label><p class="helper">Search saved names, private notes and linked records across campaigns in the library filter above. Results open the exact record, without making edits.</p><p id="campaign-search-count" role="status" class="helper"></p><div id="campaign-search-results" class="reference-list"></div></section><details id="sample-campaign-panel"><summary>Try an original sample adventure</summary><h3>The Ferry at Reedwater</h3><p class="helper">A swollen river, a missing ferry keeper and a crossing that can be resolved by negotiation, exploration or combat. Two premade level-one adventurers, two session plans, an encounter and a fogged map. Adds a private independent campaign copy; never replaces your ledger. Available offline.</p><button id="load-sample-campaign" type="button">Load Reedwater sample</button></details>
 <div class="roster-row"><button id="export-campaign" type="button" disabled>Export private campaign</button><label class="import">Import campaign copy<input id="import-campaign" type="file" accept=".json,application/json"/></label></div><p class="helper">Private campaign copies contain DM notes, NPC/quest secrets and linked character sheets. Use the player brief instead for spoiler-safe sharing. Import creates new independent copies, not a replacement.</p>
 <div id="campaign-body" hidden><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-archive" type="button">Archive campaign</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
 <hr/><details id="map-panel"><summary>Tactical maps (private)</summary><p class="helper">Draw a local grid or load an original plain-text layout. Terrain is descriptive only: floor, wall, water or difficult terrain. Movement never changes HP, initiative, speed or actions. Token footprints cannot overlap. Private campaign backups contain maps; the player snapshot does not.</p>
@@ -123,6 +123,7 @@ import {enginePath} from '../generated/engine';
 import {catalogPath} from '../generated/catalog';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
+import {searchCampaigns} from '../lib/campaign-search.mjs';
 import reedwaterSample from '../../../crates/rules/tests/fixtures/reedwater-campaign.json';
 import traitReference from '../../reference/srd-feats-species.json';
 import equipmentReference from '../../reference/srd-equipment.json';
@@ -310,6 +311,29 @@ function campaignChange(change:Record<string,unknown>){
 function campaign(){return collection.campaigns.campaigns.find(c=>c.id===campaignId)}
 function campaignVisible(c:Campaign){return campaignFilter==='all'||Boolean(c.archived)===(campaignFilter==='archived')}
 function campaignOption(c:Campaign){return {id:String(c.id),name:c.name+(c.archived?' (archived)':'')}}
+type CampaignRecordKind='npc'|'quest'|'session'|'encounter'|'world';
+type CampaignHit={campaign:number,campaignName:string,archived:boolean,kind:CampaignRecordKind,id:number,title:string};
+const recordLabels={npc:'NPC',quest:'Quest',session:'Session',encounter:'Encounter',world:'World'};
+function markCampaignRecord(row:HTMLElement,kind:CampaignRecordKind,id:number){row.id='campaign-record-'+kind+'-'+id;row.tabIndex=-1}
+function jumpCampaignRecord(hit:CampaignHit){
+ const c=collection.campaigns.campaigns.find(c=>c.id===hit.campaign);if(!c||!campaignVisible(c))return;
+ if(campaignId!==c.id)encounterId=null;campaignId=c.id;
+ if(hit.kind==='encounter')encounterId=hit.id;
+ if(hit.kind==='npc')$('npc-search').value='';
+ if(hit.kind==='quest'){$('quest-search').value='';$('quest-filter').value=''}
+ if(hit.kind==='world')$('world-search').value='';
+ renderCampaigns();
+ const target=hit.kind==='encounter'?$('encounter-select'):document.getElementById('campaign-record-'+hit.kind+'-'+hit.id);
+ if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'center'})}
+}
+function renderCampaignDashboard(campaigns:Campaign[]){
+ const count=(field:'npcs'|'quests'|'sessions'|'encounters'|'world')=>campaigns.reduce((n,c)=>n+(c[field]?.length??0),0);
+ $('campaign-dashboard-summary').textContent=campaigns.length+(campaigns.length===1?' campaign · ':' campaigns · ')+count('npcs')+' NPCs · '+count('quests')+' quests · '+count('sessions')+' sessions · '+count('encounters')+' encounters · '+count('world')+' world entries';
+ const query=$('campaign-record-search').value,found=searchCampaigns(campaigns,query),list=$('campaign-search-results');
+ list.replaceChildren();$('campaign-search-count').textContent=query.trim()?(found.total+(found.total===1?' match':' matches')+(found.total>found.results.length?' · showing first '+found.results.length:'')):'Enter a search term.';
+ for(const hit of found.results as CampaignHit[]){const button=document.createElement('button');button.type='button';button.textContent=recordLabels[hit.kind]+' · '+hit.title+' · '+hit.campaignName+(hit.archived?' (archived)':'');button.addEventListener('click',()=>jumpCampaignRecord(hit));list.append(button)}
+}
+$('campaign-record-search').addEventListener('input',()=>renderCampaignDashboard(collection.campaigns.campaigns.filter(campaignVisible)));
 function encounter(){return campaign()?.encounters.find(e=>e.id===encounterId)}
 let journalCampaign:number|null=null,sessionEdit:number|null=null;
 function clearSessionForm(){
@@ -322,7 +346,7 @@ function renderJournal(c:Campaign){
  if(!entries.length){const p=document.createElement('p');p.className='helper';p.textContent='No sessions recorded yet.';list.append(p)}
  for(const entry of entries){
   const row=document.createElement('article');row.className='encounter-row';
-  const title=document.createElement('strong');title.textContent=entry.date+' · '+entry.title;
+  markCampaignRecord(row,'session',entry.id);const title=document.createElement('strong');title.textContent=entry.date+' · '+entry.title;
   const recap=document.createElement('p');recap.textContent=entry.notes;recap.style.whiteSpace='pre-wrap';recap.style.overflowWrap='anywhere';
   const actions=document.createElement('div');actions.className='roster-row';
   const edit=document.createElement('button');edit.type='button';edit.textContent='Edit session';edit.setAttribute('aria-label','Edit session '+entry.title);
@@ -539,7 +563,7 @@ function renderWorld(c:Campaign){
  for(const w of entries){
   const p=w.profile,related=entries.find(e=>e.id===p.related);
   if(![p.name,p.kind,p.notes,p.relationship,related?.profile.name??''].join(' ').toLowerCase().includes(query))continue;
-  const row=document.createElement('article');row.className='encounter-row';const title=document.createElement('strong');title.textContent=p.name+' · '+p.kind;const rel=document.createElement('span');rel.className='helper';rel.textContent=(related?'Linked to '+related.profile.name:'No link')+(p.relationship?' · '+p.relationship:'');const notes=document.createElement('p');notes.textContent=p.notes;notes.style.whiteSpace='pre-wrap';notes.style.overflowWrap='anywhere';
+  const row=document.createElement('article');row.className='encounter-row';markCampaignRecord(row,'world',w.id);const title=document.createElement('strong');title.textContent=p.name+' · '+p.kind;const rel=document.createElement('span');rel.className='helper';rel.textContent=(related?'Linked to '+related.profile.name:'No link')+(p.relationship?' · '+p.relationship:'');const notes=document.createElement('p');notes.textContent=p.notes;notes.style.whiteSpace='pre-wrap';notes.style.overflowWrap='anywhere';
   const actions=document.createElement('div');actions.className='roster-row';
   const edit=document.createElement('button');edit.type='button';edit.textContent='Edit world entry';edit.setAttribute('aria-label','Edit world entry '+p.name);
   edit.addEventListener('click',()=>{worldEdit=w.id;worldOptions(c);$('world-kind').value=p.kind;$('world-name').value=p.name;$('world-related').value=p.related===null?'':String(p.related);$('world-notes').value=p.notes;$('world-relationship').value=p.relationship;$('world-save').textContent='Save world entry';$('world-cancel').hidden=false;$('world-name').focus()});
@@ -564,7 +588,7 @@ function renderNpcs(c:Campaign){
  for(const n of npcs){
   const p=n.profile,m=members.find(m=>m.id===p.party_member),location=entries.find(w=>w.id===p.location_id)?.profile.name??p.location,faction=entries.find(w=>w.id===p.faction_id)?.profile.name;
   if(![p.name,p.role,location,faction??'',p.attitude,p.notes,m?memberName(m):''].join(' ').toLowerCase().includes(query))continue;
-  const row=document.createElement('article');row.className='encounter-row';const title=document.createElement('strong');title.textContent=p.name;
+  const row=document.createElement('article');row.className='encounter-row';markCampaignRecord(row,'npc',n.id);const title=document.createElement('strong');title.textContent=p.name;
   const meta=document.createElement('span');meta.className='helper';meta.textContent=p.role+' · '+location+' · '+p.attitude+(faction?' · '+faction:'')+(m?' · Related to '+memberName(m):'');
   const notes=document.createElement('p');notes.textContent=p.notes;notes.style.whiteSpace='pre-wrap';notes.style.overflowWrap='anywhere';
   const actions=document.createElement('div');actions.className='roster-row';
@@ -588,7 +612,7 @@ function renderQuests(c:Campaign){
  const quests=c.quests??[],list=$('quest-list'),query=$('quest-search').value.toLowerCase().trim(),filter=$('quest-filter').value;list.replaceChildren();
  for(const q of quests){
   const p=q.profile;if((filter&&p.status!==filter)||![p.name,p.notes,p.reward,...q.objectives.map(t=>t.title)].join(' ').toLowerCase().includes(query))continue;
-  const row=document.createElement('article');row.className='encounter-row';const title=document.createElement('strong');title.textContent=p.name;
+  const row=document.createElement('article');row.className='encounter-row';markCampaignRecord(row,'quest',q.id);const title=document.createElement('strong');title.textContent=p.name;
   const meta=document.createElement('span');meta.className='helper';meta.textContent=p.status+' · '+q.objectives.filter(t=>t.done).length+'/'+q.objectives.length+' objectives';
   const notes=document.createElement('p');notes.textContent=p.notes;notes.style.whiteSpace='pre-wrap';notes.style.overflowWrap='anywhere';
   const reward=document.createElement('p');reward.textContent='Reward: '+(p.reward||'Not specified');reward.style.whiteSpace='pre-wrap';reward.style.overflowWrap='anywhere';
@@ -763,7 +787,7 @@ function renderCampaigns(){
  const all=collection.campaigns.campaigns,archived=all.filter(c=>c.archived).length,campaigns=all.filter(campaignVisible);
  $('campaign-filter').value=campaignFilter;$('campaign-library-count').textContent=(all.length-archived)+' active · '+archived+' archived';
  if(!campaigns.some(c=>c.id===campaignId)){campaignId=campaigns[0]?.id??null;encounterId=null}
- selectRows('campaign-select',campaigns.map(campaignOption),String(campaignId));
+ selectRows('campaign-select',campaigns.map(campaignOption),String(campaignId));renderCampaignDashboard(campaigns);
  renderPlayerCampaign();const c=campaign();document.body.dataset.hasCampaign=String(Boolean(c));renderMaps(c??null);$('export-campaign').disabled=!c;$('campaign-body').hidden=!c;if(!c){renderRollLog(null);budgetCampaign=null;notesFor=null;encounterId=null;journalCampaign=null;restCampaign=null;explorationCampaign=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;clearSessionForm();clearNpcForm();clearWorldForm();clearQuestForm();clearTimelineForm();return;}
  $('campaign-archive').textContent=c.archived?'Reopen campaign':'Archive campaign';
  renderJournal(c);renderRollLog(c);renderParty(c);renderPartyRest(c);renderExploration(c);renderRewards(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);renderTimeline(c);renderTemplates(c);
@@ -1415,7 +1439,7 @@ $('roster').addEventListener('change',()=>changeCollection({operation:'select',i
 $('duplicate').addEventListener('click',()=>{if(sheet&&collection.active!==null)changeCollection({operation:'duplicate',id:collection.active,name:Array.from(sheet.character.name).slice(0,73).join('')+' (copy)'})});
 $('delete').addEventListener('click',()=>{if(sheet&&collection.active!==null&&confirm('Delete '+sheet.character.name+' from this device? Export a backup first if needed.'))changeCollection({operation:'delete',id:collection.active})});
 $('export-collection').addEventListener('click',()=>{downloadText('wayfarer-collection.json',JSON.stringify(collection));});
-$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;campaignFilter='active';campaignId=null;encounterId=null;mapId=null;mapCampaign=null;measureStart=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
+$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;$('campaign-record-search').value='';campaignFilter='active';campaignId=null;encounterId=null;mapId=null;mapCampaign=null;measureStart=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
 $('damage').addEventListener('click',()=>mutate({action:'hp',delta:-1}));$('heal').addEventListener('click',()=>mutate({action:'hp',delta:1}));$('restore').addEventListener('click',()=>combatChange({operation:'long_rest'}));
 $('progression-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'progression',progression:{level:Number($('level').value),experience:Number($('xp').value)}})});
 function advancementPreview(command:Record<string,unknown>,title:string){
@@ -1545,6 +1569,8 @@ body[data-workspace="player"] .intro{padding-block:0}
 body[data-workspace="player"] .player-health-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 body[data-workspace="player"] .player-health-actions strong{grid-column:1/-1}
 @media(max-width:700px){header{flex-wrap:wrap;gap:4px;padding:10px 16px}.version{display:block!important;font-size:.72rem;flex-basis:100%;text-align:left}}
+/* Results may contain long user-authored names; keep text wrap and keyboard focus visible. */
+#campaign-search-results button{overflow-wrap:anywhere;min-width:0}article[id^="campaign-record-"]:focus{outline:2px solid var(--gold);outline-offset:3px}
 /* File pickers need their own row instead of shrinking beside export buttons. */
 @media(max-width:460px){.roster-row>.import{flex:1 1 100%;margin:0;min-width:0;overflow-wrap:anywhere}.roster-row>.import input{min-width:0;max-width:100%}}
 @media(max-width:500px){html{scroll-padding-top:154px}.workspace-controls{gap:4px;padding-inline:10px}.workspace-controls button{flex:1;min-width:0;padding-inline:5px}.workspace-controls .helper{flex-basis:100%;margin:0}.nav-inner{padding-block:5px}}
