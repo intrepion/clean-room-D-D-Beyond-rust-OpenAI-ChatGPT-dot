@@ -2264,3 +2264,18 @@ test('reviewed attacks append a private timeline event including misses and kept
  await page.locator('#player-preview-toggle').click();const player=await page.locator('#player-preview').textContent();expect(player).not.toContain('PRIVATE-guard');expect(player).not.toContain('Group attack review');
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();expect(await read()).toEqual(after);await panel.locator('summary').click();await expect(record).toBeDisabled();
 });
+
+test('closed group D20 panels avoid target DOM until opened and invalidate exact pending views on encounter changes',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Large encounter');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#participant-name').fill('Guard');await page.locator('#participant-quantity').fill('30');await page.getByRole('button',{name:'Add participant'}).click();await page.locator('#encounter-start').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),roster=before.campaigns.campaigns[0].encounters[0].participants,first=roster[0];
+ expect(roster).toHaveLength(30);
+ const saves=page.locator('#group-save-panel'),attacks=page.locator('#group-attack-panel'),saveRows=page.locator('[data-save-target]'),attackRows=page.locator('[data-attack-target]'),target=page.getByRole('checkbox',{name:'Save target '+first.name+' (#'+first.id+')',exact:true});
+ await expect(saveRows).toHaveCount(0);await expect(attackRows).toHaveCount(0);
+ await saves.locator('summary').click();await expect(saveRows).toHaveCount(30);await target.check();await page.locator('#group-save-dc').fill('10');await page.evaluate(()=>{crypto.getRandomValues=a=>{a.fill(9);return a}});await page.locator('#group-save-review').click();await expect(page.locator('#group-save-results')).toContainText('success');expect(await read()).toEqual(before);
+ await saves.locator('summary').click();await saves.locator('summary').click();await expect(target).toBeChecked();await expect(page.locator('#group-save-results')).toContainText('success');
+ await saves.locator('summary').click();await attacks.locator('summary').click();await expect(attackRows).toHaveCount(30);await attacks.locator('summary').click();
+ await page.locator('#encounter-next').click();await expect(saveRows).toHaveCount(0);await expect(attackRows).toHaveCount(0);await saves.locator('summary').click();await expect(saveRows).toHaveCount(30);await expect(target).not.toBeChecked();await expect(page.locator('#group-save-results li')).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await expect(saveRows).toHaveCount(0);await expect(attackRows).toHaveCount(0);await attacks.locator('summary').click();await expect(attackRows).toHaveCount(30);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

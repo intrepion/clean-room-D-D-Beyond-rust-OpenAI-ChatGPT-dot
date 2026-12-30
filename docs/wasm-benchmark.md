@@ -464,3 +464,20 @@ coverage gates and actual v0.10 offline migration passed. Standard
 medians 63.86/245.00 ms. Tagged baseline/current medians 65.73/66.14 ms
 roll, 335.33/334.38 ms populated campaign, 48.41/53.15 ms encoding;
 identical response digests.
+
+## Lazy independent D20 panel rendering (v0.93)
+
+Exact v0.92 and v0.93 Pages builds, headless Chromium on Omarchy, synthetic
+30-participant encounter at 390 × 844, five warm-up turns then three serial
+samples of 30 turn changes. Both detail panels closed. Baseline created
+300 save and 360 attack descendant nodes; candidate created zero. Total
+document nodes 8,508 → 7,840; both builds hydrate exactly 300/360 nodes
+when opened. Final round/turn, participant identities, HP and initiatives
+match. Warm sample medians 954.7 → 829.4 ms (about 13.1% lower on this
+specific workload); individual samples 954.7/978.6/934.7 vs
+829.4/848.7/801.5 ms. Reproduce with
+`node scripts/benchmark-group-panels.mjs BASELINE_PAGES CANDIDATE_PAGES`
+using uninstrumented built artifacts; no general FPS claim.
+Final WASM 868,252 B, offline payload 1,487,306 B; 115/115 root and Pages
+tests, actual v0.10 offline upgrade and original gates pass. Standard
+roll/campaign medians 64.63/243.73 ms, identical digests.

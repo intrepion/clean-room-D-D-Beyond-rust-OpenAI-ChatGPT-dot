@@ -1604,8 +1604,12 @@ function updateGroupAttacks(message=''){
  $('group-attack-review').disabled=!active||!targets.length||targets.length>10||targets.some(t=>t.bonus===''||t.ac===''||!Number.isInteger(Number(t.bonus))||Math.abs(Number(t.bonus))>100||!Number.isInteger(Number(t.ac))||Number(t.ac)<1||Number(t.ac)>40);
  clearGroupAttacks(message||targets.length+' selected · '+(targets.length>10?'Choose at most ten.':'Roll confirmed attacks.'));
 }
+let groupAttacksPending=false;
+$('group-attack-panel').addEventListener('toggle',()=>{const e=encounter();if($('group-attack-panel').open&&groupAttacksPending&&e)renderGroupAttacks(e)});
 function renderGroupAttacks(e:Encounter){
- clearGroupAttacks();const root=$('group-attack-targets');root.replaceChildren();renderD20Rows(e,'attack',root);
+ clearGroupAttacks();const root=$('group-attack-targets');root.replaceChildren();
+ groupAttacksPending=!$('group-attack-panel').open;if(groupAttacksPending){$('group-attack-review').disabled=true;return}
+ renderD20Rows(e,'attack',root);
  selectRows('group-attack-session',[{id:'',name:'Choose a session'},...(campaign()?.sessions??[]).filter(s=>(s.events??[]).length<20).map(s=>({id:String(s.id),name:s.date+' · '+s.title}))]);
  $('group-attack-area').disabled=Boolean(e.completion);updateGroupAttacks();
 }
@@ -1624,8 +1628,11 @@ $('group-attack-review').addEventListener('click',()=>{
   $('group-attack-status').textContent='Reviewed '+review.rows.length+' ordinary attacks. No game state changed.';
  }catch(e){clearGroupAttacks(e instanceof Error?e.message:'Unable to roll attacks.')}
 });
+let groupSavesPending=false;
+$('group-save-panel').addEventListener('toggle',()=>{const e=encounter();if($('group-save-panel').open&&groupSavesPending&&e)renderGroupSaves(e)});
 function renderGroupSaves(e:Encounter){
  clearGroupSaves();const root=$('group-save-targets');root.replaceChildren();
+ groupSavesPending=!$('group-save-panel').open;if(groupSavesPending){$('group-save-review').disabled=true;return}
  selectRows('group-save-ability',saveAbilities.map(id=>({id,name:id[0].toUpperCase()+id.slice(1)})));
  selectRows('group-save-session',[{id:'',name:'Choose a session'},...(campaign()?.sessions??[]).filter(s=>(s.events??[]).length<20).map(s=>({id:String(s.id),name:s.date+' · '+s.title}))]);
  renderD20Rows(e,'save',root);
