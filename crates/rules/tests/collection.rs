@@ -1165,3 +1165,100 @@ fn original_reedwater_sample_imports_as_independent_playable_campaign() {
         11
     );
 }
+
+#[test]
+fn archive_reopen_preserves_full_campaign_history_and_independent_backups() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let mut full = original.clone();
+    for n in 0..22 {
+        full = command(
+            full,
+            json!({"operation":"add_session","campaign":1,"date":"2027-01-03","title":format!("Session {}",n+3),"notes":"A past session"}),
+        );
+    }
+    full = command(
+        full,
+        json!({"operation":"add_campaign","name":"Another road"}),
+    );
+    full = try_change(&full, award(&full)).unwrap();
+    assert_eq!(full.campaigns.campaigns[0].rewards.len(), 1);
+    assert_eq!(full.campaigns.campaigns[0].sessions.len(), 24);
+    let archived = command(
+        full.clone(),
+        json!({"operation":"set_campaign_archived","id":1,"archived":true}),
+    );
+    let mut expected = serde_json::to_value(&full).unwrap();
+    assert!(
+        expected["campaigns"]["campaigns"][0]
+            .get("archived")
+            .is_none()
+    );
+    expected["campaigns"]["campaigns"][0]["archived"] = json!(true);
+    assert_eq!(serde_json::to_value(&archived).unwrap(), expected);
+    let restored: Collection = serde_json::from_value(expected).unwrap();
+    restored.validate().unwrap();
+    assert_eq!(restored, archived);
+    let repeated = command(
+        restored.clone(),
+        json!({"operation":"set_campaign_archived","id":1,"archived":true}),
+    );
+    assert_eq!(repeated, restored);
+    assert_eq!(
+        command(
+            restored.clone(),
+            json!({"operation":"set_campaign_archived","id":1,"archived":false})
+        ),
+        full
+    );
+    // Archiving organizes the library, not access rights or a reward reversal.
+    assert_eq!(
+        restored.player_snapshot(1, 1).unwrap(),
+        full.player_snapshot(1, 1).unwrap()
+    );
+    let bad: wayfarer_rules::campaign::Change =
+        serde_json::from_value(json!({"operation":"set_campaign_archived","id":0,"archived":true}))
+            .unwrap();
+    assert!(
+        restored
+            .clone()
+            .apply(Change::Campaign { change: bad })
+            .is_err()
+    );
+
+    let archived_bundle = command(
+        original,
+        json!({"operation":"set_campaign_archived","id":1,"archived":true}),
+    );
+    let imported = restored
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(archived_bundle),
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(
+        imported.campaigns.campaigns[..2],
+        restored.campaigns.campaigns
+    );
+    let copy = &imported.campaigns.campaigns[2];
+    assert_eq!(serde_json::to_value(copy).unwrap()["archived"], true);
+    assert_ne!(copy.id, 1);
+    assert_ne!(copy.maps[0].id, restored.campaigns.campaigns[0].maps[0].id);
+    let copy_id = copy.id;
+    let reopened = command(
+        imported,
+        json!({"operation":"set_campaign_archived","id":copy_id,"archived":false}),
+    );
+    assert_eq!(
+        serde_json::to_value(&reopened.campaigns.campaigns[0]).unwrap()["archived"],
+        true
+    );
+    assert!(
+        serde_json::to_value(&reopened.campaigns.campaigns[2])
+            .unwrap()
+            .get("archived")
+            .is_none()
+    );
+}

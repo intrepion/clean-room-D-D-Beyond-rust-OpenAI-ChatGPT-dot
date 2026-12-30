@@ -1175,3 +1175,49 @@ test('Reedwater sample supports an offline two-session tabletop rehearsal and in
   expect(copied.characters[0]).toEqual(existing.characters[0]);expect(copied.characters).toHaveLength(5);
  }finally{await context.setOffline(false)}
 });
+
+test('campaign library archives and reopens full adventures and preserves independent offline backups',async({page,context})=>{
+ await create(page);
+ await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await context.setOffline(true);try{
+  await page.locator('#campaign-name').fill('Another road');await page.getByRole('button',{name:'Create campaign',exact:true}).click();
+  await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  const before=await read(),adventure=before.campaigns.campaigns[1];
+  await page.getByRole('button',{name:'Archive campaign',exact:true}).click();
+  await expect(page.locator('#campaign-filter')).toHaveValue('archived');
+  await expect(page.locator('#campaign-select')).toHaveValue(String(adventure.id));
+  await expect(page.locator('#campaign-library-count')).toHaveText('1 active · 1 archived');
+  expect((await read()).campaigns.campaigns[1]).toEqual({...adventure,archived:true});
+  expect((await read()).characters).toEqual(before.characters);
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');
+  await expect(page.locator('#campaign-filter')).toHaveValue('active');
+  await expect(page.locator('#campaign-select')).toHaveValue(String(before.campaigns.campaigns[0].id));
+  await page.locator('#campaign-filter').selectOption('archived');await expect(page.locator('#campaign-select')).toHaveValue(String(adventure.id));
+  await expect(page.locator('#campaign-notes')).toHaveValue(adventure.notes);
+  const downloading=page.waitForEvent('download');await page.locator('#export-campaign').click();const stream=await(await downloading).createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
+  page.once('dialog',d=>d.accept());await page.locator('#import-campaign').setInputFiles({name:'archive.json',mimeType:'application/json',buffer:Buffer.concat(chunks)});
+  await expect(page.locator('#campaign-library-count')).toHaveText('1 active · 2 archived');
+  const copied=await read(),copy=copied.campaigns.campaigns[2];
+  expect(copy.archived).toBe(true);expect(copy.id).not.toBe(adventure.id);expect(copy.maps[0].id).not.toBe(adventure.maps[0].id);
+  await page.getByRole('button',{name:'Reopen campaign',exact:true}).click();
+  await expect(page.locator('#campaign-filter')).toHaveValue('active');
+  await expect(page.locator('#campaign-select')).toHaveValue(String(copy.id));
+  const reopened=await read();expect(reopened.campaigns.campaigns[1]).toEqual({...adventure,archived:true});expect(reopened.campaigns.campaigns[2].archived).toBeUndefined();
+  await page.locator('#campaign-filter').selectOption('all');
+  await expect(page.locator('#campaign-select option')).toHaveCount(3);
+  await page.locator('#campaign-select').selectOption(String(adventure.id));await page.getByRole('button',{name:'Reopen campaign',exact:true}).click();
+  expect((await read()).campaigns.campaigns[1]).toEqual(adventure);
+  expect((await read()).campaigns.campaigns[0]).toEqual(before.campaigns.campaigns[0]);
+  // An empty Active library still has a usable archive and player brief chooser.
+  for(const id of [before.campaigns.campaigns[0].id,adventure.id,copy.id]){
+   await page.locator('#campaign-filter').selectOption('all');await page.locator('#campaign-select').selectOption(String(id));await page.getByRole('button',{name:'Archive campaign',exact:true}).click();
+  }
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');
+  await expect(page.locator('#campaign-library-count')).toHaveText('0 active · 3 archived');
+  await expect(page.locator('#campaign-select')).toBeDisabled();await expect(page.locator('#campaign-body')).toBeHidden();
+  await page.locator('#player-campaign-choice').selectOption(String(adventure.id));
+  await expect(page.locator('#player-campaign')).toHaveText(adventure.name+' (archived)');
+  await expect(page.locator('#campaign-filter')).toHaveValue('all');
+ }finally{await context.setOffline(false)}
+});

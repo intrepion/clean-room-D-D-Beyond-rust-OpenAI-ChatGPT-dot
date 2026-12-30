@@ -2,6 +2,7 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","campaign archive follows the explicit requested state","next.campaign(id)?.archived = archived;","next.campaign(id)?.archived = !archived;"),
  ("maps.rs","fog projection never exposes concealed terrain","if self.hidden(i) { 4 } else { tile }","if self.hidden(i) { tile } else { tile }"),
  ("maps.rs","player tokens require explicit sharing","t.shared\n                    &&","!t.shared\n                    &&"),
  ("maps.rs","all footprint squares must be visible","(t.x..t.x + t.size).all(|x|","(t.x..t.x + t.size).any(|x|"),

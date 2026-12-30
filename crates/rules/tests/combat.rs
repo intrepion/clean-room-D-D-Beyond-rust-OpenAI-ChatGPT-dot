@@ -422,6 +422,7 @@ fn maximum_collection_payload_fits_protocol() {
     collection.campaigns.campaigns = (0..10)
         .map(|_| Campaign {
             id: next_id(),
+            archived: false,
             name: "🧭".repeat(80),
             notes: "🧭".repeat(1000),
             prep: None,

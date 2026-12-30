@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body data-workspace="all" data-has-campaign="false">
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.50 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.51 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections">
  <div class="workspace-controls" role="group" aria-label="Workspace focus"><button type="button" data-workspace-choice="all" aria-pressed="true">All tools</button><button type="button" data-workspace-choice="player" aria-pressed="false">Player tools</button><button type="button" data-workspace-choice="dm" aria-pressed="false">DM tools</button><span id="workspace-description" class="helper" role="status">All tools · local layout, not access control.</span></div>
@@ -78,10 +78,10 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div id="homebrew-roll" hidden><p class="helper">For a table, enter exactly one nonblank result per die face in Description (one line per result, max 100 characters each). Tables use a single unmodified normal die. A saved dice expression can instead use any valid number of dice, modifier and d20 advantage mode.</p><label class="check"><input id="homebrew-table" type="checkbox"/>Random table</label><div class="three"><label>Saved die<select id="homebrew-roll-sides">{[4,6,8,10,12,20,100].map(n=><option value={n} selected={n===20}>d{n}</option>)}</select></label><label>Saved dice count<input id="homebrew-roll-count" type="number" min="1" max="20" value="1"/></label><label>Saved modifier<input id="homebrew-roll-bonus" type="number" min="-100" max="100" value="0"/></label></div><label>Saved roll mode<select id="homebrew-roll-mode"><option value="normal">Normal</option><option value="advantage">Advantage</option><option value="disadvantage">Disadvantage</option></select></label></div>
 <button id="homebrew-save" type="submit" disabled>Save homebrew</button> <button id="homebrew-cancel" type="button" hidden>Cancel edit</button></form><p class="helper">Homebrew records are local reference data, not executable rules or automatically castable spells. They are included in collection backups.</p></details><details id="homebrew-portability"><summary>Portable homebrew library</summary><p class="helper">Export all authored records and their homebrew bookmarks only. No character sheets, campaigns or SRD favorites are included. Import makes independent copies with fresh IDs without replacing existing entries.</p><button id="homebrew-export" type="button" disabled>Export homebrew library</button><label class="import">Import homebrew copy<input id="homebrew-import" type="file" accept=".json,application/json" disabled/></label></details></section>
 <section data-view="dm" class="card" id="campaigns" inert aria-labelledby="campaign-title"><h2 id="campaign-title"><span>Campaigns & encounters</span></h2><p class="helper">Keep private session notes and build an initiative order. Encounter health is an independent snapshot, never a change to the character sheet.</p>
-<div class="two"><label>Campaign<select id="campaign-select"></select></label><form id="campaign-add-form"><label>New campaign name<input id="campaign-name" required maxlength="80"/></label><button type="submit">Create campaign</button></form></div>
+<div class="two"><label>Campaign library<select id="campaign-filter"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All campaigns</option></select></label><p id="campaign-library-count" class="helper" role="status"></p></div><p class="helper">Archives keep all campaign records and linked sheets. Choose Archived to inspect, export, edit or reopen them; archiving does not revoke player access or undo rewards.</p><div class="two"><label>Campaign<select id="campaign-select"></select></label><form id="campaign-add-form"><label>New campaign name<input id="campaign-name" required maxlength="80"/></label><button type="submit">Create campaign</button></form></div>
 <details id="sample-campaign-panel"><summary>Try an original sample adventure</summary><h3>The Ferry at Reedwater</h3><p class="helper">A swollen river, a missing ferry keeper and a crossing that can be resolved by negotiation, exploration or combat. Two premade level-one adventurers, two session plans, an encounter and a fogged map. Adds a private independent campaign copy; never replaces your ledger. Available offline.</p><button id="load-sample-campaign" type="button">Load Reedwater sample</button></details>
 <div class="roster-row"><button id="export-campaign" type="button" disabled>Export private campaign</button><label class="import">Import campaign copy<input id="import-campaign" type="file" accept=".json,application/json"/></label></div><p class="helper">Private campaign copies contain DM notes, NPC/quest secrets and linked character sheets. Use the player brief instead for spoiler-safe sharing. Import creates new independent copies, not a replacement.</p>
-<div id="campaign-body" hidden><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
+<div id="campaign-body" hidden><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-archive" type="button">Archive campaign</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
 <hr/><details id="map-panel"><summary>Tactical maps (private)</summary><p class="helper">Draw a local grid or load an original plain-text layout. Terrain is descriptive only: floor, wall, water or difficult terrain. Movement never changes HP, initiative, speed or actions. Token footprints cannot overlap. Private campaign backups contain maps; the player snapshot does not.</p>
 <form id="map-form"><label>Map name<input id="map-name" maxlength="80" required/></label><div class="three"><label>Columns<input id="map-width" type="number" min="4" max="40" value="12" required/></label><label>Rows<input id="map-height" type="number" min="4" max="40" value="10" required/></label><label>Feet per square<input id="map-feet" type="number" min="1" max="100" value="5" required/></label></div><label>Optional tile layout (exactly one row per grid row; . floor, # wall, ~ water, : difficult)<textarea id="map-layout" rows="4" maxlength="1680" placeholder="Leave blank for an empty grid"></textarea></label><label class="import">Load local text layout<input id="map-file" type="file" accept=".txt,text/plain"/></label><button id="map-create" type="submit">Create tactical map</button></form>
 <div class="roster-row"><label>Saved map<select id="map-select"></select></label><button id="map-delete" type="button" disabled>Delete map</button></div>
@@ -206,7 +206,7 @@ type PlayerMapToken={name:string,x:number,y:number,size:number,color:"ally"|"ene
 type MapToken=PlayerMapToken&{id:number,participant?:number,shared?:boolean};
 type TacticalMap={id:number,name:string,width:number,height:number,feet:number,terrain:number[],tokens:MapToken[],encounter?:number,fog?:boolean[]};
 type PlayerMap={format:string,version:number,width:number,height:number,feet:number,terrain:number[],tokens:PlayerMapToken[]};
-type Campaign={maps?:TacticalMap[],id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[],prep?:Preparation|null,npcs?:Npc[],world?:WorldEntry[],quests?:Quest[],templates?:Encounter[],rewards?:Reward[]};
+type Campaign={maps?:TacticalMap[],archived?:boolean,id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[],prep?:Preparation|null,npcs?:Npc[],world?:WorldEntry[],quests?:Quest[],templates?:Encounter[],rewards?:Reward[]};
 type Campaigns={next_id:number,campaigns:Campaign[]};
 type MonsterFeature={name:string,attack?:number,dice?:[number,number,number][],limit?:number,recharge?:number};
 type Creature={name:string,kind:string,ac:number,hp:number,initiative:number,cr:string,xp:number,stats:string,features:MonsterFeature[]};
@@ -297,6 +297,7 @@ function render(next:Sheet,syncIdentity=false){
  document.querySelectorAll<HTMLInputElement>('#item-form button').forEach(el=>el.disabled=false);
  renderOrigin(c,d,syncIdentity);renderTraining(c,d);renderFeatDecisions(c);renderMulticlass(c);renderSubclassChoices(c);renderCombat(c,d);renderSpellbook(c,d);for(const id of ['print-character','quick-roll','quick-roll-button'])$(id).disabled=false;
 }
+let campaignFilter="active";
 let campaignId:number|null=null,encounterId:number|null=null,notesFor:number|null=null,creatures:Creature[]=[],participantSource='Manual',participantCreature:string|null=null;
 function selectRows(id:string,rows:{id:string,name:string}[],selected:string|null=null){
  const select=$(id) as unknown as HTMLSelectElement,old=selected??select.value;select.replaceChildren();
@@ -307,6 +308,8 @@ function campaignChange(change:Record<string,unknown>){
  try{store(collectionRequest({operation:'campaign_timed',change,timestamp_ms:Date.now()}),false);return true}catch(e){status(e instanceof Error?e.message:'Campaign update failed');return false}
 }
 function campaign(){return collection.campaigns.campaigns.find(c=>c.id===campaignId)}
+function campaignVisible(c:Campaign){return campaignFilter==='all'||Boolean(c.archived)===(campaignFilter==='archived')}
+function campaignOption(c:Campaign){return {id:String(c.id),name:c.name+(c.archived?' (archived)':'')}}
 function encounter(){return campaign()?.encounters.find(e=>e.id===encounterId)}
 let journalCampaign:number|null=null,sessionEdit:number|null=null;
 function clearSessionForm(){
@@ -644,8 +647,9 @@ $('budget-levels').addEventListener('input',()=>{$('budget-party-note').textCont
 let playerSnapshot:PlayerSnapshot|null=null;
 function renderPlayerCampaign(){
  const c=campaign(),active=collection.active;
- selectRows('player-campaign-choice',collection.campaigns.campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
- playerSnapshot=null;$('player-campaign').textContent=c?.name??'No selected campaign';$('player-brief').textContent=c?.prep?.brief??'No player brief saved.';
+ const choices=collection.campaigns.campaigns.map(campaignOption);if(!c&&choices.length)choices.unshift({id:'',name:'Choose campaign'});
+ selectRows('player-campaign-choice',choices,c?String(campaignId):'');
+ playerSnapshot=null;$('player-campaign').textContent=c?campaignOption(c).name:'No selected campaign';$('player-brief').textContent=c?.prep?.brief??'No player brief saved.';
  const linked=(c?.party??[]).flatMap(m=>collection.characters.filter(e=>e.id===m.character_id));
  $('player-party').textContent=linked.length+' linked adventurers · roster names and other sheets are not included in the snapshot.';
  $('player-roster').replaceChildren();for(const entry of linked){const li=document.createElement('li');li.textContent=entry.character.name+' · Level '+entry.character.progression.level+' · '+entry.character.hp+' HP';$('player-roster').append(li)}
@@ -655,7 +659,7 @@ function renderPlayerCampaign(){
  $('player-preview').textContent=playerSnapshot?JSON.stringify(playerSnapshot,null,2):'Select a character linked to this campaign.';
  $('player-export').disabled=!playerSnapshot;
 }
-$('player-campaign-choice').addEventListener('change',()=>{campaignId=Number($('player-campaign-choice').value);encounterId=null;renderCampaigns()});
+$('player-campaign-choice').addEventListener('change',()=>{campaignId=Number($('player-campaign-choice').value);const c=campaign();if(c&&!campaignVisible(c))campaignFilter='all';encounterId=null;renderCampaigns()});
 $('player-export').addEventListener('click',()=>{if(playerSnapshot)downloadText('wayfarer-player-snapshot.json',JSON.stringify(playerSnapshot,null,2))});
 function renderPlayerSheet(next:Sheet|null){
  $('player-actions').hidden=!next;$('player-name').textContent=next?next.character.name+' · Level '+next.character.progression.level+' · '+classMix(next.character):'Create a character first.';
@@ -756,9 +760,12 @@ $('map-fog-reveal').addEventListener('click',()=>fogSquare(false));
 $('map-fog-all').addEventListener('click',()=>{if(confirm('Conceal all terrain and tokens in the player view?'))mapEdit('set_map_fog',{cell:null,hidden:true},false)});
 $('map-reveal-all').addEventListener('click',()=>{if(confirm('Reveal all terrain and explicitly shared tokens?'))mapEdit('set_map_fog',{cell:null,hidden:false},false)});
 function renderCampaigns(){
- const campaigns=collection.campaigns.campaigns;if(!campaign())campaignId=campaigns[0]?.id??null;
- selectRows('campaign-select',campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
+ const all=collection.campaigns.campaigns,archived=all.filter(c=>c.archived).length,campaigns=all.filter(campaignVisible);
+ $('campaign-filter').value=campaignFilter;$('campaign-library-count').textContent=(all.length-archived)+' active · '+archived+' archived';
+ if(!campaigns.some(c=>c.id===campaignId)){campaignId=campaigns[0]?.id??null;encounterId=null}
+ selectRows('campaign-select',campaigns.map(campaignOption),String(campaignId));
  renderPlayerCampaign();const c=campaign();document.body.dataset.hasCampaign=String(Boolean(c));renderMaps(c??null);$('export-campaign').disabled=!c;$('campaign-body').hidden=!c;if(!c){renderRollLog(null);budgetCampaign=null;notesFor=null;encounterId=null;journalCampaign=null;restCampaign=null;explorationCampaign=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;clearSessionForm();clearNpcForm();clearWorldForm();clearQuestForm();clearTimelineForm();return;}
+ $('campaign-archive').textContent=c.archived?'Reopen campaign':'Archive campaign';
  renderJournal(c);renderRollLog(c);renderParty(c);renderPartyRest(c);renderExploration(c);renderRewards(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);renderTimeline(c);renderTemplates(c);
  if(notesFor!==c.id){$('campaign-edit-name').value=c.name;$('campaign-notes').value=c.notes;notesFor=c.id;}
  if(!encounter())encounterId=c.encounters[0]?.id??null;
@@ -894,7 +901,7 @@ function monsterActions(p:Participant,monster:Creature,open:boolean){
  return panel;
 }
 function encounterChange(operation:string,extra:Record<string,unknown>={}){if(campaignId!==null&&encounterId!==null)return campaignChange({operation,campaign:campaignId,encounter:encounterId,...extra});return false}
-$('campaign-add-form').addEventListener('submit',e=>{e.preventDefault();const id=collection.campaigns.next_id;if(campaignChange({operation:'add_campaign',name:$('campaign-name').value})){campaignId=id;encounterId=null;$('campaign-name').value='';renderCampaigns()}});
+$('campaign-add-form').addEventListener('submit',e=>{e.preventDefault();const id=collection.campaigns.next_id;if(campaignChange({operation:'add_campaign',name:$('campaign-name').value})){if(campaignFilter==='archived')campaignFilter='active';campaignId=id;encounterId=null;$('campaign-name').value='';renderCampaigns()}});
 $('export-campaign').addEventListener('click',()=>{const c=campaign();if(!c)return;const linked=new Set((c.party??[]).map(m=>m.character_id)),characters=collection.characters.filter(e=>linked.has(e.id));
  const bundle:Collection={version:1,next_id:collection.next_id,active:characters[0]?.id??null,characters,library:{version:1,next_id:1,bookmarks:[],homebrew:[]},campaigns:{next_id:collection.campaigns.next_id,campaigns:[c]}};
  downloadText('wayfarer-private-campaign.json',JSON.stringify({format:'wayfarer-campaign',version:1,collection:bundle}));
@@ -903,14 +910,16 @@ function importCampaignCopy(doc:{format?:string,version?:number,collection?:unkn
  if(doc?.format!=='wayfarer-campaign'||doc.version!==1)throw Error('Invalid campaign bundle');
  const id=collection.campaigns.next_id,view=collectionRequest({operation:'import_campaign',bundle:doc.collection});const imported=view.collection.campaigns.campaigns.find(c=>c.id===id);if(!imported)throw Error('Unable to preview campaign');
  const count=view.collection.characters.length-collection.characters.length;
- if(confirm('Import a private copy of '+imported.name+' with '+count+' linked character copies? Existing campaigns and characters are unchanged.')){campaignId=id;encounterId=null;store(view,true)}
+ if(confirm('Import a private copy of '+imported.name+' with '+count+' linked character copies? Existing campaigns and characters are unchanged.')){const previous=campaignFilter,oldId=campaignId,oldEncounter=encounterId;campaignId=id;encounterId=null;if(!campaignVisible(imported))campaignFilter=imported.archived?'archived':'active';try{store(view,true)}catch(e){campaignFilter=previous;campaignId=oldId;encounterId=oldEncounter;throw e}}
 }
 $('import-campaign').addEventListener('change',async()=>{const file=$('import-campaign').files?.[0];if(!file)return;try{
  if(file.size>4*1024*1024)throw Error('Campaign document too large');importCampaignCopy(JSON.parse(await file.text()));
  }catch(e){status(e instanceof Error?e.message:'Invalid campaign bundle')}finally{$('import-campaign').value=''}
 });
 $('load-sample-campaign').addEventListener('click',()=>{try{importCampaignCopy(reedwaterSample)}catch(e){status(e instanceof Error?e.message:'Sample campaign unavailable')}});
+$('campaign-filter').addEventListener('change',()=>{campaignFilter=$('campaign-filter').value;renderCampaigns()});
 $('campaign-select').addEventListener('change',()=>{campaignId=Number($('campaign-select').value);encounterId=null;renderCampaigns()});
+$('campaign-archive').addEventListener('click',()=>{const c=campaign();if(!c)return;const archived=!c.archived,previous=campaignFilter;if(campaignFilter!=='all')campaignFilter=archived?'archived':'active';if(!campaignChange({operation:'set_campaign_archived',id:c.id,archived}))campaignFilter=previous});
 $('campaign-notes-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId!==null)campaignChange({operation:'edit_campaign',id:campaignId,name:$('campaign-edit-name').value,notes:$('campaign-notes').value})});
 $('campaign-delete').addEventListener('click',()=>{if(campaignId!==null&&confirm('Delete this campaign and its encounters? Any previously granted rewards remain on character sheets; export the campaign or reverse awards first if needed.'))campaignChange({operation:'delete_campaign',id:campaignId})});
 $('encounter-add-form').addEventListener('submit',e=>{e.preventDefault();const id=collection.campaigns.next_id;if(campaignId!==null&&campaignChange({operation:'add_encounter',campaign:campaignId,name:$('encounter-name').value})){encounterId=id;$('encounter-name').value='';renderCampaigns()}});
@@ -1406,7 +1415,7 @@ $('roster').addEventListener('change',()=>changeCollection({operation:'select',i
 $('duplicate').addEventListener('click',()=>{if(sheet&&collection.active!==null)changeCollection({operation:'duplicate',id:collection.active,name:Array.from(sheet.character.name).slice(0,73).join('')+' (copy)'})});
 $('delete').addEventListener('click',()=>{if(sheet&&collection.active!==null&&confirm('Delete '+sheet.character.name+' from this device? Export a backup first if needed.'))changeCollection({operation:'delete',id:collection.active})});
 $('export-collection').addEventListener('click',()=>{downloadText('wayfarer-collection.json',JSON.stringify(collection));});
-$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;campaignId=null;encounterId=null;mapId=null;mapCampaign=null;measureStart=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
+$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;restCampaign=null;explorationCampaign=null;lastSavedRoll=null;rollLogCampaign=null;campaignFilter='active';campaignId=null;encounterId=null;mapId=null;mapCampaign=null;measureStart=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
 $('damage').addEventListener('click',()=>mutate({action:'hp',delta:-1}));$('heal').addEventListener('click',()=>mutate({action:'hp',delta:1}));$('restore').addEventListener('click',()=>combatChange({operation:'long_rest'}));
 $('progression-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'progression',progression:{level:Number($('level').value),experience:Number($('xp').value)}})});
 function advancementPreview(command:Record<string,unknown>,title:string){

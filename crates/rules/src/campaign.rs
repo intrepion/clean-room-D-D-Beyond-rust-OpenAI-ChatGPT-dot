@@ -24,6 +24,8 @@ impl Default for Campaigns {
 #[serde(deny_unknown_fields)]
 pub struct Campaign {
     pub id: u32,
+    #[serde(default, skip_serializing_if = "crate::false_value")]
+    pub archived: bool,
     pub name: String,
     pub notes: String,
     pub encounters: Vec<Encounter>,
@@ -912,6 +914,7 @@ impl Campaigns {
                 let id = next.allocate()?;
                 next.campaigns.push(Campaign {
                     id,
+                    archived: false,
                     name,
                     notes: String::new(),
                     encounters: Vec::new(),
@@ -930,6 +933,9 @@ impl Campaigns {
                 let c = next.campaign(id)?;
                 c.name = name;
                 c.notes = notes;
+            }
+            Change::SetCampaignArchived { id, archived } => {
+                next.campaign(id)?.archived = archived;
             }
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
@@ -1657,6 +1663,10 @@ pub enum Change {
         id: u32,
         name: String,
         notes: String,
+    },
+    SetCampaignArchived {
+        id: u32,
+        archived: bool,
     },
     DeleteCampaign {
         id: u32,
