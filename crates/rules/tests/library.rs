@@ -253,3 +253,36 @@ fn validation_limits_duplicate_ids_and_backups() {
     });
     assert!(b.validate().is_err());
 }
+
+#[test]
+fn creature_bookmarks_are_canonical_and_portable() {
+    let mut collection = Collection::default();
+    for name in ["Aboleth", "Goblin Warrior", "Zombie"] {
+        let key = ReferenceKey::Creature { name: name.into() };
+        collection
+            .library
+            .apply(Change::Bookmark {
+                key: key.clone(),
+                enabled: true,
+            })
+            .unwrap();
+        assert!(collection.library.contains(&key));
+    }
+    let before = collection.clone();
+    assert!(
+        collection
+            .library
+            .apply(Change::Bookmark {
+                key: ReferenceKey::Creature {
+                    name: "Not an SRD creature".into()
+                },
+                enabled: true
+            })
+            .is_err()
+    );
+    assert_eq!(collection, before);
+    let restored: Collection =
+        serde_json::from_slice(&serde_json::to_vec(&collection).unwrap()).unwrap();
+    restored.validate().unwrap();
+    assert_eq!(restored, collection);
+}

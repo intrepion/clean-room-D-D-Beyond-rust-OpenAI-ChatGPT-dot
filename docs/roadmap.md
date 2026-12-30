@@ -1,6 +1,6 @@
 # v0.2–v0.10: single integration PR
 
-The v0.1 live site is the baseline. Each milestone is committed to this feature branch, verified with regression tests and coverage. Do not open a PR until v0.10 is complete. No new downloadable releases without separate approval.
+The v0.1 live site is the baseline. Milestones v0.1 through v0.10 are implemented incrementally with local regression tests and coverage, and integrated with one PR. Do not open a PR until v0.10 is complete. No new downloadable releases without separate approval.
 
 | Milestone | User experience | Acceptance |
 |---|---|---|

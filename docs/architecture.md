@@ -22,3 +22,5 @@ The v0.1 localStorage record is read only when no collection record exists. v0.2
 - **AC**: armor class; equipment and applicable Dexterity modifier.
 - **HP**: current and maximum hit points; bounded in first slice.
 - **Dice entropy**: unsigned 32-bit samples from the host. Rejection sampling prevents bias; advantage/disadvantage choose the higher/lower of two d20s.
+
+The v0.10 web app tracks the last saved localStorage value and warns on stale-tab writes (best-effort detection, not a cross-tab transaction). Unreadable saves are never overwritten by ordinary edits. A user can export the exact raw save and explicitly replace it via a validated backup or start fresh. If persistent storage fails, the live in-memory collection remains exportable and can be retried. Compact JSON exports fit the bounded protocol for the tested maximum-size collection.

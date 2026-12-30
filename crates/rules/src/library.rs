@@ -118,6 +118,7 @@ pub const RULES: &[Rule] = &[
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReferenceKey {
     Spell { name: String },
+    Creature { name: String },
     Weapon { index: usize },
     Rule { key: String },
     Homebrew { id: u32 },
@@ -209,6 +210,9 @@ impl Library {
     pub fn contains(&self, key: &ReferenceKey) -> bool {
         match key {
             ReferenceKey::Spell { name } => SPELLS.iter().any(|s| s.name == name),
+            ReferenceKey::Creature { name } => crate::creature_names::CREATURE_NAMES
+                .binary_search(&name.as_str())
+                .is_ok(),
             ReferenceKey::Weapon { index } => *index < WEAPONS.len(),
             ReferenceKey::Rule { key } => RULES.iter().any(|r| r.key == key),
             ReferenceKey::Homebrew { id } => self.homebrew.iter().any(|e| e.id == *id),
