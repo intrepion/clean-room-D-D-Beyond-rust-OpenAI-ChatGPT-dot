@@ -92,7 +92,14 @@ impl LedgerView {
                         "Spell attack {:+} · Save DC {}",
                         spells.casting.attack, spells.casting.dc
                     ));
-                    lines.push("Starting-class slots (mixed manual)".into());
+                    lines.push(
+                        if spells.casting.pact {
+                            "Pact Magic slots"
+                        } else {
+                            "Ordinary spell slots"
+                        }
+                        .into(),
+                    );
                     for (index, total) in spells.casting.slots.iter().enumerate() {
                         if *total > 0 {
                             lines.push(format!(
@@ -105,6 +112,17 @@ impl LedgerView {
                     }
                 } else {
                     lines.push("No calculated spell slots".into());
+                }
+                if let Some(plan) = d.multiclass_slots {
+                    lines.push("Multiclass slot capacity".into());
+                    lines.push("Secondary spells and other pool manual".into());
+                    for (kind, slots) in [("Ordinary", plan.regular), ("Pact", plan.pact)] {
+                        for (i, n) in slots.iter().enumerate() {
+                            if *n > 0 {
+                                lines.push(format!("{kind} L{} total: {n}", i + 1));
+                            }
+                        }
+                    }
                 }
                 if c.combat.features.is_empty() {
                     lines.push("No tracked features".into());
@@ -274,6 +292,42 @@ mod tests {
         assert!(v.lines().join(" ").contains("Mira"));
         v.navigate(false);
         assert!(v.lines().join(" ").contains("Rowan"));
+    }
+    #[test]
+    fn multiclass_resource_view_keeps_pact_and_ordinary_capacity_distinct() {
+        use wayfarer_rules::progression::{ClassLevel, Progression, allocate};
+        let mut c = Character::new(
+            "Caster".into(),
+            Class::Warlock,
+            "Human".into(),
+            "Sage".into(),
+            [13; 6],
+        )
+        .unwrap();
+        allocate(
+            &mut c,
+            Progression {
+                level: 5,
+                experience: 0,
+            },
+            vec![ClassLevel {
+                class: Class::Wizard,
+                level: 2,
+            }],
+        )
+        .unwrap();
+        let collection = Collection::default()
+            .apply(Change::Add { character: c })
+            .unwrap()
+            .collection;
+        let mut view = LedgerView::load(&serde_json::to_vec(&collection).unwrap()).unwrap();
+        view.cycle_section();
+        let content = view.content().join(" ");
+        assert!(content.contains("Pact Magic slots"));
+        assert!(content.contains("Pact L2 total: 2"));
+        assert!(content.contains("Ordinary L1 total: 3"));
+        assert!(content.contains("Secondary spells and other pool manual"));
+        assert_eq!(view.collection, collection);
     }
     #[test]
     fn resource_pages_and_linked_briefs_never_render_private_data() {

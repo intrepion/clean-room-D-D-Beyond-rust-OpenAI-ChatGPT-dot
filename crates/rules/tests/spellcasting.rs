@@ -560,3 +560,77 @@ fn replace_preparation_atomically_preserves_slots_ledger_and_concentration() {
     );
     assert_eq!(r["sheet"]["character"]["spellbook"]["spent"][0], 1);
 }
+
+#[test]
+fn multiclass_slot_plan_matches_independent_srd_examples() {
+    use wayfarer_rules::progression::{ClassLevel, allocate};
+    let p = |level| Progression {
+        level,
+        experience: 0,
+    };
+    let a = |class, level| ClassLevel { class, level };
+    let mut c = hero(Class::Ranger, 4);
+    c.scores[1] = 13;
+    allocate(&mut c, p(7), vec![a(Class::Sorcerer, 3)]).unwrap();
+    let plan = c.derived().multiclass_slots.unwrap();
+    // SRD 5.2.1 pp.25–26 example.
+    assert_eq!(plan.regular, [4, 3, 2, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(plan.pact, [0; 9]);
+    let view = spellcasting::view(&c).unwrap();
+    assert_eq!(view.highest_slot, 1);
+    assert_eq!(view.casting.slots, plan.regular);
+    add(&mut c, "Cure Wounds", true);
+    assert!(
+        spellcasting::apply(
+            &mut c,
+            Change::Add {
+                name: "Spike Growth".into()
+            }
+        )
+        .is_err()
+    );
+    cast(&mut c, "Cure Wounds", 3, false, false).unwrap();
+    assert_eq!(c.spellbook.spent[2], 1);
+    apply(&mut c, Change::FinishShortRest);
+    assert_eq!(c.spellbook.spent[2], 1);
+    combat::apply(&mut c, combat::Change::LongRest).unwrap();
+    assert_eq!(c.spellbook.spent, [0; 9]);
+
+    let mut c = hero(Class::Paladin, 1);
+    c.scores[1] = 13;
+    c.scores[0] = 13;
+    allocate(&mut c, p(2), vec![a(Class::Ranger, 1)]).unwrap();
+    assert_eq!(
+        c.derived().multiclass_slots.unwrap().regular,
+        [3, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+
+    let mut c = hero(Class::Warlock, 3);
+    allocate(&mut c, p(5), vec![a(Class::Wizard, 2)]).unwrap();
+    let plan = c.derived().multiclass_slots.unwrap();
+    assert_eq!(plan.regular, [3, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(plan.pact, [0, 2, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(spellcasting::view(&c).unwrap().casting.slots, plan.pact);
+    add(&mut c, "Hex", true);
+    cast(&mut c, "Hex", 2, false, false).unwrap();
+    apply(&mut c, Change::FinishShortRest);
+    assert_eq!(c.spellbook.spent, [0; 9]);
+
+    let mut c = hero(Class::Fighter, 1);
+    c.scores[1] = 13;
+    allocate(&mut c, p(3), vec![a(Class::Wizard, 2)]).unwrap();
+    assert_eq!(
+        c.derived().multiclass_slots.unwrap().regular,
+        [3, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    assert!(spellcasting::view(&c).is_none());
+    assert!(
+        spellcasting::apply(
+            &mut c,
+            Change::Add {
+                name: "Magic Missile".into()
+            }
+        )
+        .is_err()
+    );
+}

@@ -1,4 +1,4 @@
-//! Single-class SRD 5.2.1 spellcasting: slots, spell index, casting and concentration.
+//! Starting-class spellbook and multiclass slot planning for SRD 5.2.1 spellcasting: slots, spell index, casting and concentration.
 //! Actual spell effects remain adjudicated at the table.
 use crate::{Character, Class, modifier};
 use serde::Serialize;
@@ -68,7 +68,7 @@ pub struct Casting {
     pub slots: [u8; 9],
     pub pact: bool,
 }
-pub fn casting(c: &Character) -> Option<Casting> {
+fn base_casting(c: &Character) -> Option<Casting> {
     let level = c.primary_level();
     let i = usize::from(level.checked_sub(1)?);
     let (ability, slots, pact) = match c.class {
@@ -80,20 +80,7 @@ pub fn casting(c: &Character) -> Option<Casting> {
             *FULL_SLOTS.get(i / 2)?,
             false,
         ),
-        Class::Warlock => {
-            let mut slots = [0; 9];
-            let slot_level = ((i / 2) + 1).min(5);
-            slots[slot_level - 1] = if level == 1 {
-                1
-            } else if level < 11 {
-                2
-            } else if level < 17 {
-                3
-            } else {
-                4
-            };
-            (5, slots, true)
-        }
+        Class::Warlock => (5, pact_slots(level), true),
         _ => return None,
     };
     let attack = modifier(c.scores[ability]) + c.progression.proficiency();
@@ -104,6 +91,64 @@ pub fn casting(c: &Character) -> Option<Casting> {
         slots,
         pact,
     })
+}
+
+fn pact_slots(level: u8) -> [u8; 9] {
+    let mut slots = [0; 9];
+    if level > 0 {
+        let index = usize::from((level - 1) / 2).min(4);
+        slots[index] = if level == 1 {
+            1
+        } else if level < 11 {
+            2
+        } else if level < 17 {
+            3
+        } else {
+            4
+        };
+    }
+    slots
+}
+
+/// SRD 5.2.1 pp. 25–26: ordinary spell slots and distinct Pact Magic
+/// capacities. Secondary class spell selection remains manual.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct MulticlassSlots {
+    pub regular: [u8; 9],
+    pub pact: [u8; 9],
+}
+pub fn multiclass_slots(c: &Character) -> Option<MulticlassSlots> {
+    if !c.secondary_spellcasting() {
+        return None;
+    }
+    let mut level = 0u8;
+    for (class, levels) in std::iter::once((c.class, c.primary_level()))
+        .chain(c.secondary_classes.iter().map(|a| (a.class, a.level)))
+    {
+        level = level.saturating_add(match class {
+            Class::Bard | Class::Cleric | Class::Druid | Class::Sorcerer | Class::Wizard => levels,
+            Class::Paladin | Class::Ranger => levels.div_ceil(2),
+            _ => 0,
+        });
+    }
+    Some(MulticlassSlots {
+        regular: level
+            .checked_sub(1)
+            .and_then(|i| FULL_SLOTS.get(usize::from(i)))
+            .copied()
+            .unwrap_or([0; 9]),
+        pact: pact_slots(c.class_level(Class::Warlock)),
+    })
+}
+
+pub fn casting(c: &Character) -> Option<Casting> {
+    let mut profile = base_casting(c)?;
+    if !profile.pact
+        && let Some(plan) = multiclass_slots(c)
+    {
+        profile.slots = plan.regular;
+    }
+    Some(profile)
 }
 
 use crate::Error;
@@ -174,7 +219,7 @@ fn quotas(class: Class, level: u8) -> (u8, u8) {
     }
 }
 fn eligible(c: &Character, spell: &SpellDef) -> bool {
-    casting(c).is_some_and(|profile| {
+    base_casting(c).is_some_and(|profile| {
         spell.supports_class(c.class) && spell.level <= highest_slot(profile)
     })
 }
@@ -205,7 +250,7 @@ pub fn view(c: &Character) -> Option<SpellView> {
         cantrips,
         prepared_limit,
         cantrip_limit,
-        highest_slot: highest_slot(casting),
+        highest_slot: highest_slot(base_casting(c)?),
     })
 }
 pub fn validate(c: &Character) -> Result<(), Error> {
@@ -372,11 +417,6 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             ritual,
             replace_concentration,
         } => {
-            if next.secondary_spellcasting() {
-                return Err(Error::Invalid(
-                    "Secondary spellcasting requires manual spell and slot resolution",
-                ));
-            }
             let i = entry_index(&next, &name)?;
             let s = lookup(&name)?;
             let profile = casting(&next).ok_or(Error::Invalid("Class has no base spellcasting"))?;

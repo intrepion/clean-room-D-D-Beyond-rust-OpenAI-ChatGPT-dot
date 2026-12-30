@@ -222,3 +222,13 @@ Only 557 bytes (0.063%) saved, with essentially unchanged runtime. Do not add an
 extra optimizer convergence cycle to every build for this negligible gain.
 The existing size gate remains intact. Continue measuring larger structural
 reductions before the budget is exhausted.
+
+## v0.59 similar-function merging experiment
+
+Using the final v0.59 optimized module as input, pinned Binaryen 134.0.0
+`--merge-similar-functions -Oz` with the same target feature flags produced
+889,436 B instead of 890,031 B (595 B saved, 0.067%). Both deterministic
+response digests matched. Serial medians were 66.11/66.15 ms (50,000 rolls)
+and 261.81/259.70 ms (1,000 campaign edits), delivered/candidate. This
+negligible reduction does not justify another optimizer pass. Existing
+WASM and offline size limits remain unchanged.

@@ -490,7 +490,8 @@ fn mixed_hit_dice_and_primary_caster_limits_are_explicit() {
     .unwrap();
     assert_eq!(c.spellbook.spent[0], 1);
     assert_eq!(c.spellbook.entries.len(), 1);
-    assert!(spellcasting::apply(&mut c, cast()).is_err());
+    spellcasting::apply(&mut c, cast()).unwrap();
+    assert_eq!(c.spellbook.spent[0], 2);
     let mut f = character(Class::Fighter);
     allocate(&mut f, p(3), vec![a(Class::Paladin, 1)]).unwrap();
     assert!(!f.mixed_hit_dice());

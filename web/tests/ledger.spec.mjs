@@ -638,7 +638,7 @@ test('multiclass preview preserves first class, total level, HP and manual limit
  }finally{await context.setOffline(false)}
 });
 
-test('multiclass spellbook uses starting class level and disables mixed casting without loss',async({page})=>{
+test('multiclass spellbook preserves starting-class preparation and tracks combined ordinary slots',async({page})=>{
  await create(page);await page.locator('#class').selectOption('wizard');await page.locator('.ability').nth(3).fill('13');await page.locator('.ability').nth(4).fill('13');await page.getByRole('button',{name:'Update character'}).click();
  await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();await addSpell(page,'Magic Missile');
  await page.locator('#level').fill('5');await page.locator('#multiclass-panel summary').click();await page.locator('.additional-class[data-class="fighter"]').fill('2');
@@ -646,8 +646,8 @@ test('multiclass spellbook uses starting class level and disables mixed casting 
  await expect(page.locator('#slot-1')).toHaveText('4 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');await expect(page.locator('#slot-3')).toHaveCount(0);
  await page.getByRole('button',{name:'Cast Magic Missile',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('3 / 4');
  await page.locator('#level').fill('6');await page.locator('.additional-class[data-class="cleric"]').fill('1');page.once('dialog',d=>d.accept());await preview.click();
- await expect(page.locator('#casting-summary')).toContainText('Secondary spellcasting: resolve spells and combined slots manually');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeDisabled();await expect(page.locator('#slot-1')).toHaveText('3 / 4');
- await page.reload();await expect(page.locator('#spell-entries')).toContainText('Magic Missile');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeDisabled();
+ await expect(page.locator('#casting-summary')).toContainText('Multiclass capacity: ordinary L1 × 4, L2 × 3; Pact Magic none.');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeEnabled();await expect(page.locator('#slot-1')).toHaveText('3 / 4');await expect(page.locator('#slot-2')).toHaveText('3 / 3');await page.getByRole('button',{name:'Cast Magic Missile',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('2 / 4');
+ await page.reload();await expect(page.locator('#spell-entries')).toContainText('Magic Missile');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeEnabled();await expect(page.locator('#slot-1')).toHaveText('2 / 4');
 });
 
 test('all twelve subclass references and class-level unlocks persist without automatic stats',async({page,context})=>{
@@ -1491,4 +1491,17 @@ test('guided advancement feats preview Alert and repeatable Skilled choices with
   await expect(page.locator('.skill[data-index="0"]')).not.toBeChecked();await expect(page.locator('#initiative')).toHaveText('+6');
   page.once('dialog',d=>d.accept());await page.locator('#feat-undo').click();await expect(page.locator('#initiative')).toHaveText(prior);
  }finally{await context.setOffline(false)}
+});
+
+test('multiclass separates Pact capacity from ordinary slots and keeps other pool manual offline',async({page,context})=>{
+ await create(page);await page.locator('#class').selectOption('warlock');await page.locator('.ability').nth(3).fill('13');await page.locator('.ability').nth(5).fill('15');await page.getByRole('button',{name:'Update character'}).click();
+ await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();await addSpell(page,'Hex');
+ await page.locator('#level').fill('5');await page.locator('#multiclass-panel summary').click();await page.locator('.additional-class[data-class="wizard"]').fill('2');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Preview class allocation'}).click();
+ await expect(page.locator('#casting-summary')).toContainText('Multiclass capacity: ordinary L1 × 3; Pact Magic L2 × 2.');
+ await expect(page.locator('#casting-summary')).toContainText('Pact Magic pool tracked for starting-class spells; other pool and secondary spells manual.');
+ await expect(page.locator('#slot-1')).toHaveCount(0);await expect(page.locator('#slot-2')).toHaveText('2 / 2');
+ await page.getByRole('button',{name:'Cast Hex',exact:true}).click();await expect(page.locator('#slot-2')).toHaveText('1 / 2');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#slot-2')).toHaveText('1 / 2');await page.locator('#pact-recovery').click();await expect(page.locator('#slot-2')).toHaveText('2 / 2');await expect(page.locator('#casting-summary')).toContainText('ordinary L1 × 3; Pact Magic L2 × 2');}finally{await context.setOffline(false)}
 });

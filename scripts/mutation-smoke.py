@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("spellcasting/mod.rs","multiclass round each half caster up","levels.div_ceil(2)","levels / 2"),
+ ("spellcasting/mod.rs","multiclass combined slot capacity","profile.slots = plan.regular;","profile.slots = plan.pact;"),
+ ("spellcasting/mod.rs","multiclass preparation remains class level","base_casting(c).is_some_and(|profile| {","casting(c).is_some_and(|profile| {"),
  ("progression.rs","guided feat Alert nonrepeatable","if alert {","if alert && false {"),
  ("progression.rs","guided feat Savage Attacker nonrepeatable","if savage {","if savage && false {"),
  ("progression.rs","guided feat Skilled grants distinct skills across choices","if skilled[skill] {","if skilled[skill] && false {"),

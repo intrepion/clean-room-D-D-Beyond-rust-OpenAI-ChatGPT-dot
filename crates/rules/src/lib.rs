@@ -200,6 +200,8 @@ pub struct Derived {
     pub hit_dice_remaining: u8,
     pub hit_die: i16,
     pub spellcasting: Option<spellcasting::SpellView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multiclass_slots: Option<spellcasting::MulticlassSlots>,
     pub max_hp: i16,
     pub ac: i16,
     pub initiative: i16,
@@ -430,6 +432,7 @@ impl Character {
                 .saturating_sub(self.combat.hit_dice_spent),
             hit_die: self.class.hit_die(),
             spellcasting: spellcasting::view(self),
+            multiclass_slots: spellcasting::multiclass_slots(self),
             ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
             initiative: modifiers[1]
                 + if self
