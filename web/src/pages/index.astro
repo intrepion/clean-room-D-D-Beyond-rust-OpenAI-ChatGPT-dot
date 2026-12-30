@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.10 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.11 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -63,6 +63,8 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <section class="card" id="campaigns" inert aria-labelledby="campaign-title"><h2 id="campaign-title"><span>Campaigns & encounters</span></h2><p class="helper">Keep private session notes and build an initiative order. Encounter health is an independent snapshot, never a change to the character sheet.</p>
 <div class="two"><label>Campaign<select id="campaign-select"></select></label><form id="campaign-add-form"><label>New campaign name<input id="campaign-name" required maxlength="80"/></label><button type="submit">Create campaign</button></form></div>
 <div id="campaign-body" hidden><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
+<hr/><section aria-labelledby="session-heading"><h3 id="session-heading">Session journal</h3><p class="helper">Keep private dated notes for this campaign. Up to 24 entries, 1,200 UTF-8 bytes per entry. Export your ledger to back them up.</p>
+<div id="session-list"></div><form id="session-form"><div class="two"><label>Session date<input id="session-date" type="date" required min="0001-01-01" max="9999-12-31"/></label><label>Session title<input id="session-title" required maxlength="80"/></label></div><label>Session recap<textarea id="session-recap" maxlength="1200" rows="4"></textarea></label><button id="session-save" type="submit">Add session</button> <button id="session-cancel" type="button" hidden>Cancel edit</button></form></section>
 <hr/><div class="two"><label>Encounter<select id="encounter-select"></select></label><form id="encounter-add-form"><label>New encounter name<input id="encounter-name" required maxlength="80"/></label><button type="submit">Create encounter</button></form></div>
 <div id="encounter-body" hidden><div class="roster-row"><p id="encounter-round" role="status">Round 1 · not started</p><button id="encounter-start">Start / reset initiative</button><button id="encounter-next">Next turn</button><button id="encounter-delete">Delete encounter</button></div><div id="encounter-roster"></div>
 <details open><summary>Add participants</summary><p class="helper">Use a licensed SRD creature, a saved adventurer, a homebrew creature or custom stats. Starting initiative is a manually entered total, or roll a d20 plus the source modifier.</p>
@@ -98,7 +100,8 @@ type Library={version:number,next_id:number,bookmarks:RefKey[],homebrew:Homebrew
 type RefEntry={key:RefKey,title:string,meta:string,body:string};
 type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string};
 type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[]};
-type Campaign={id:number,name:string,notes:string,encounters:Encounter[]};
+type JournalSession={id:number,date:string,title:string,notes:string};
+type Campaign={id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[]};
 type Campaigns={next_id:number,campaigns:Campaign[]};
 type Creature={name:string,kind:string,ac:number,hp:number,initiative:number,cr:string,xp:number,stats:string};
 type Collection={version:number,campaigns:Campaigns,library:Library,next_id:number,active:number|null,characters:{id:number,character:Character}[]};
@@ -157,10 +160,36 @@ function campaignChange(change:Record<string,unknown>){
 }
 function campaign(){return collection.campaigns.campaigns.find(c=>c.id===campaignId)}
 function encounter(){return campaign()?.encounters.find(e=>e.id===encounterId)}
+let journalCampaign:number|null=null,sessionEdit:number|null=null;
+function clearSessionForm(){
+ sessionEdit=null;($('session-form') as unknown as HTMLFormElement).reset();$('session-save').textContent='Add session';$('session-cancel').hidden=true;
+}
+function renderJournal(c:Campaign){
+ if(journalCampaign!==c.id){journalCampaign=c.id;clearSessionForm()}
+ const list=$('session-list');list.replaceChildren();
+ const entries=c.sessions??[];
+ if(!entries.length){const p=document.createElement('p');p.className='helper';p.textContent='No sessions recorded yet.';list.append(p)}
+ for(const entry of entries){
+  const row=document.createElement('article');row.className='encounter-row';
+  const title=document.createElement('strong');title.textContent=entry.date+' · '+entry.title;
+  const recap=document.createElement('p');recap.textContent=entry.notes;recap.style.whiteSpace='pre-wrap';recap.style.overflowWrap='anywhere';
+  const actions=document.createElement('div');actions.className='roster-row';
+  const edit=document.createElement('button');edit.type='button';edit.textContent='Edit session';edit.setAttribute('aria-label','Edit session '+entry.title);
+  edit.addEventListener('click',()=>{sessionEdit=entry.id;$('session-date').value=entry.date;$('session-title').value=entry.title;$('session-recap').value=entry.notes;$('session-save').textContent='Save session';$('session-cancel').hidden=false;$('session-title').focus()});
+  const del=document.createElement('button');del.type='button';del.textContent='Delete session';del.setAttribute('aria-label','Delete session '+entry.title);
+  del.addEventListener('click',()=>{if(confirm('Delete this session entry?')&&campaignChange({operation:'delete_session',campaign:c.id,id:entry.id})&&sessionEdit===entry.id)clearSessionForm()});
+  actions.append(edit,del);row.append(title,recap,actions);list.append(row);
+ }
+}
+$('session-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId===null)return;const fields={campaign:campaignId,date:$('session-date').value,title:$('session-title').value,notes:$('session-recap').value};
+ if(campaignChange(sessionEdit===null?{operation:'add_session',...fields}:{operation:'edit_session',id:sessionEdit,...fields}))clearSessionForm();
+});
+$('session-cancel').addEventListener('click',clearSessionForm);
 function renderCampaigns(){
  const campaigns=collection.campaigns.campaigns;if(!campaign())campaignId=campaigns[0]?.id??null;
  selectRows('campaign-select',campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
- const c=campaign();$('campaign-body').hidden=!c;if(!c){notesFor=null;encounterId=null;return;}
+ const c=campaign();$('campaign-body').hidden=!c;if(!c){notesFor=null;encounterId=null;journalCampaign=null;clearSessionForm();return;}
+ renderJournal(c);
  if(notesFor!==c.id){$('campaign-edit-name').value=c.name;$('campaign-notes').value=c.notes;notesFor=c.id;}
  if(!encounter())encounterId=c.encounters[0]?.id??null;
  selectRows('encounter-select',c.encounters.map(e=>({id:String(e.id),name:e.name})),String(encounterId));

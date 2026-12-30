@@ -201,3 +201,17 @@ test('mobile quick navigation, campaign roster and controls have no horizontal o
  await page.setViewportSize({width:360,height:780});await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByRole('navigation',{name:'Ledger sections'}).getByRole('link',{name:'Campaigns'}).click();await expect(page.locator('#campaigns')).toBeInViewport();
  await page.locator('#campaign-name').fill('Island');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('dated campaign session journal edits, ordering, isolation and offline restoration',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ async function add(date,title,recap){await page.locator('#session-date').fill(date);await page.locator('#session-title').fill(title);await page.locator('#session-recap').fill(recap);await page.getByRole('button',{name:'Add session',exact:true}).click()}
+ await add('2026-12-29','Bridge','Found the <key>');await add('2026-12-10','Tavern','Met Arin');
+ await expect(page.locator('#session-list strong')).toHaveText(['2026-12-10 · Tavern','2026-12-29 · Bridge']);
+ await page.getByRole('button',{name:'Edit session Bridge'}).click();await page.locator('#session-recap').fill('Opened the bridge');await page.getByRole('button',{name:'Save session',exact:true}).click();
+ await expect(page.locator('#session-list')).toContainText('Opened the bridge');
+ await page.locator('#campaign-name').fill('Other');await page.getByRole('button',{name:'Create campaign'}).click();await expect(page.locator('#session-list')).toContainText('No sessions recorded');
+ await page.locator('#campaign-select').selectOption({label:'Lantern Road'});await expect(page.locator('#session-list')).toContainText('Opened the bridge');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#session-list')).toContainText('Opened the bridge');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete session Tavern'}).click();await expect(page.locator('#session-list')).not.toContainText('Tavern')}finally{await context.setOffline(false)}
+});

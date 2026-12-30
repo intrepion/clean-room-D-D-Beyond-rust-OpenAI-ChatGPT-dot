@@ -211,3 +211,146 @@ fn invalid_imports_and_limits() {
     assert_eq!(collection.campaigns.campaigns.len(), 1);
     assert!(collection.characters.is_empty());
 }
+
+#[test]
+fn journal_preserves_old_campaigns_and_validates_atomic_edits() {
+    let mut c: Campaigns = serde_json::from_value(json!({
+        "next_id":2,"campaigns":[{"id":1,"name":"Old","notes":"Prior notes","encounters":[]}]
+    }))
+    .unwrap();
+    assert!(c.campaigns[0].sessions.is_empty());
+    apply(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2026-12-29","title":"The bridge","notes":"Found a key"}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2024-02-29","title":"First meeting","notes":""}),
+    );
+    assert_eq!(
+        c.campaigns[0]
+            .sessions
+            .iter()
+            .map(|s| s.id)
+            .collect::<Vec<_>>(),
+        vec![3, 2]
+    );
+    apply(
+        &mut c,
+        json!({"operation":"edit_session","campaign":1,"id":2,"date":"2024-02-29","title":"Bridge retold","notes":"Retained key"}),
+    );
+    assert_eq!(c.campaigns[0].sessions[0].title, "Bridge retold");
+    assert_eq!(c.campaigns[0].notes, "Prior notes");
+    for date in [
+        "",
+        "2025-02-29",
+        "2024-02-30",
+        "1900-02-29",
+        "2026-04-31",
+        "2026-00-01",
+        "2026-01-00",
+        "2026-13-01",
+        "0000-01-01",
+        "2026/01/01",
+        "2026-01/01",
+        "é24-01-01",
+        "2026-1-01",
+        "abcd-01-01",
+        "2026-ab-01",
+        "2026-01-xx",
+    ] {
+        reject(
+            &mut c,
+            json!({"operation":"add_session","campaign":1,"date":date,"title":"Invalid","notes":""}),
+        );
+    }
+    for date in [
+        "2000-02-29",
+        "2026-04-30",
+        "2026-01-31",
+        "2026-06-30",
+        "2026-09-30",
+        "2026-11-30",
+        "2025-02-28",
+    ] {
+        apply(
+            &mut c,
+            json!({"operation":"add_session","campaign":1,"date":date,"title":"Valid","notes":""}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2026-01-01","title":"","notes":""}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2026-01-01","title":"Too long","notes":"x".repeat(1201)}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"edit_session","campaign":1,"id":999,"date":"2026-01-01","title":"Missing","notes":""}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"delete_session","campaign":1,"id":999}),
+    );
+    apply(&mut c, json!({"operation":"add_campaign","name":"Second"}));
+    let second = c.campaigns[1].id;
+    reject(
+        &mut c,
+        json!({"operation":"edit_session","campaign":second,"id":2,"date":"2026-01-01","title":"Wrong campaign","notes":""}),
+    );
+    assert!(c.campaigns[1].sessions.is_empty());
+    reject(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2026-01-01","title":"Invalid control","notes":"\u{0000}"}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2026-01-01","title":"Multiline","notes":"Line one\n\tLine two\r"}),
+    );
+    let encoded = serde_json::to_value(&c).unwrap();
+    let decoded: Campaigns = serde_json::from_value(encoded.clone()).unwrap();
+    assert_eq!(decoded, c);
+    for (path, value) in [
+        ("/campaigns/0/sessions/0/id", json!(1)),
+        ("/campaigns/0/sessions/0/date", json!("wrong")),
+        ("/campaigns/0/sessions/0/title", json!("")),
+        ("/campaigns/0/sessions/0/notes", json!("x".repeat(1201))),
+    ] {
+        let mut bad = encoded.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    let mut bad = encoded.clone();
+    bad["campaigns"][0]["sessions"]
+        .as_array_mut()
+        .unwrap()
+        .swap(0, 1);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_session","campaign":1,"id":2}),
+    );
+    assert!(!c.campaigns[0].sessions.iter().any(|s| s.id == 2));
+    while c.campaigns[0].sessions.len() < 24 {
+        apply(
+            &mut c,
+            json!({"operation":"add_session","campaign":1,"date":"2026-01-01","title":"Session","notes":""}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2026-01-01","title":"Full","notes":""}),
+    );
+}

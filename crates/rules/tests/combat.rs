@@ -410,7 +410,7 @@ fn maximum_collection_payload_fits_protocol() {
             })
             .unwrap();
     }
-    use wayfarer_rules::campaign::{Campaign, Encounter, Participant};
+    use wayfarer_rules::campaign::{Campaign, Encounter, Participant, Session};
     let mut id = 1u32;
     let mut next_id = || {
         let n = id;
@@ -422,6 +422,14 @@ fn maximum_collection_payload_fits_protocol() {
             id: next_id(),
             name: "🧭".repeat(80),
             notes: "🧭".repeat(1000),
+            sessions: (0..24)
+                .map(|_| Session {
+                    id: next_id(),
+                    date: "2026-12-29".into(),
+                    title: "🧭".repeat(80),
+                    notes: "\n".repeat(1200),
+                })
+                .collect(),
             encounters: (0..4)
                 .map(|_| Encounter {
                     id: next_id(),
@@ -448,7 +456,7 @@ fn maximum_collection_payload_fits_protocol() {
     let cmd =
         json!({"action":"collection","collection":collection,"change":{"operation":"inspect"}})
             .to_string();
-    assert!(cmd.len() < MAX_DOCUMENT);
+    assert!(cmd.len() < MAX_DOCUMENT, "payload: {}", cmd.len());
     assert_eq!(
         call(serde_json::from_str(&cmd).unwrap())["view"]["collection"]["characters"]
             .as_array()

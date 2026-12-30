@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","session capacity","c.sessions.len() > 24","c.sessions.len() > 25"),
+ ("campaign.rs","session chronology","(&s.date, s.id)","(&s.date, u32::MAX-s.id)"),
+ ("campaign.rs","leap-year validation","y.is_multiple_of(400)","!y.is_multiple_of(400)"),
  ("library.rs","creature bookmark identity","CREATURE_NAMES\n                .binary_search(&name.as_str())\n                .is_ok()","CREATURE_NAMES\n                .binary_search(&name.as_str())\n                .is_err()"),
  ("campaign.rs","initiative order","std::cmp::Reverse(p.initiative)","std::cmp::Reverse(-p.initiative)"),
  ("campaign.rs","round advancement","self.round.saturating_add(1)","self.round.saturating_add(0)"),

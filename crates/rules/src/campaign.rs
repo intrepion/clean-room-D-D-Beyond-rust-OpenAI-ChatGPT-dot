@@ -24,6 +24,44 @@ pub struct Campaign {
     pub name: String,
     pub notes: String,
     pub encounters: Vec<Encounter>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sessions: Vec<Session>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Session {
+    pub id: u32,
+    pub date: String,
+    pub title: String,
+    pub notes: String,
+}
+fn valid_date(date: &str) -> bool {
+    let b = date.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    if !b
+        .iter()
+        .enumerate()
+        .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+    {
+        return false;
+    }
+    let number = |bytes: &[u8]| bytes.iter().fold(0u16, |n, b| n * 10 + u16::from(b - b'0'));
+    let y = number(&b[..4]);
+    let m = number(&b[5..7]);
+    let d = number(&b[8..]);
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400)) => 29,
+        2 => 28,
+        _ => 0,
+    };
+    y > 0 && d > 0 && d <= days
+}
+fn session_order(s: &Session) -> (&str, u32) {
+    (&s.date, s.id)
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +118,26 @@ impl Campaigns {
                 || c.encounters.len() > 4
             {
                 return Err(Error::Invalid("Invalid campaign"));
+            }
+            if c.sessions.len() > 24
+                || c.sessions
+                    .windows(2)
+                    .any(|p| session_order(&p[0]) > session_order(&p[1]))
+            {
+                return Err(Error::Invalid("Invalid session journal"));
+            }
+            for session in &c.sessions {
+                if !id(session.id)
+                    || !valid_date(&session.date)
+                    || !crate::text_ok(&session.title, 80)
+                    || session.notes.len() > 1200
+                    || session
+                        .notes
+                        .chars()
+                        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                {
+                    return Err(Error::Invalid("Invalid session entry"));
+                }
             }
             for e in &c.encounters {
                 if !id(e.id)
@@ -140,6 +198,7 @@ impl Campaigns {
                     name,
                     notes: String::new(),
                     encounters: Vec::new(),
+                    sessions: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -150,6 +209,54 @@ impl Campaigns {
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
                 next.campaigns.retain(|c| c.id != id);
+            }
+            Change::AddSession {
+                campaign,
+                date,
+                title,
+                notes,
+            } => {
+                let id = next.allocate()?;
+                let c = next.campaign(campaign)?;
+                c.sessions.push(Session {
+                    id,
+                    date,
+                    title,
+                    notes,
+                });
+                c.sessions
+                    .sort_by(|a, b| session_order(a).cmp(&session_order(b)));
+            }
+            Change::EditSession {
+                campaign,
+                id,
+                date,
+                title,
+                notes,
+            } => {
+                let c = next.campaign(campaign)?;
+                let entry = c
+                    .sessions
+                    .iter_mut()
+                    .find(|s| s.id == id)
+                    .ok_or(Error::Invalid("Unknown session"))?;
+                *entry = Session {
+                    id,
+                    date,
+                    title,
+                    notes,
+                };
+                c.sessions
+                    .sort_by(|a, b| session_order(a).cmp(&session_order(b)));
+            }
+            Change::DeleteSession { campaign, id } => {
+                let c = next.campaign(campaign)?;
+                let index = c
+                    .sessions
+                    .iter()
+                    .position(|s| s.id == id)
+                    .ok_or(Error::Invalid("Unknown session"))?;
+                c.sessions.remove(index);
             }
             Change::AddEncounter { campaign, name } => {
                 let id = next.allocate()?;
@@ -277,6 +384,23 @@ pub enum Change {
         notes: String,
     },
     DeleteCampaign {
+        id: u32,
+    },
+    AddSession {
+        campaign: u32,
+        date: String,
+        title: String,
+        notes: String,
+    },
+    EditSession {
+        campaign: u32,
+        id: u32,
+        date: String,
+        title: String,
+        notes: String,
+    },
+    DeleteSession {
+        campaign: u32,
         id: u32,
     },
     AddEncounter {
