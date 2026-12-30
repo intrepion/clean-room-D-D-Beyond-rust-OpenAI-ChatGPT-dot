@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod collection;
+pub mod progression;
 pub const MAX_DOCUMENT: usize = 1024 * 1024;
 pub const ABILITIES: [&str; 6] = [
     "Strength",
@@ -36,25 +37,37 @@ pub const DIE_SIDES: [u32; 7] = [4, 6, 8, 10, 12, 20, 100];
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
-    Fighter,
-    Rogue,
+    Barbarian,
+    Bard,
     Cleric,
+    Druid,
+    Fighter,
+    Monk,
+    Paladin,
+    Ranger,
+    Rogue,
+    Sorcerer,
+    Warlock,
     Wizard,
 }
 impl Class {
     pub fn hit_die(self) -> i16 {
         match self {
-            Self::Fighter => 10,
-            Self::Rogue | Self::Cleric => 8,
-            Self::Wizard => 6,
+            Self::Barbarian => 12,
+            Self::Fighter | Self::Paladin | Self::Ranger => 10,
+            Self::Bard | Self::Rogue | Self::Cleric | Self::Druid | Self::Monk | Self::Warlock => 8,
+            Self::Sorcerer | Self::Wizard => 6,
         }
     }
     pub fn saves(self) -> [usize; 2] {
         match self {
-            Self::Fighter => [0, 2],
+            Self::Barbarian | Self::Fighter => [0, 2],
+            Self::Bard => [1, 5],
             Self::Rogue => [1, 3],
-            Self::Cleric => [4, 5],
-            Self::Wizard => [3, 4],
+            Self::Cleric | Self::Paladin | Self::Warlock => [4, 5],
+            Self::Druid | Self::Wizard => [3, 4],
+            Self::Monk | Self::Ranger => [0, 1],
+            Self::Sorcerer => [2, 5],
         }
     }
 }
@@ -95,6 +108,8 @@ impl Armor {
 #[serde(deny_unknown_fields)]
 pub struct Character {
     pub version: u8,
+    #[serde(default)]
+    pub progression: progression::Progression,
     pub name: String,
     pub class: Class,
     pub ancestry: String,
@@ -118,6 +133,8 @@ pub struct Derived {
     pub saves: [i16; 6],
     pub skills: [i16; 18],
     pub proficiency: i16,
+    pub next_level_xp: Option<u32>,
+    pub xp_level: u8,
     pub max_hp: i16,
     pub ac: i16,
     pub initiative: i16,
@@ -158,6 +175,7 @@ impl Character {
     ) -> Result<Self, Error> {
         let mut value = Self {
             version: 1,
+            progression: progression::Progression::default(),
             name,
             class,
             ancestry,
@@ -176,7 +194,7 @@ impl Character {
     pub fn derived(&self) -> Derived {
         let modifiers = self.scores.map(modifier);
         let mut saves = modifiers;
-        let proficiency = 2;
+        let proficiency = self.progression.proficiency();
         for index in self.class.saves() {
             saves[index] += proficiency;
         }
@@ -188,13 +206,16 @@ impl Character {
             saves,
             skills,
             proficiency,
-            max_hp: (self.class.hit_die() + modifiers[2]).max(1),
+            max_hp: self.progression.max_hp(self.class, modifiers[2]),
+            next_level_xp: self.progression.xp_next(),
+            xp_level: self.progression.xp_level(),
             ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
             initiative: modifiers[1],
             passive_perception: 10 + skills[11],
         }
     }
     pub fn validate(&self) -> Result<(), Error> {
+        self.progression.validate()?;
         if self.version != 1 {
             return Err(Error::Invalid("Unsupported character version"));
         }
@@ -229,6 +250,12 @@ impl Character {
             character: self,
             derived,
         })
+    }
+    pub fn set_progression(&mut self, progression: progression::Progression) -> Result<(), Error> {
+        progression.validate()?;
+        self.progression = progression;
+        self.hp = self.hp.min(self.derived().max_hp);
+        Ok(())
     }
     pub fn change_hp(&mut self, delta: i16) {
         self.hp = self
@@ -308,6 +335,14 @@ pub fn roll(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Progression {
+        character: Character,
+        progression: progression::Progression,
+    },
+    AbilityBudget {
+        mode: progression::AbilityMode,
+        scores: [u8; 6],
+    },
     Collection {
         collection: collection::Collection,
         change: collection::Change,
@@ -363,6 +398,7 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    Budget { budget: progression::Budget },
     Collection { view: collection::CollectionView },
     Sheet { sheet: Sheet },
     Roll { roll: Roll },
@@ -373,6 +409,17 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::Progression {
+            mut character,
+            progression,
+        } => {
+            character.validate()?;
+            character.set_progression(progression)?;
+            sheet(character)
+        }
+        Command::AbilityBudget { mode, scores } => Ok(Response::Budget {
+            budget: progression::ability_budget(mode, scores)?,
+        }),
         Command::Collection { collection, change } => Ok(Response::Collection {
             view: collection.apply(change)?,
         }),
