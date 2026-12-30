@@ -9,7 +9,7 @@ if(!paths.length)throw Error('Usage: node scripts/benchmark-wasm.mjs [--tagged] 
 async function load(path){
  const bytes=await readFile(path);const {instance:{exports:e}}=await WebAssembly.instantiate(bytes);
  function run(input){const p=e.wl_input(input.length);if(!p)throw Error('Oversized input');new Uint8Array(e.memory.buffer,p,input.length).set(input);const out=e.wl_execute();return new Uint8Array(e.memory.buffer,out,e.wl_output_len());}
- const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11,12,13].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
+ const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11,12,13,14].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
  function command(x){const result=JSON.parse(dec.decode(run(wire(x))));if(result.kind==='error')throw Error(result.error);return result;}
  const hero=command({action:'create',name:'Mira Thorn',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
  let c=command({action:'collection',collection:{version:1,active:null,next_id:1,characters:[]},change:{operation:'inspect'}}).view.collection;
@@ -24,6 +24,11 @@ async function load(path){
  if(tagged){
   let ch=command({action:'progression',character:c.characters[0].character,progression:{level:4,experience:0}}).sheet.character;
   ch=command({action:'advancement',character:ch,change:{operation:'select',level:4,choice:{kind:'alert'}}}).sheet.character;
+  ch=command({action:'add_item',character:ch,item:{name:'Lantern',quantity:1,weight_hundredths:100,charges:{maximum:3,remaining:2}}}).sheet.character;
+  ch=command({action:'combat',character:ch,change:{operation:'add_attack',attack:{weapon:0,dexterity:false,versatile:false,training_override:null,magic_bonus:0}}}).sheet.character;
+  ch=command({action:'combat',character:ch,change:{operation:'add_feature',resource:{name:'Fixture charge',maximum:2,remaining:1,recharge:'short_rest'}}}).sheet.character;
+  ch=command({action:'combat',character:ch,change:{operation:'add_modifier',modifier:{source:'Fixture ward',target:'armor_class',bonus:1}}}).sheet.character;
+  ch.biography={personality:'Curious',ideals:'Fairness',bonds:'Crew',flaws:'Impulsive',backstory:'River traveler'};
   change({operation:'replace',id:c.characters[0].id,character:ch});
   campaign({operation:'set_dm_pins',campaign:1,pins:[{kind:'note',title:'Route',body:'Meet at dawn'},{kind:'rule',key:'ability-check'},{kind:'roll',title:'Watch',sides:20,count:1,bonus:0,mode:'normal'}]});
   for(let i=0;i<12;i++)change({operation:'library',change:{operation:'add',name:'Example '+i,description:'Original table notes',data:{kind:'creature',ac:12,hp:10,initiative:1}}});

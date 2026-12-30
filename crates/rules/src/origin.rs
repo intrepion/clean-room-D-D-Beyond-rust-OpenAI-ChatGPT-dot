@@ -160,8 +160,7 @@ impl Background {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Origin {
     pub species: Species,
     pub size: Size,
@@ -172,6 +171,7 @@ pub struct Origin {
     pub bonuses: [u8; 6],
     /// Freeform extra proficiencies/features are separate from automatic background skills.
     pub feature_notes: Vec<String>,
+}
 }
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
 pub struct OriginSummary {

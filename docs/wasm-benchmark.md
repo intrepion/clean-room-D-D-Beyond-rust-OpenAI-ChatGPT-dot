@@ -502,3 +502,24 @@ gates and actual v0.10 offline update passed. Standard roll/campaign
 medians 64.32/240.08 ms. Tagged baseline/current medians 65.37/65.92 ms
 roll, 358.34/358.23 ms populated campaign and 57.00/62.04 ms encoding;
 identical response digests.
+
+## Transient character record fields (v0.97)
+
+Isolated exact v0.96 WASM 870,960 B → 860,216 B (10,744 B saved).
+V14 positional transport covers nested progression, feat decisions, class
+levels, biography, origin, inventory and charges, combat attacks, features,
+modifiers and spell choices. Existing native saved objects, responses,
+validation, and previous adapters remain unchanged. The tagged workload
+now populates actual nested inventory charges, attacks, resources and
+modifiers; baseline/candidate exact response digests match. Warm medians:
+64.41/64.61 ms (50,000 rolls), 365.73/362.44 ms (1,000 populated campaign
+edits), 59.33/70.76 ms (1,000 encodings), request 19,427/19,099 B.
+Adopt for measured size savings, not a general speed claim; the separate
+encoding cost increased in this sample. Subject to final parity, mutation,
+coverage, browser and offline migration gates.
+
+Final v0.97: 860,216 B WASM, 1,491,974 B offline payload; 119/119
+browser tests on both paths, exact native/compact parity, coverage gates
+and actual v0.10 offline upgrade passed. Standard medians 63.18/243.81 ms.
+Tagged baseline/current medians 66.00/63.73 ms roll, 370.12/370.12 ms
+populated campaign, 59.75/69.94 ms encoding; identical response digests.

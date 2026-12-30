@@ -19,7 +19,7 @@ assert.deepEqual([...CHARACTER_ACTIONS].sort(),characterActions,'Exact Character
 for(const [file,record,converter] of [
  ['campaign.rs','Campaign','campaign5'],['campaign.rs','Encounter','encounter5'],['campaign.rs','Participant','participant5'],
  ['maps.rs','TacticalMap','map5'],['maps.rs','Token','token5'],['campaign.rs','Campaigns','campaigns6'],
- ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6'],['lib.rs','Character','character7'],['combat.rs','Combat','combat8'],['spellcasting/mod.rs','Spellbook','spellbook8'],['campaign.rs','Session','session9'],['library.rs','Library','library9'],['campaign.rs','CombatUndo','undo9'],['campaign.rs','GroupDamageTarget','damageTarget10'],['campaign.rs','GroupHealthRestore','healthRestore10'],['campaign.rs','ActionEconomy','economy10'],['campaign.rs','SpellEffectProfile','effectProfile10'],['campaign.rs','SpellEffect','effect10'],['library.rs','HomebrewEntry','homebrew10'],['library.rs','HomebrewBundle','bundle10'],['campaign.rs','NpcProfile','npcProfile11'],['campaign.rs','Npc','npc11'],['campaign.rs','WorldProfile','worldProfile11'],['campaign.rs','WorldEntry','world11'],['campaign.rs','QuestProfile','questProfile11'],['campaign.rs','Quest','quest11'],['campaign.rs','CompanionProfile','companionProfile11'],['campaign.rs','Companion','companion11'],['campaign.rs','HandoutProfile','handoutProfile11'],['campaign.rs','Handout','handout11'],['campaign.rs','SceneProfile','sceneProfile11'],['campaign.rs','Scene','scene11'],['campaign.rs','EventProfile','eventProfile11'],['campaign.rs','TimelineEvent','event11'],['campaign.rs','PrepTask','task12'],['campaign.rs','Preparation','prep12'],['campaign.rs','PartyMember','party12'],['campaign.rs','RewardShare','share12'],['campaign.rs','Reward','reward12'],['campaign.rs','PlayerRecap','recap12'],['campaign.rs','JournalEntry','journal12'],['campaign.rs','EncounterCompletion','completion12'],['combat.rs','Vitality','vitality13'],['campaign.rs','EncounterEvent','event13'],['maps.rs','MapOverlay','overlay13'],['maps.rs','MapCellUndo','cellUndo13'],['campaign.rs','GroupDamageTarget','damageTarget13']
+ ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6'],['lib.rs','Character','character7'],['combat.rs','Combat','combat8'],['spellcasting/mod.rs','Spellbook','spellbook8'],['campaign.rs','Session','session9'],['library.rs','Library','library9'],['campaign.rs','CombatUndo','undo9'],['campaign.rs','GroupDamageTarget','damageTarget10'],['campaign.rs','GroupHealthRestore','healthRestore10'],['campaign.rs','ActionEconomy','economy10'],['campaign.rs','SpellEffectProfile','effectProfile10'],['campaign.rs','SpellEffect','effect10'],['library.rs','HomebrewEntry','homebrew10'],['library.rs','HomebrewBundle','bundle10'],['campaign.rs','NpcProfile','npcProfile11'],['campaign.rs','Npc','npc11'],['campaign.rs','WorldProfile','worldProfile11'],['campaign.rs','WorldEntry','world11'],['campaign.rs','QuestProfile','questProfile11'],['campaign.rs','Quest','quest11'],['campaign.rs','CompanionProfile','companionProfile11'],['campaign.rs','Companion','companion11'],['campaign.rs','HandoutProfile','handoutProfile11'],['campaign.rs','Handout','handout11'],['campaign.rs','SceneProfile','sceneProfile11'],['campaign.rs','Scene','scene11'],['campaign.rs','EventProfile','eventProfile11'],['campaign.rs','TimelineEvent','event11'],['campaign.rs','PrepTask','task12'],['campaign.rs','Preparation','prep12'],['campaign.rs','PartyMember','party12'],['campaign.rs','RewardShare','share12'],['campaign.rs','Reward','reward12'],['campaign.rs','PlayerRecap','recap12'],['campaign.rs','JournalEntry','journal12'],['campaign.rs','EncounterCompletion','completion12'],['combat.rs','Vitality','vitality13'],['campaign.rs','EncounterEvent','event13'],['maps.rs','MapOverlay','overlay13'],['maps.rs','MapCellUndo','cellUndo13'],['campaign.rs','GroupDamageTarget','damageTarget13'],['progression.rs','Progression','progression14'],['progression.rs','FeatDecision','feat14'],['progression.rs','ClassLevel','classLevel14'],['combat.rs','Attack','attack14'],['combat.rs','FeatureResource','feature14'],['combat.rs','EffectModifier','modifier14'],['lib.rs','Biography','biography14'],['lib.rs','Item','item14'],['lib.rs','ItemCharges','charges14'],['origin.rs','Origin','origin14'],['spellcasting/mod.rs','SpellChoice','spellChoice14']
 ]){
  const source=await readFile('../crates/rules/src/'+file,'utf8');
  const start=source.indexOf('pub struct '+record+' {');assert.notEqual(start,-1,record);
@@ -38,10 +38,10 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),13);
+assert.equal(ex.wl_transport_version(),14);
 assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,13))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,14))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
@@ -175,7 +175,7 @@ assert.equal(tagged.campaigns.campaigns[0].encounters[0].participants.find(p=>p.
 const healthSnapshot=p=>({id:p.id,hp:p.hp,initiative:p.initiative,vitality:{temporary_hp:0,successes:0,failures:0,stable:false,dead:false,...p.vitality},death_saves:p.death_saves??null,economy:p.economy??null});
 const initialDamage=tagged.campaigns.campaigns[0].encounters[0],healthBefore=initialDamage.participants.slice(0,2).map(healthSnapshot);
 const applyDamage={operation:'apply_group_damage',campaign:cid,encounter:encounterId,round:initialDamage.round,turn:initialDamage.turn,targets:healthBefore.map((expected,i)=>({expected,amount:i+1,critical:false}))};
-const rawDamageWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'campaign',change:applyDamage}},13);
+const rawDamageWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'campaign',change:applyDamage}},14);
 for(const expected of [true,false])for(const extra of [true,false]){
  const malformed=structuredClone(rawDamageWire),t=malformed.collection.change.campaign.change.apply_group_damage.targets[0],record=expected?t[0]:t;
  if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error');
@@ -210,7 +210,7 @@ assert.equal(tagged.campaigns.campaigns[0].maps[0].tokens[0].x,0);
 // Objects with unknown fields must not be silently shortened into valid tuples.
 const badRecord=structuredClone(tagged);badRecord.campaigns.campaigns[0].unexpected=true;
 assert.equal(execute({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');assert.equal(native({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');
-const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},13);
+const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},14);
 for(const extra of [true,false]){const malformed=structuredClone(positional);const record=malformed.collection.collection[5][1][0];if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error')}
 // Direct legacy Character defaults and tuple shape are identical to native.
 const legacyHero=structuredClone(h);
@@ -235,7 +235,7 @@ changeTagged({operation:'campaign',change:{operation:'add_session',campaign:cid,
 const sid=tagged.campaigns.campaigns[0].sessions[0].id;
 changeTagged({operation:'campaign',change:{operation:'set_player_recap',campaign:cid,session:sid,text:'Public recap'}});
 assert.equal(parity({action:'player_journal',collection:tagged,campaign:cid,session:sid,character:tagged.characters[0].id}).journal.recap,'Public recap');
-const sessionWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},13);
+const sessionWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},14);
 for(const [record,index] of [['library',4],['session',6]])for(const extra of [true,false]){
  const bad=structuredClone(sessionWire),c=bad.collection.collection;
  const tuple=record==='library'?c[index]:c[5][1][0][index][0];if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
@@ -255,7 +255,7 @@ for(const malformed of [
  const result=execute(cmd),ordinary=native(cmd);assert.equal(result.kind,'error');assert.equal(ordinary.kind,'error');if(malformed.kind==='skilled')assert.deepEqual(result,ordinary);
 }
 assert.equal(raw('{"advancement":{"character":null,"change":{"select":{"level":4,"choice":"alert"}}}}').kind,'error');
-console.log('Compact v13 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
+console.log('Compact v14 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
 
 // A populated independent campaign exercises direct command, saved-document,
 // export/import and malformed paths for every newly compacted record.
@@ -277,7 +277,7 @@ for(const [operation,profile] of profileFixtures){
  const session=['set_handout','set_scene','set_event'].includes(operation)?{session:profileSid}:{};
  const change={operation,campaign:profileCid,id:null,profile,...session};
  const command={action:'collection',collection:profileCollection,change:{operation:'campaign',change}};
- const wire=encodeCommand(command,13);
+ const wire=encodeCommand(command,14);
  for(const extra of [true,false]){
   const malformed=structuredClone(wire),tuple=malformed.collection.change.campaign.change[operation].profile;
   if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error',operation);
@@ -288,7 +288,7 @@ for(const [operation,profile] of profileFixtures){
 }
 const allProfiles={action:'collection',collection:profileCollection,change:{operation:'inspect'}};
 parity(allProfiles);
-const profileWire=encodeCommand(allProfiles,13);
+const profileWire=encodeCommand(allProfiles,14);
 // Direct wrapper/profile malformed-length rejection in all seven locations.
 for(const [sessionIndex,index] of [[null,8],[null,10],[null,11],[null,12],[0,4],[0,5],[0,6]])for(const nested of [true,false])for(const extra of [true,false]){
  const bad=structuredClone(profileWire),campaign=bad.collection.collection[5][1][0];
@@ -316,7 +316,7 @@ profileChange({operation:'add_encounter',campaign:profileCid,name:'Completed fer
 const auxEncounter=profileCollection.campaigns.campaigns[0].encounters[0].id;
 profileChange({operation:'finish_encounter',campaign:profileCid,encounter:auxEncounter,notes:'Safely crossed'});
 profileCollection=parity({action:'collection',collection:profileCollection,change:{operation:'grant_reward',grant:{campaign:profileCid,expected_id:profileCollection.campaigns.next_id,title:'Ferry reward',loot:'Original notes',recipients:[auxId],xp:15,coins:[0,0,0,2,0]}}}).view.collection;
-const auxCommand={action:'collection',collection:profileCollection,change:{operation:'inspect'}},auxWire=encodeCommand(auxCommand,13);
+const auxCommand={action:'collection',collection:profileCollection,change:{operation:'inspect'}},auxWire=encodeCommand(auxCommand,14);
 parity(auxCommand);
 const paths=[
  c=>c[5][0][9],c=>c[6][0][7],c=>c[6][0][8][0],c=>c[7][0],c=>c[9],c=>c[9][2][0],c=>c[12][0][2][0],c=>c[14][0],c=>c[14][0][3][0]
@@ -363,7 +363,7 @@ profileChange({operation:'add_map',campaign:profileCid,name:'Life layers',width:
 const lifeMap=profileCollection.campaigns.campaigns[0].maps.find(m=>m.name==='Life layers').id;
 profileChange({operation:'set_map_overlay',campaign:profileCid,map:lifeMap,x:2,y:2,obstacle:true,elevation:3});
 const lifeC=profileCollection.campaigns.campaigns[0],lifeIndex=lifeC.encounters.findIndex(e=>e.id===lifeEnc),mapIndex=lifeC.maps.findIndex(m=>m.id===lifeMap),lifeE=lifeC.encounters[lifeIndex],lifeBefore=healthSnapshot(lifeE.participants[0]);
-const lifeWire=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'inspect'}},13);
+const lifeWire=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'inspect'}},14);
 const paths13=[
  c=>c[5][lifeIndex][4][0][14],c=>c[5][lifeIndex][6][3],c=>c[5][lifeIndex][8][0],c=>c[15][mapIndex][9][0],c=>c[15][mapIndex][10],c=>c[15][mapIndex][10][1]
 ];
@@ -373,10 +373,46 @@ for(const path of paths13)for(const extra of [true,false]){
 const lifeChange={operation:'apply_group_damage',campaign:profileCid,encounter:lifeEnc,round:lifeE.round,turn:lifeE.turn,targets:[{expected:lifeBefore,amount:1,critical:false}]};
 profileChange(lifeChange);const lifeAfter=healthSnapshot(profileCollection.campaigns.campaigns[0].encounters[lifeIndex].participants[0]);
 const lifeUndo={...lifeChange,targets:[{expected:lifeAfter,amount:0,critical:false,restore:{hp:lifeBefore.hp,vitality:lifeBefore.vitality}}]};
-const undoWire13=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'campaign',change:lifeUndo}},13);
+const undoWire13=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'campaign',change:lifeUndo}},14);
 for(const path of [t=>t[0][3],t=>t[3][1]])for(const extra of [true,false]){
  const bad=structuredClone(undoWire13),tuple=path(bad.collection.change.campaign.change.apply_group_damage.targets[0]);if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
 }
 profileChange(lifeUndo);assert.deepEqual(healthSnapshot(profileCollection.campaigns.campaigns[0].encounters[lifeIndex].participants[0]),lifeBefore);
 const partial=structuredClone(profileCollection);partial.campaigns.campaigns[0].encounters[lifeIndex].participants[0].vitality={temporary_hp:2};parity({action:'collection',collection:partial,change:{operation:'inspect'}});
 console.log('v13 vitality/history/map layer native parity, exact reversal and strict nested malformed tuple rejection.');
+
+// Exact populated native records and all newly compacted direct edit fields.
+const c14=JSON.parse(await readFile('../crates/rules/tests/fixtures/reedwater-campaign.json','utf8')).collection;
+let hero14=parity({action:'create',name:'Nested codec hero',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
+const direct14=(command,path)=>{
+ const wire=encodeCommand(command,14);
+ for(const extra of [false,true]){
+  const bad=structuredClone(wire),record=path(bad);assert.ok(Array.isArray(record));
+  if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
+ }
+ return parity(command).sheet.character;
+};
+hero14=direct14({action:'progression',character:hero14,progression:{level:4,experience:2700}},w=>w.progression.progression);
+hero14=parity({action:'advancement',character:hero14,change:{operation:'select',level:4,choice:{kind:'alert'}}}).sheet.character;
+hero14=direct14({action:'add_item',character:hero14,item:{name:'Charge lamp',quantity:1,charges:{maximum:3,remaining:2}}},w=>w.add_item.item);
+hero14=direct14({action:'edit_item',character:hero14,index:0,item:{name:'Charge lamp',quantity:1,charges:{maximum:3,remaining:1}}},w=>w.edit_item.item[8]);
+hero14=direct14({action:'combat',character:hero14,change:{operation:'add_attack',attack:{weapon:0,dexterity:false,versatile:false,magic_bonus:0,training_override:null}}},w=>w.combat.change.add_attack.attack);
+hero14=direct14({action:'combat',character:hero14,change:{operation:'edit_attack',index:0,attack:{weapon:0,dexterity:false,versatile:false,magic_bonus:1,training_override:null}}},w=>w.combat.change.edit_attack.attack);
+hero14=direct14({action:'combat',character:hero14,change:{operation:'add_feature',resource:{name:'Fixture charge',maximum:2,remaining:1,recharge:'short_rest'}}},w=>w.combat.change.add_feature.resource);
+hero14=direct14({action:'combat',character:hero14,change:{operation:'add_modifier',modifier:{source:'Fixture ward',target:'armor_class',bonus:1}}},w=>w.combat.change.add_modifier.modifier);
+hero14.biography={personality:'Curious',ideals:'Fairness',bonds:'Crew',flaws:'Impulsive',backstory:'River traveler'};
+for(const path of [w=>w.inspect.character[1],w=>w.inspect.character[2],w=>w.inspect.character[5][0],w=>w.inspect.character[8][9][0],w=>w.inspect.character[8][11][0],w=>w.inspect.character[8][12][0],w=>w.inspect.character[19][0],w=>w.inspect.character[19][0][8]])direct14({action:'inspect',character:hero14},path);
+let mixed14=parity({action:'create',name:'Nested mixed',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
+mixed14=direct14({action:'multiclass',character:mixed14,progression:{level:3,experience:900},secondary:[{class:'rogue',level:1}]},w=>w.multiclass.secondary[0]);
+direct14({action:'inspect',character:mixed14},w=>w.inspect.character[3][0]);
+let originHero14=parity({action:'create',name:'Nested origin',class:'wizard',ancestry:'Human',background:'Sage',scores:[10,10,10,10,10,10]}).sheet.character;
+originHero14=direct14({action:'origin',character:originHero14,origin:{species:'elf',size:'medium',elf_lineage:'wood',background:'sage',languages:['dwarvish','elvish'],base_scores:[10,10,10,10,10,10],bonuses:[0,0,1,2,0,0],feature_notes:['My feat']}},w=>w.origin.origin);
+direct14({action:'inspect',character:originHero14},w=>w.inspect.character[6]);
+const caster14=c14.characters.find(e=>e.character.spellbook.entries.length).character;
+direct14({action:'inspect',character:caster14},w=>w.inspect.character[9][0][0]);
+parity({action:'collection',collection:c14,change:{operation:'inspect'}});
+const old14=structuredClone(hero14);delete old14.progression;old14.feat_decisions=[];old14.hp=1;parity({action:'inspect',character:old14});
+for(const [edit,operation] of [[{item:{name:'X',quantity:1,extra:1}},'add_item'],[{progression:{level:4,experience:0,extra:1}},'progression']]){
+ const cmd={action:operation,character:hero14,...edit};assert.equal(execute(cmd).kind,'error');assert.equal(native(cmd).kind,'error');
+}
+console.log('v14 populated nested sheet and direct edit tuples match exact native JSON; all malformed lengths and unknown fields rejected.');

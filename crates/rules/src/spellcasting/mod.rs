@@ -174,11 +174,11 @@ const WARLOCK_PREP: [u8; 20] = [
     2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15,
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct SpellChoice {
     pub name: String,
     pub prepared: bool,
+}
 }
 compact_record! {
 #[derive(Default)]

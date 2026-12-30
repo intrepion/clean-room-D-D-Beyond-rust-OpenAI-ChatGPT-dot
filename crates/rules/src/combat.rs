@@ -533,8 +533,7 @@ pub static WEAPONS: &[WeaponDef] = &[
         "Vex"
     ),
 ];
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Attack {
     pub weapon: usize,
     pub dexterity: bool,
@@ -543,6 +542,7 @@ pub struct Attack {
     pub magic_bonus: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<String>,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AttackView {
@@ -833,8 +833,7 @@ impl FighterResource {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct FeatureResource {
     pub name: String,
     pub maximum: u16,
@@ -842,6 +841,7 @@ pub struct FeatureResource {
     pub recharge: Recharge,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<FighterResource>,
+}
 }
 /// Explicit GM-approved flat modifiers, not automatic spell mechanics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -855,14 +855,14 @@ pub enum ModifierTarget {
     SpellAttack,
     SpellDc,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct EffectModifier {
     pub source: String,
     pub target: ModifierTarget,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<usize>,
     pub bonus: i8,
+}
 }
 impl EffectModifier {
     fn valid_index(&self) -> bool {

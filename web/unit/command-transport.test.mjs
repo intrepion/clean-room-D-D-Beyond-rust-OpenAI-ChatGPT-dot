@@ -250,3 +250,22 @@ test('v13 compact vitality, history and map layer records retain defaults and v1
  const bad=structuredClone(collection);bad.campaigns.campaigns[0].encounters[0].participants[0].vitality.unexpected=true;
  assert.deepEqual(encodeCommand({...cmd,collection:bad},13).collection.collection[5][1][0][5][0][4][0][14],{...vitality,unexpected:true});assert.deepEqual(collection,before);
 });
+
+test('v14 nested character records and direct edits use exact tuples without mutating old layouts',()=>{
+ const ch={version:1,name:'Test',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8],proficient:Array(18).fill(false),armor:'none',shield:false,hp:8,progression:{level:4,experience:100},secondary_classes:[{class:'cleric',level:1}],feat_decisions:[{level:4,choice:{kind:'alert'}}],biography:{personality:'A',ideals:'B',bonds:'C',flaws:'D',backstory:'E'},origin:{species:'human',size:'medium',background:'sage',languages:['common','elvish'],base_scores:[15,14,13,10,12,8],bonuses:[0,0,0,0,0,0],feature_notes:[]},inventory:[{name:'Lamp',quantity:1,charges:{maximum:3,remaining:2}}],combat:{attacks:[{weapon:0,dexterity:false,versatile:false,magic_bonus:0}],features:[{name:'Charge',maximum:2,remaining:1,recharge:'short_rest'}],modifiers:[{source:'Aid',target:'armor_class',bonus:1}]},spellbook:{entries:[{name:'Light',prepared:true}]}};
+ const copy=structuredClone(ch),wire=encodeCommand({action:'inspect',character:ch},14).inspect.character;
+ assert.deepEqual(wire[1],['A','B','C','D','E',null]);assert.deepEqual(wire[2],[4,100]);assert.deepEqual(wire[3],[['cleric',1]]);assert.deepEqual(wire[5],[[4,'alert']]);assert.deepEqual(wire[6],['human','medium',null,'sage',['common','elvish'],[15,14,13,10,12,8],[0,0,0,0,0,0],[]]);
+ assert.deepEqual(wire[8][9],[[0,false,false,null,0,null]]);assert.deepEqual(wire[8][11],[['Charge',2,1,'short_rest',null]]);assert.deepEqual(wire[8][12],[['Aid','armor_class',null,1]]);assert.deepEqual(wire[9][0],[['Light',true]]);
+ assert.deepEqual(wire[19],[['Lamp',1,null,false,false,null,null,false,[3,2]]]);assert.deepEqual(ch,copy);
+ const legacy=encodeCommand({action:'inspect',character:ch},13).inspect.character;assert.deepEqual(legacy[2],ch.progression);assert.deepEqual(legacy[19],ch.inventory);assert.deepEqual(legacy[8][9],ch.combat.attacks);
+ const missing=encodeCommand({action:'inspect',character:{...ch,progression:undefined}},14).inspect.character;assert.equal(missing[2],null);
+ const minimal=structuredClone(ch);delete minimal.progression;assert.deepEqual(encodeCommand({action:'inspect',character:minimal},14).inspect.character[2],[1,0]);
+ for(const v of [null,[],{name:'X',quantity:1,extra:1}])assert.deepEqual(encodeCommand({action:'add_item',character:ch,item:v},14).add_item.item,Array.isArray(v)?null:v);
+ assert.deepEqual(encodeCommand({action:'collection',collection:{version:1,next_id:2,characters:[{id:1,character:ch}]},change:{operation:'replace',id:1,character:ch}},14).collection.change.replace.character,wire);
+ assert.deepEqual(encodeCommand({action:'multiclass',character:ch,progression:ch.progression,secondary:ch.secondary_classes},14).multiclass.secondary,[['cleric',1]]);
+ assert.deepEqual(encodeCommand({action:'progression',character:ch,progression:ch.progression},14).progression.progression,[4,100]);
+ assert.deepEqual(encodeCommand({action:'origin',character:ch,origin:ch.origin},14).origin.origin,wire[6]);
+ for(const action of ['add_item','edit_item'])assert.deepEqual(encodeCommand({action,character:ch,item:ch.inventory[0]},14)[action].item,wire[19][0]);
+ for(const [operation,key,value,expected] of [['add_attack','attack',ch.combat.attacks[0],wire[8][9][0]],['edit_attack','attack',ch.combat.attacks[0],wire[8][9][0]],['add_feature','resource',ch.combat.features[0],wire[8][11][0]],['add_modifier','modifier',ch.combat.modifiers[0],wire[8][12][0]]])assert.deepEqual(encodeCommand({action:'combat',character:ch,change:{operation,[key]:value}},14).combat.change[operation][key],expected);
+ assert.deepEqual(encodeCommand({action:'player_snapshot',character_id:1,collection:{version:1,next_id:2,characters:[{id:1,character:ch}]}},14).player_snapshot.collection[3][0][1],wire);
+});

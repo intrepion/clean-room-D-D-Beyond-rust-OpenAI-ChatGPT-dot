@@ -6,11 +6,12 @@ pub const XP_THRESHOLDS: [u32; 20] = [
     0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000,
     165000, 195000, 225000, 265000, 305000, 355000,
 ];
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
+#[derive(Copy)]
 pub struct Progression {
     pub level: u8,
     pub experience: u32,
+}
 }
 impl Default for Progression {
     fn default() -> Self {
@@ -137,11 +138,11 @@ impl FeatChoice {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct FeatDecision {
     pub level: u8,
     pub choice: FeatChoice,
+}
 }
 pub(crate) fn validate_decisions(
     class: Class,
@@ -296,12 +297,13 @@ pub(crate) fn add_decision_bonuses(
     Ok(())
 }
 
+compact_record! {
 /// Other class levels; the starting class owns the remaining levels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Copy)]
 pub struct ClassLevel {
     pub class: Class,
     pub level: u8,
+}
 }
 pub fn qualifies(class: Class, scores: [u8; 6]) -> bool {
     let [str_, dex, _, int, wis, cha] = scores.map(|s| s >= 13);

@@ -234,8 +234,8 @@ pub struct Character {
     pub next_container_id: u32,
 }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
+#[derive(Default)]
 pub struct Biography {
     pub personality: String,
     pub ideals: String,
@@ -245,8 +245,9 @@ pub struct Biography {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub portrait_png: Option<String>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
+#[derive(Default)]
 pub struct Item {
     pub name: String,
     pub quantity: u16,
@@ -266,11 +267,12 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charges: Option<ItemCharges>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct ItemCharges {
     pub maximum: u16,
     pub remaining: u16,
+}
 }
 #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
 fn first_container_id() -> u32 {

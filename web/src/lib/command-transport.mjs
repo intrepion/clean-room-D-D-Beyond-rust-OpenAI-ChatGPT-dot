@@ -1,5 +1,5 @@
 // Compact v2/v3 WASM tags commands; v4 additionally tags four data enums
-// at their exact schema locations; v5–v13 additionally use typed positional records.
+// at their exact schema locations; v5–v14 additionally use typed positional records.
 // Never change backup/response shapes or
 // mutate the caller's object. Unknown or malformed fields reach validation.
 function field(value,key,map){
@@ -50,8 +50,8 @@ function collection6(v){
  v=field(v,'library',library);
  return tuple(v,[['version'],['next_id'],['active',null],['characters'],['library',{version:1,next_id:1,bookmarks:[],homebrew:[]}],['campaigns',[1,[]]]]);
 }
-function character7(v,combatDefault={},spellbookDefault={}){
- return tuple(character(v),[['version'],['biography',null],['progression',{level:1,experience:0}],['secondary_classes',[]],['subclasses',[]],['feat_decisions',[]],['origin',null],['class_training',[]],['combat',combatDefault],['spellbook',spellbookDefault],['name'],['class'],['ancestry'],['background'],['scores'],['proficient'],['armor'],['shield'],['hp'],['inventory'],['next_container_id',1]]);
+function character7(v,combatDefault={},spellbookDefault={},progressionDefault={level:1,experience:0}){
+ return tuple(character(v),[['version'],['biography',null],['progression',progressionDefault],['secondary_classes',[]],['subclasses',[]],['feat_decisions',[]],['origin',null],['class_training',[]],['combat',combatDefault],['spellbook',spellbookDefault],['name'],['class'],['ancestry'],['background'],['scores'],['proficient'],['armor'],['shield'],['hp'],['inventory'],['next_container_id',1]]);
 }
 function entry7(v,convert){return tuple(field(v,'character',convert),[['id'],['character']])}
 function collection7(v,convert=character7,campaignConvert=campaigns6,libraryConvert=library,defaultLibrary={version:1,next_id:1,bookmarks:[],homebrew:[]}){
@@ -152,17 +152,46 @@ function encounter13(v){
 function campaign13(v){return campaign12(v,encounter13,map13)}
 function campaigns13(v){return campaigns6(v,campaign13)}
 function collection13(v){return collection7(v,character8,campaigns13,library10,[1,1,[],[]])}
+function progression14(v){return tuple(v,[['level'],['experience']])}
+function feat14(v){return tuple(field(v,'choice',data),[['level'],['choice']])}
+function classLevel14(v){return tuple(v,[['class'],['level']])}
+function biography14(v){return tuple(v,[['personality'],['ideals'],['bonds'],['flaws'],['backstory'],['portrait_png',null]])}
+function charges14(v){return tuple(v,[['maximum'],['remaining']])}
+function item14(v){return tuple(field(v,'charges',charges14),[['name'],['quantity'],['weight_hundredths',null],['requires_attunement',false],['attuned',false],['container_id',null],['parent_container',null],['stored',false],['charges',null]])}
+function origin14(v){return tuple(v,[['species'],['size'],['elf_lineage',null],['background'],['languages'],['base_scores'],['bonuses'],['feature_notes']])}
+function attack14(v){return tuple(v,[['weapon'],['dexterity'],['versatile'],['training_override',null],['magic_bonus'],['resource',null]])}
+function feature14(v){return tuple(v,[['name'],['maximum'],['remaining'],['recharge'],['preset',null]])}
+function modifier14(v){return tuple(v,[['source'],['target'],['index',null],['bonus']])}
+function spellChoice14(v){return tuple(v,[['name'],['prepared']])}
+function combat14(v){return combat8(records11(records11(records11(v,'attacks',attack14),'features',feature14),'modifiers',modifier14))}
+function spellbook14(v){return spellbook8(records11(v,'entries',spellChoice14))}
+function character14(v){
+ v=field(field(field(v,'biography',biography14),'progression',progression14),'origin',origin14);
+ v=records11(records11(records11(v,'secondary_classes',classLevel14),'feat_decisions',feat14),'inventory',item14);
+ return character7(field(field(v,'combat',combat14),'spellbook',spellbook14),combat14({}),spellbook14({}),[1,0]);
+}
+function collection14(v){return collection7(v,character14,campaigns13,library10,[1,1,[],[]])}
 // Root character IDs (e.g. player_journal) are not Character records.
 export const CHARACTER_ACTIONS=['spellbook','combat','attack_roll','damage_roll','class_training','origin','clear_origin','progression','subclass','multiclass','advancement','update','inspect','hp','equipment','skill','add_item','edit_item','remove_item'];
 function adapt(fields,domain,name,version){
- const characterWire=version===13||version===12||version===11||version===10||version===9||version===8?character8:version===7?character7:character;
- const collectionWire=version===13?collection13:version===12?collection12:version===11?collection11:version===10?collection10:version===9?collection9:version===8?collection8:version===7?collection7:version===6?collection6:version===5?collection5:collection;
+ const characterWire=version===14?character14:version===13||version===12||version===11||version===10||version===9||version===8?character8:version===7?character7:character;
+ const collectionWire=version===14?collection14:version===13?collection13:version===12?collection12:version===11?collection11:version===10?collection10:version===9?collection9:version===8?collection8:version===7?collection7:version===6?collection6:version===5?collection5:collection;
  if(domain==='root'){
+  if(version===14){
+   if(name==='progression'||name==='multiclass')fields=field(fields,'progression',progression14);
+   if(name==='multiclass')fields=records11(fields,'secondary',classLevel14);
+   if(name==='origin')fields=field(fields,'origin',origin14);
+   if(name==='add_item'||name==='edit_item')fields=field(fields,'item',item14);
+  }
   return field(version<7||CHARACTER_ACTIONS.includes(name)?field(fields,'character',characterWire):fields,'collection',collectionWire);
  }
  if(domain==='collection'){
   if(name==='import_campaign')return field(fields,'bundle',collectionWire);
   if(name==='add'||name==='replace')return field(fields,'character',characterWire);
+ }else if(domain==='combat'&&version===14){
+  if(name==='add_attack'||name==='edit_attack')return field(fields,'attack',attack14);
+  if(name==='add_feature')return field(fields,'resource',feature14);
+  if(name==='add_modifier')return field(fields,'modifier',modifier14);
  }else if(domain==='library'){
   if(name==='bookmark')return field(fields,'key',data);
   if(name==='add'||name==='edit')return field(fields,'data',data);
@@ -176,7 +205,7 @@ function adapt(fields,domain,name,version){
  }else if(domain==='campaign'&&version>=10&&name==='set_spell_effect'){
   return field(fields,'profile',effectProfile10);
  }else if(domain==='campaign'&&name==='apply_group_damage'&&(version===9||version>=10)){
-  return field(fields,'targets',ts=>many(ts,t=>version===13?damageTarget13(t):version>=10?damageTarget10(t):damageTarget9(t)));
+  return field(fields,'targets',ts=>many(ts,t=>version>=13?damageTarget13(t):version>=10?damageTarget10(t):damageTarget9(t)));
  }else if(domain==='campaign'&&name==='set_dm_pins'){
   return field(fields,'pins',v=>many(v,data));
  }else if(domain==='advancement'&&name==='select'){
@@ -187,7 +216,7 @@ function adapt(fields,domain,name,version){
 function tag(value,key,domain,version){
  if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(value,key)||typeof value[key]!=='string')throw Error('Invalid '+domain+' command');
  const {[key]:name,...raw}=value;
- const fields=version===4||version===5||version===6||version===7||version===8||version===9||version===10||version===11||version===12||version===13?adapt(raw,domain,name,version):raw;
+ const fields=version===4||version===5||version===6||version===7||version===8||version===9||version===10||version===11||version===12||version===13||version===14?adapt(raw,domain,name,version):raw;
  // Transform only actual nested command fields, never arbitrary user data.
  if(domain==='root'&&['collection','combat','spellbook','subclass','advancement'].includes(name)&&Object.hasOwn(fields,'change')){
   fields.change=tag(fields.change,'operation',name,version);
