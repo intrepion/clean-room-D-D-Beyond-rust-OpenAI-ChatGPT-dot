@@ -41,6 +41,52 @@ pub struct Campaign {
     pub quests: Vec<Quest>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<Encounter>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewards: Vec<Reward>,
+}
+/// Exact awards, not balance snapshots. Reversal subtracts only recorded deltas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reward {
+    pub id: u32,
+    pub title: String,
+    pub loot: String,
+    pub shares: Vec<RewardShare>,
+    pub reversed: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RewardShare {
+    pub character_id: u32,
+    pub name: String,
+    pub xp: u32,
+    pub coins: [u32; 5],
+}
+impl Reward {
+    fn validate(&self) -> Result<(), Error> {
+        if !crate::text_ok(&self.title, 80)
+            || !notes_ok(&self.loot, 1200)
+            || self.shares.is_empty()
+            || self.shares.len() > 10
+        {
+            return Err(Error::Invalid("Invalid reward"));
+        }
+        let mut recipients = BTreeSet::new();
+        for share in &self.shares {
+            if share.character_id == 0
+                || !recipients.insert(share.character_id)
+                || !crate::text_ok(&share.name, 80)
+                || share.coins.iter().any(|&n| n > 999999)
+            {
+                return Err(Error::Invalid("Invalid reward recipient"));
+            }
+        }
+        if self.loot.trim().is_empty() && self.shares.iter().all(|s| s.xp == 0 && s.coins == [0; 5])
+        {
+            return Err(Error::Invalid("Reward has no XP, coins or loot"));
+        }
+        Ok(())
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -515,6 +561,15 @@ impl Campaigns {
                     return Err(Error::Invalid("Invalid or duplicate party member"));
                 }
             }
+            if c.rewards.len() > 80 {
+                return Err(Error::Invalid("Reward ledger is full"));
+            }
+            for reward in &c.rewards {
+                if !id(reward.id) {
+                    return Err(Error::Invalid("Invalid reward ID"));
+                }
+                reward.validate()?;
+            }
             if c.quests.len() > 40 {
                 return Err(Error::Invalid("Quest capacity exceeded"));
             }
@@ -679,7 +734,7 @@ impl Campaigns {
         }
         Ok(())
     }
-    fn allocate(&mut self) -> Result<u32, Error> {
+    pub(crate) fn allocate(&mut self) -> Result<u32, Error> {
         let id = self.next_id;
         self.next_id = id
             .checked_add(1)
@@ -698,6 +753,9 @@ impl Campaigns {
         assign(&mut c.id)?;
         for member in &mut c.party {
             assign(&mut member.id)?;
+        }
+        for reward in &mut c.rewards {
+            assign(&mut reward.id)?;
         }
         if let Some(prep) = &mut c.prep {
             for task in &mut prep.tasks {
@@ -761,7 +819,7 @@ impl Campaigns {
         self.campaigns.push(c);
         self.validate()
     }
-    fn campaign(&mut self, id: u32) -> Result<&mut Campaign, Error> {
+    pub(crate) fn campaign(&mut self, id: u32) -> Result<&mut Campaign, Error> {
         self.campaigns
             .iter_mut()
             .find(|c| c.id == id)
@@ -831,6 +889,7 @@ impl Campaigns {
                     world: Vec::new(),
                     quests: Vec::new(),
                     templates: Vec::new(),
+                    rewards: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {

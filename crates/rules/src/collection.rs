@@ -52,6 +52,13 @@ impl Collection {
         }
         self.library.validate()?;
         self.campaigns.validate()?;
+        for campaign in &self.campaigns.campaigns {
+            for reward in &campaign.rewards {
+                if reward.shares.iter().any(|s| s.character_id >= self.next_id) {
+                    return Err(Error::Invalid("Invalid reward character identity"));
+                }
+            }
+        }
         let mut seen = BTreeSet::new();
         for e in &self.characters {
             if e.id == 0 || e.id >= self.next_id || !seen.insert(e.id) {
@@ -118,19 +125,27 @@ impl Collection {
             self.add(entry.character)?;
             characters.insert(entry.id, new);
         }
+        // One mapping for live and historical links: absent IDs are reserved,
+        // never pointed at an unrelated character in the destination collection.
+        let mut remap = |old: u32| -> Result<u32, Error> {
+            if let Some(id) = characters.get(&old) {
+                return Ok(*id);
+            }
+            let id = self.next_id;
+            self.next_id = id
+                .checked_add(1)
+                .ok_or(Error::Invalid("Character ID space exhausted"))?;
+            characters.insert(old, id);
+            Ok(id)
+        };
         for member in &mut campaign.party {
             if let Some(old) = member.character_id {
-                let new = if let Some(id) = characters.get(&old) {
-                    *id
-                } else {
-                    // Reserve a fresh identity for a missing/deleted linked character.
-                    let id = self.next_id;
-                    self.next_id = id
-                        .checked_add(1)
-                        .ok_or(Error::Invalid("Character ID space exhausted"))?;
-                    id
-                };
-                member.character_id = Some(new);
+                member.character_id = Some(remap(old)?);
+            }
+        }
+        for reward in &mut campaign.rewards {
+            for share in &mut reward.shares {
+                share.character_id = remap(share.character_id)?;
             }
         }
         self.active = active.or(self.active);
@@ -150,12 +165,109 @@ impl Collection {
         }
         self.campaigns.apply_at(change, timestamp_ms)
     }
+    fn adjust_reward(
+        &mut self,
+        reward: &crate::campaign::Reward,
+        reverse: bool,
+    ) -> Result<(), Error> {
+        for share in &reward.shares {
+            let i = self.index(share.character_id)?;
+            let character = &mut self.characters[i].character;
+            let adjust = |current: u32, delta: u32| {
+                if reverse {
+                    current.checked_sub(delta)
+                } else {
+                    current.checked_add(delta)
+                }
+                .ok_or(Error::Invalid("Reward exceeds available balance"))
+            };
+            character.progression.experience = adjust(character.progression.experience, share.xp)?;
+            for (balance, delta) in character.combat.coins.iter_mut().zip(share.coins) {
+                *balance = adjust(*balance, delta)?;
+            }
+            character.validate()?;
+        }
+        Ok(())
+    }
+    fn grant_reward(&mut self, grant: GrantReward) -> Result<(), Error> {
+        let GrantReward {
+            campaign,
+            expected_id,
+            title,
+            loot,
+            recipients,
+            xp,
+            coins,
+        } = grant;
+        if expected_id != self.campaigns.next_id {
+            return Err(Error::Invalid("Reward preview is stale or already granted"));
+        }
+        let chosen = recipients.iter().copied().collect::<BTreeSet<_>>();
+        if chosen.len() != recipients.len() || chosen.is_empty() || chosen.len() > 10 {
+            return Err(Error::Invalid("Select unique linked adventurers"));
+        }
+        let c = self.campaigns.campaign(campaign)?;
+        let ordered = c
+            .party
+            .iter()
+            .filter_map(|m| m.character_id)
+            .filter(|id| chosen.contains(id))
+            .collect::<Vec<_>>();
+        if ordered.len() != chosen.len() {
+            return Err(Error::Invalid(
+                "Reward recipients must belong to this party",
+            ));
+        }
+        let count = ordered.len() as u32;
+        let mut shares = Vec::new();
+        for (rank, id) in ordered.into_iter().enumerate() {
+            let entry = &self.characters[self.index(id)?];
+            let split = |total: u32| total / count + u32::from((rank as u32) < total % count);
+            shares.push(crate::campaign::RewardShare {
+                character_id: id,
+                name: entry.character.name.clone(),
+                xp: split(xp),
+                coins: coins.map(split),
+            });
+        }
+        let id = self.campaigns.allocate()?;
+        let reward = crate::campaign::Reward {
+            id,
+            title,
+            loot,
+            shares,
+            reversed: false,
+        };
+        self.campaigns
+            .campaign(campaign)?
+            .rewards
+            .push(reward.clone());
+        self.campaigns.validate()?;
+        self.adjust_reward(&reward, false)
+    }
+    fn reverse_reward(&mut self, campaign: u32, id: u32) -> Result<(), Error> {
+        let reward = self
+            .campaigns
+            .campaign(campaign)?
+            .rewards
+            .iter_mut()
+            .find(|r| r.id == id)
+            .ok_or(Error::Invalid("Unknown reward"))?;
+        if reward.reversed {
+            return Err(Error::Invalid("Reward already reversed"));
+        }
+        reward.reversed = true;
+        let reward = reward.clone();
+        self.adjust_reward(&reward, true)
+    }
     pub fn apply(mut self, change: Change) -> Result<CollectionView, Error> {
         self.validate()?;
         let before = serde_json::to_vec(&self)
             .expect("serializable collection")
             .len();
         match change {
+            Change::GrantReward { grant } => self.grant_reward(grant)?,
+            Change::ReverseReward { campaign, id } => self.reverse_reward(campaign, id)?,
             Change::Inspect => return Ok(self.view()),
             Change::Campaign { change } => self.campaign_change(change, None)?,
             Change::CampaignTimed {
@@ -220,8 +332,26 @@ impl Collection {
     }
 }
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GrantReward {
+    pub campaign: u32,
+    pub expected_id: u32,
+    pub title: String,
+    pub loot: String,
+    pub recipients: Vec<u32>,
+    pub xp: u32,
+    pub coins: [u32; 5],
+}
+#[derive(Debug, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    GrantReward {
+        grant: GrantReward,
+    },
+    ReverseReward {
+        campaign: u32,
+        id: u32,
+    },
     Campaign {
         change: crate::campaign::Change,
     },

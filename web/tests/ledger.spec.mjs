@@ -543,3 +543,23 @@ test('timestamped encounter history, redo, finish and private export survive off
   await undo.click();await expect(redo).toBeEnabled();await page.reload();await expect(redo).toBeEnabled();await redo.click();await expect(page.locator('#encounter-roster')).toContainText('6 / 10 HP');
  }finally{await context.setOffline(false)}
 });
+
+test('party reward previews exact shares, grants once, and reverses offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#name').fill('Ash');await page.getByRole('button',{name:'Save as new'}).click();
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#party-character').selectOption('1');await page.getByRole('button',{name:'Link adventurer'}).click();
+ await page.locator('#party-character').selectOption('2');await page.getByRole('button',{name:'Link adventurer'}).click();
+ await page.locator('#reward-title').fill('Bridge reward');await page.locator('#reward-xp').fill('101');await page.locator('#reward-coin-0').fill('17');await page.locator('#reward-coin-3').fill('3');await page.locator('#reward-loot').fill('Silver key');
+ const grant=page.getByRole('button',{name:'Preview and grant reward'});
+ page.once('dialog',async d=>{expect(d.message()).toContain('Mira Thorn: 51 XP · 9 CP');expect(d.message()).toContain('Ash: 50 XP · 8 CP');await d.dismiss()});await grant.click();await expect(page.locator('#reward-list')).toBeEmpty();await expect(page.locator('#xp')).toHaveValue('0');
+ page.once('dialog',d=>d.accept());await grant.click();await expect(page.locator('#reward-list')).toContainText('Bridge reward · Granted');await expect(page.locator('#reward-list')).toContainText('Silver key');await expect(page.locator('#xp')).toHaveValue('50');await expect(page.locator('#level')).toHaveValue('1');
+ await page.locator('#roster').selectOption('1');await expect(page.locator('#xp')).toHaveValue('51');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#reward-list')).toContainText('Bridge reward · Granted');await expect(page.locator('#xp')).toHaveValue('51');
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reverse reward Bridge reward'}).click();await expect(page.locator('#reward-list')).toContainText('Bridge reward · Reversed');await expect(page.locator('#xp')).toHaveValue('0');
+  await page.locator('#roster').selectOption('2');await expect(page.locator('#xp')).toHaveValue('0');await expect(page.getByRole('button',{name:'Reverse reward Bridge reward'})).toHaveCount(0);
+ }finally{await context.setOffline(false)}
+});

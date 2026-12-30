@@ -604,3 +604,205 @@ fn timed_history_and_redo_survive_independent_finished_campaign_import() {
     );
     assert_eq!(target.campaigns.campaigns[0], source.campaigns.campaigns[0]);
 }
+
+fn reward_party() -> Collection {
+    let mut c = add(add(add(Collection::default(), "Mira"), "Ash"), "Guest");
+    c = command(c, json!({"operation":"add_campaign","name":"Road"}));
+    for (name, id) in [("Mira", 1), ("Ash", 2)] {
+        c = command(
+            c,
+            json!({"operation":"add_party_member","campaign":1,"name":name,"character_id":id}),
+        );
+    }
+    c
+}
+fn award(c: &Collection) -> Value {
+    json!({"operation":"grant_reward","grant":{"campaign":1,"expected_id":c.campaigns.next_id,"title":"Bridge reward","loot":"A silver key","recipients":[2,1],"xp":101,"coins":[17,0,0,3,0]}})
+}
+fn try_change(c: &Collection, change: Value) -> Result<Collection, Error> {
+    c.clone()
+        .apply(serde_json::from_value(change).unwrap())
+        .map(|v| v.collection)
+}
+#[test]
+fn reward_split_reversal_atomic_and_replay_safe() {
+    let c = reward_party();
+    let request = award(&c);
+    let mut paid = try_change(&c, request.clone()).unwrap();
+    let r = &paid.campaigns.campaigns[0].rewards[0];
+    let id = r.id;
+    assert_eq!(r.shares[0].name, "Mira");
+    assert_eq!(r.shares[0].xp, 51);
+    assert_eq!(r.shares[1].xp, 50);
+    assert_eq!(r.shares[0].coins, [9, 0, 0, 2, 0]);
+    assert_eq!(r.shares[1].coins, [8, 0, 0, 1, 0]);
+    assert_eq!(paid.characters[0].character.progression.experience, 51);
+    assert_eq!(paid.characters[0].character.progression.level, 1);
+    assert_eq!(paid.characters[2], c.characters[2]);
+    assert!(try_change(&paid, request).is_err());
+    let reverse = json!({"operation":"reverse_reward","campaign":1,"id":id});
+    assert!(
+        try_change(
+            &paid,
+            json!({"operation":"reverse_reward","campaign":1,"id":999})
+        )
+        .is_err()
+    );
+    let mut spent = paid.clone();
+    spent.characters[1].character.combat.coins[0] = 0;
+    assert!(try_change(&spent, reverse.clone()).is_err());
+    let missing = paid
+        .clone()
+        .apply(Change::Delete { id: 2 })
+        .unwrap()
+        .collection;
+    assert!(try_change(&missing, reverse.clone()).is_err());
+    paid.characters[0].character.progression.experience += 300;
+    paid.characters[0].character.combat.coins[4] = 7;
+    let undone = try_change(&paid, reverse.clone()).unwrap();
+    assert_eq!(undone.characters[0].character.progression.experience, 300);
+    assert_eq!(undone.characters[0].character.combat.coins, [0, 0, 0, 0, 7]);
+    assert_eq!(undone.characters[1], c.characters[1]);
+    assert!(undone.campaigns.campaigns[0].rewards[0].reversed);
+    assert!(try_change(&undone, reverse).is_err());
+}
+#[test]
+fn reward_rejects_bad_grants_and_saved_records() {
+    let c = reward_party();
+    for (field, value) in [
+        ("recipients", json!([])),
+        ("recipients", json!([1, 1])),
+        ("recipients", json!([3])),
+        ("recipients", json!((1..=11).collect::<Vec<_>>())),
+        ("campaign", json!(999)),
+        ("title", json!("")),
+        ("loot", json!("x".repeat(1201))),
+    ] {
+        let mut request = award(&c);
+        request["grant"][field] = value;
+        assert!(try_change(&c, request).is_err(), "{field}");
+    }
+    let mut no_award = award(&c);
+    no_award["grant"]["xp"] = json!(0);
+    no_award["grant"]["coins"] = json!([0, 0, 0, 0, 0]);
+    no_award["grant"]["loot"] = json!(" ");
+    assert!(try_change(&c, no_award.clone()).is_err());
+    let mut xp_only = no_award.clone();
+    xp_only["grant"]["xp"] = json!(11);
+    assert!(try_change(&c, xp_only).is_ok());
+    let mut coins_only = no_award.clone();
+    coins_only["grant"]["coins"] = json!([0, 0, 0, 1, 0]);
+    assert!(try_change(&c, coins_only).is_ok());
+    no_award["grant"]["loot"] = json!("a map");
+    assert!(try_change(&c, no_award).is_ok());
+    let mut over = c.clone();
+    over.characters[0].character.progression.experience = u32::MAX;
+    assert!(try_change(&over, award(&over)).is_err());
+    let mut over = c.clone();
+    over.characters[1].character.combat.coins[0] = 999999;
+    assert!(try_change(&over, award(&over)).is_err());
+    let over = c
+        .clone()
+        .apply(Change::Delete { id: 1 })
+        .unwrap()
+        .collection;
+    assert!(try_change(&over, award(&over)).is_err());
+    let mut exhausted = c.clone();
+    exhausted.campaigns.next_id = u32::MAX;
+    assert!(try_change(&exhausted, award(&exhausted)).is_err());
+    let paid = try_change(&c, award(&c)).unwrap();
+    let doc = serde_json::to_value(&paid).unwrap();
+    let check = |field: &str, value: Value| {
+        let mut bad = doc.clone();
+        bad["campaigns"]["campaigns"][0]["rewards"][0][field] = value;
+        let bad: Collection = serde_json::from_value(bad).unwrap();
+        assert!(bad.validate().is_err(), "{field}");
+    };
+    check("id", json!(1));
+    check("shares", json!([]));
+    check(
+        "shares",
+        json!(vec![
+            doc["campaigns"]["campaigns"][0]["rewards"][0]["shares"]
+                [0]
+            .clone();
+            11
+        ]),
+    );
+    let shares = doc["campaigns"]["campaigns"][0]["rewards"][0]["shares"].clone();
+    for (field, value) in [
+        ("character_id", json!(0)),
+        ("character_id", json!(2)),
+        ("character_id", json!(4)),
+        ("name", json!("")),
+        ("coins", json!([1000000, 0, 0, 0, 0])),
+    ] {
+        let mut bad = shares.clone();
+        bad[0][field] = value;
+        check("shares", bad);
+    }
+    let mut bad = paid.clone();
+    bad.campaigns.campaigns[0].rewards = vec![bad.campaigns.campaigns[0].rewards[0].clone(); 81];
+    assert!(bad.validate().is_err());
+}
+#[test]
+fn reward_import_copies_balances_and_remaps_historical_recipients() {
+    let c = reward_party();
+    let mut paid = try_change(&c, award(&c)).unwrap();
+    paid = paid.apply(Change::Delete { id: 3 }).unwrap().collection;
+    let destination = add(reward_party(), "Unrelated");
+    let imported = destination
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(paid.clone()),
+        })
+        .unwrap()
+        .collection;
+    let copied = &imported.campaigns.campaigns[1];
+    let r = &copied.rewards[0];
+    assert_ne!(r.id, paid.campaigns.campaigns[0].rewards[0].id);
+    assert_eq!(r.shares[0].character_id, 5);
+    assert_eq!(r.shares[1].character_id, 6);
+    assert_eq!(imported.characters[4].character.progression.experience, 51);
+    let reverse = json!({"operation":"reverse_reward","campaign":copied.id,"id":r.id});
+    let undone = try_change(&imported, reverse).unwrap();
+    assert_eq!(undone.characters[4].character.progression.experience, 0);
+    assert_eq!(&undone.characters[..4], &destination.characters);
+    // Removed historical recipient is not exported with the party.
+    paid = command(
+        paid,
+        json!({"operation":"remove_party_member","campaign":1,"id":3}),
+    );
+    paid = paid.apply(Change::Delete { id: 2 }).unwrap().collection;
+    // Two grants referencing the same absent recipient must reserve one identity.
+    let mut second = paid.campaigns.campaigns[0].rewards[0].clone();
+    second.id = paid.campaigns.next_id;
+    paid.campaigns.next_id += 1;
+    second.reversed = true;
+    paid.campaigns.campaigns[0].rewards.push(second);
+    let imported = destination
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(paid),
+        })
+        .unwrap()
+        .collection;
+    let copy = &imported.campaigns.campaigns[1];
+    let r = &copy.rewards[0];
+    assert_eq!(
+        r.shares[1].character_id,
+        copy.rewards[1].shares[1].character_id
+    );
+    assert!(
+        !imported
+            .characters
+            .iter()
+            .any(|e| e.id == r.shares[1].character_id)
+    );
+    assert!(
+        try_change(
+            &imported,
+            json!({"operation":"reverse_reward","campaign":copy.id,"id":r.id})
+        )
+        .is_err()
+    );
+}

@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("collection.rs","reward remainder favors roster order","(rank as u32) < total % count","(rank as u32) > total % count"),
+ ("collection.rs","reward preview replay rejected","expected_id != self.campaigns.next_id","false"),
+ ("collection.rs","reversal subtracts exact reward","current.checked_sub(delta)","current.checked_add(delta)"),
  ("campaign.rs","encounter history retains newest entries","self.history.remove(0);","self.history.pop();"),
  ("campaign.rs","redo restores changed HP","p.hp = redo.hp;","p.hp = undo.hp;"),
  ("campaign.rs","finished encounter is read-only","e.completion.is_some() && !info.allow_finished","false"),

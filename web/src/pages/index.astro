@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.25 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.26 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -66,6 +66,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div id="campaign-body" hidden><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
 <hr/><section aria-labelledby="prep-heading"><h3 id="prep-heading">DM preparation</h3><p class="helper">Your private agenda and checklist stay in this ledger. Only the player brief is included in its dedicated export. Whole-ledger backups include private notes.</p><form id="prep-form"><label>Private DM agenda<textarea id="prep-agenda" maxlength="8192" rows="5"></textarea></label><label>Player brief<textarea id="prep-brief" maxlength="8192" rows="4"></textarea></label><button type="submit">Save preparation</button></form><details><summary>Player brief preview</summary><p id="prep-player-preview" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><button id="prep-export" type="button">Export player brief</button></details><h4>Preparation checklist</h4><p id="prep-progress" role="status" class="helper"></p><div id="prep-tasks"></div><form id="prep-task-form"><label>New preparation task<input id="prep-task-title" maxlength="80" required/></label><button type="submit">Add preparation task</button></form></section>
 <hr/><section aria-labelledby="party-heading"><h3 id="party-heading">Campaign party</h3><p class="helper">Link an existing adventurer or add a named guest or NPC. Deleting a character preserves the roster entry with its last saved name.</p><p id="party-summary" role="status" class="helper"></p><div id="party-list"></div><div class="two"><label>Adventurer to link<select id="party-character"></select></label><button id="party-link" type="button">Link adventurer</button></div><form id="party-custom-form"><label>Guest or NPC name<input id="party-custom-name" required maxlength="80"/></label><button type="submit">Add guest or NPC</button></form></section>
+<hr/><section aria-labelledby="reward-heading"><h3 id="reward-heading">Party rewards</h3><p class="helper">Preview an equal split of XP and each coin denomination among checked adventurers. Remainders go to the earliest selected roster members. XP never changes levels automatically; loot is a note, not an inventory edit. Reversal subtracts only the recorded amounts and fails if a recipient or balance is unavailable.</p><form id="reward-form"><label>Reward title<input id="reward-title" required maxlength="80"/></label><fieldset><legend>Recipients</legend><div id="reward-recipients"></div></fieldset><div class="three"><label>Total XP<input id="reward-xp" type="number" min="0" max="4294967295" value="0" required/></label>{['CP','SP','EP','GP','PP'].map((coin,i)=><label>Total {coin}<input id={'reward-coin-'+i} type="number" min="0" max="4294967295" value="0" required/></label>)}</div><label>Loot notes<textarea id="reward-loot" maxlength="1200" rows="2" placeholder="Items to distribute manually"/></label><button id="reward-grant" type="submit">Preview and grant reward</button></form><p id="reward-summary" class="helper"></p><div id="reward-list"></div></section>
 <hr/><section aria-labelledby="world-heading"><h3 id="world-heading">Locations & factions</h3><p class="helper">Keep a private gazetteer: settlements, regions, organizations and the relationships between them.</p><label>Search locations or factions<input id="world-search" type="search"/></label><div id="world-list"></div><form id="world-form"><div class="two"><label>Entry type<select id="world-kind"><option value="location">Location</option><option value="faction">Faction</option></select></label><label>Entry name<input id="world-name" required maxlength="80"/></label><label>Related entry<select id="world-related"></select></label></div><label>Private description<textarea id="world-notes" maxlength="4096" rows="3"></textarea></label><label>Relationship description<textarea id="world-relationship" maxlength="1024" rows="2"></textarea></label><button id="world-save" type="submit">Add world entry</button> <button id="world-cancel" type="button" hidden>Cancel world edit</button></form></section>
 <hr/><section aria-labelledby="npc-heading"><h3 id="npc-heading">NPC directory</h3><p class="helper">Private campaign reference: names, roles, locations, attitudes and relationship to a party member.</p><label>Search NPCs<input id="npc-search" type="search" placeholder="Name, role, location or notes"/></label><div id="npc-list"></div><form id="npc-form"><div class="two"><label>NPC name<input id="npc-name" maxlength="80" required/></label><label>Role<input id="npc-role" maxlength="80" required/></label><label>Location (fallback text)<input id="npc-location" maxlength="80" required/></label><label>Linked location<select id="npc-location-id"></select></label><label>Linked faction<select id="npc-faction-id"></select></label><label>Attitude<select id="npc-attitude"><option value="neutral">Neutral</option><option value="friendly">Friendly</option><option value="hostile">Hostile</option></select></label><label>Related party member<select id="npc-related"></select></label></div><label>Private NPC notes<textarea id="npc-notes" maxlength="2048" rows="3"></textarea></label><button id="npc-save" type="submit">Add NPC</button> <button id="npc-cancel" type="button" hidden>Cancel NPC edit</button></form></section>
 <hr/><section aria-labelledby="quest-heading"><h3 id="quest-heading">Quests & objectives</h3><p class="helper">Track open quests, completion or failure, and rewards. Completing a quest is a DM decision; rewards are recorded here, not automatically granted.</p><div class="two"><label>Search quests<input id="quest-search" type="search"/></label><label>Quest filter<select id="quest-filter"><option value="">All statuses</option><option value="open">Open</option><option value="completed">Completed</option><option value="failed">Failed</option></select></label></div><div id="quest-list"></div><form id="quest-form"><div class="two"><label>Quest name<input id="quest-name" required maxlength="80"/></label><label>Quest status<select id="quest-status"><option value="open">Open</option><option value="completed">Completed</option><option value="failed">Failed</option></select></label></div><label>Quest notes<textarea id="quest-notes" maxlength="4096" rows="3"></textarea></label><label>Promised rewards<textarea id="quest-reward" maxlength="1024" rows="2"></textarea></label><button id="quest-save" type="submit">Add quest</button> <button id="quest-cancel" type="button" hidden>Cancel quest edit</button></form></section>
@@ -124,7 +125,8 @@ type NpcProfile={name:string,role:string,location:string,attitude:string,notes:s
 type Npc={id:number,profile:NpcProfile};
 type QuestProfile={name:string,notes:string,reward:string,status:'open'|'completed'|'failed'};
 type Quest={id:number,profile:QuestProfile,objectives:PrepTask[]};
-type Campaign={id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[],prep?:Preparation|null,npcs?:Npc[],world?:WorldEntry[],quests?:Quest[],templates?:Encounter[]};
+type Reward={id:number,title:string,loot:string,reversed:boolean,shares:{character_id:number,name:string,xp:number,coins:number[]}[]};
+type Campaign={id:number,name:string,notes:string,encounters:Encounter[],sessions?:JournalSession[],party?:PartyMember[],prep?:Preparation|null,npcs?:Npc[],world?:WorldEntry[],quests?:Quest[],templates?:Encounter[],rewards?:Reward[]};
 type Campaigns={next_id:number,campaigns:Campaign[]};
 type MonsterFeature={name:string,attack?:number,dice?:[number,number,number][],limit?:number,recharge?:number};
 type Creature={name:string,kind:string,ac:number,hp:number,initiative:number,cr:string,xp:number,stats:string,features:MonsterFeature[]};
@@ -262,6 +264,43 @@ function renderParty(c:Campaign){
 }
 $('party-link').addEventListener('click',()=>{const c=campaign();const char=collection.characters.find(e=>String(e.id)===$('party-character').value);if(c&&char)campaignChange({operation:'add_party_member',campaign:c.id,character_id:char.id,name:char.character.name})});
 $('party-custom-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId!==null&&campaignChange({operation:'add_party_member',campaign:campaignId,character_id:null,name:$('party-custom-name').value}))$('party-custom-name').value=''});
+let rewardCampaign:number|null=null;
+const rewardCoins=['CP','SP','EP','GP','PP'];
+function rewardShare(s:Reward['shares'][number]){return s.name+': '+s.xp+' XP · '+s.coins.map((n,i)=>n+' '+rewardCoins[i]).join(' / ')}
+function renderRewards(c:Campaign){
+ const form=$('reward-form') as unknown as HTMLFormElement,recipients=$('reward-recipients'),changed=rewardCampaign!==c.id;
+ const previous=new Map(Array.from(recipients.querySelectorAll<HTMLInputElement>('input')).map(el=>[el.value,el.checked]));
+ if(changed){form.reset();rewardCampaign=c.id}
+ recipients.replaceChildren();
+ for(const member of c.party??[]){
+  const entry=collection.characters.find(e=>e.id===member.character_id);if(!entry)continue;
+  const check=document.createElement('input');check.type='checkbox';check.value=String(entry.id);check.checked=changed||(previous.get(check.value)??true);
+  const label=document.createElement('label');label.className='check';label.append(check,document.createTextNode(' '+entry.character.name));recipients.append(label);
+ }
+ const rewards=c.rewards??[],list=$('reward-list');list.replaceChildren();
+ $('reward-grant').disabled=recipients.children.length===0||rewards.length>=80;
+ $('reward-summary').textContent=rewards.length+'/80 reward records'+(recipients.children.length===0?' · Link an adventurer first':'');
+ for(const r of [...rewards].reverse()){
+  const row=document.createElement('div');row.className='encounter-row';
+  const heading=document.createElement('strong');heading.textContent=r.title+' · '+(r.reversed?'Reversed':'Granted');
+  const notes=document.createElement('p');notes.textContent=r.loot;row.append(heading,notes);
+  const shares=document.createElement('ul');for(const share of r.shares){const li=document.createElement('li');li.textContent=rewardShare(share);shares.append(li)}row.append(shares);
+  if(!r.reversed){const b=document.createElement('button');b.type='button';b.textContent='Reverse reward';b.setAttribute('aria-label','Reverse reward '+r.title);
+   b.addEventListener('click',()=>{if(confirm('Reverse '+r.title+'? Subtract exactly the recorded XP and coins from the original recipients. Loot notes remain in history.'))changeCollection({operation:'reverse_reward',campaign:c.id,id:r.id})});row.append(b)}
+  list.append(row);
+ }
+}
+$('reward-form').addEventListener('submit',e=>{e.preventDefault();const c=campaign();if(!c)return;
+ try{
+  const expected_id=collection.campaigns.next_id,recipients=Array.from($('reward-recipients').querySelectorAll<HTMLInputElement>('input:checked')).map(el=>Number(el.value));
+  const view=collectionRequest({operation:'grant_reward',grant:{campaign:c.id,expected_id,title:$('reward-title').value,loot:$('reward-loot').value,recipients,xp:Number($('reward-xp').value),coins:rewardCoins.map((_,i)=>Number($('reward-coin-'+i).value))}});
+  const reward=view.collection.campaigns.campaigns.find(x=>x.id===c.id)?.rewards?.find(r=>r.id===expected_id);
+  if(!reward)throw Error('Reward preview unavailable');
+  if(confirm('Grant '+reward.title+'?\n'+reward.shares.map(rewardShare).join('\n')+'\nLoot note: '+(reward.loot||'None')+'\nNo automatic level or inventory changes.')){
+   store(view,false);($('reward-form') as unknown as HTMLFormElement).reset();
+  }
+ }catch(e){status(e instanceof Error?e.message:'Reward update failed')}
+});
 let prepFor:number|null=null,lastAgenda='',lastBrief='';
 function renderPrep(c:Campaign){
  const prep=c.prep??{agenda:'',brief:'',tasks:[]};
@@ -398,7 +437,7 @@ function renderCampaigns(){
  const campaigns=collection.campaigns.campaigns;if(!campaign())campaignId=campaigns[0]?.id??null;
  selectRows('campaign-select',campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
  const c=campaign();$('export-campaign').disabled=!c;$('campaign-body').hidden=!c;if(!c){budgetCampaign=null;notesFor=null;encounterId=null;journalCampaign=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;clearSessionForm();clearNpcForm();clearWorldForm();clearQuestForm();clearTimelineForm();return;}
- renderJournal(c);renderParty(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);renderTimeline(c);renderTemplates(c);
+ renderJournal(c);renderParty(c);renderRewards(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);renderTimeline(c);renderTemplates(c);
  if(notesFor!==c.id){$('campaign-edit-name').value=c.name;$('campaign-notes').value=c.notes;notesFor=c.id;}
  if(!encounter())encounterId=c.encounters[0]?.id??null;
  selectRows('encounter-select',c.encounters.map(e=>({id:String(e.id),name:e.name})),String(encounterId));
