@@ -357,3 +357,81 @@ fn saved_dice_and_tables_are_validated_and_backed_up() {
     bad.homebrew[1].description = format!("{}\nB\nC\nD", "x".repeat(101));
     assert!(bad.validate().is_err());
 }
+
+#[test]
+fn complete_licensed_glossary_has_stable_keys_sources_and_links() {
+    use std::collections::BTreeSet;
+    assert_eq!(RULES.len(), 155);
+    let keys = RULES.iter().map(|r| r.key).collect::<BTreeSet<_>>();
+    assert_eq!(keys.len(), RULES.len());
+    for r in RULES {
+        assert!(!r.name.is_empty() && !r.term.is_empty() && !r.text.is_empty());
+        assert!((176..=191).contains(&r.page) && r.end_page >= r.page && r.end_page <= 191);
+        assert!(
+            [
+                "Rule",
+                "Action",
+                "Area of Effect",
+                "Attitude",
+                "Condition",
+                "Hazard"
+            ]
+            .contains(&r.category)
+        );
+        for &related in r.related {
+            assert!(keys.contains(related) && related != r.key);
+        }
+    }
+    for old in [
+        "d20-checks",
+        "advantage",
+        "critical-hit",
+        "short-rest",
+        "long-rest",
+        "death-saves",
+        "concentration",
+        "blinded",
+        "charmed",
+        "deafened",
+        "frightened",
+        "grappled",
+        "incapacitated",
+        "invisible",
+        "paralyzed",
+        "petrified",
+        "poisoned",
+        "prone",
+        "restrained",
+        "stunned",
+        "unconscious",
+    ] {
+        assert!(keys.contains(old), "{old}");
+    }
+    let check = RULES.iter().find(|r| r.key == "ability-check").unwrap();
+    assert_eq!(check.page, 176);
+    assert!(check.related.contains(&"proficiency"));
+    let capacity = RULES.iter().find(|r| r.key == "carrying-capacity").unwrap();
+    assert!(capacity.text.contains("Tiny Str. × 7.5 lb."));
+    let types = RULES.iter().find(|r| r.key == "damage-types").unwrap();
+    assert!(types.text.contains("Acid Corrosive"));
+    let mut l = Library::default();
+    for &key in &keys {
+        l.apply(Change::Bookmark {
+            key: ReferenceKey::Rule {
+                key: key.to_owned(),
+            },
+            enabled: true,
+        })
+        .unwrap();
+    }
+    assert_eq!(l.bookmarks.len(), 155);
+    assert!(
+        l.apply(Change::Bookmark {
+            key: ReferenceKey::Rule {
+                key: "unlicensed-fiction".into()
+            },
+            enabled: true
+        })
+        .is_err()
+    );
+}

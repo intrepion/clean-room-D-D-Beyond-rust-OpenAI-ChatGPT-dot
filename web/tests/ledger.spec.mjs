@@ -938,3 +938,15 @@ test('saved dice presets and tables validate, roll deterministically, and log ac
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await page.locator('#saved-roll-panel summary').click();await page.locator('#saved-roll-select').selectOption({label:'Road encounters'});await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(2);return a}});await page.getByRole('button',{name:'Roll saved entry'}).click();await expect(page.locator('#saved-roll-result')).toContainText('Changed row');await expect(page.locator('#timeline-list')).toContainText('Quiet night');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();}finally{await context.setOffline(false)}
 });
+
+test('complete licensed rules glossary has categories, printed provenance, navigation and portable bookmarks offline',async({page,context})=>{
+ await create(page);await page.locator('#reference-kind').selectOption('rule');
+ await expect(page.locator('#reference-count')).toContainText('155 results');
+ await page.locator('#reference-family').selectOption('Condition');await expect(page.locator('#reference-count')).toContainText('15 results');
+ await page.locator('#reference-family').selectOption('Action');await page.locator('#reference-search').fill('Dash');await page.getByRole('button',{name:'Open reference Dash',exact:true}).click();await expect(page.locator('#reference-meta')).toContainText('Action · SRD 5.2.1 p. 180');
+ await page.locator('#reference-family').selectOption('');await page.locator('#reference-search').fill('Ability Check');await page.getByRole('button',{name:'Open reference Ability Check',exact:true}).click();await expect(page.locator('#reference-meta')).toContainText('SRD 5.2.1 p. 176');
+ await page.getByRole('button',{name:'Related rule Proficiency',exact:true}).click();await expect(page.locator('#reference-title')).toHaveText('Proficiency');await expect(page.locator('#reference-meta')).toContainText('p. 186');await page.getByRole('button',{name:'Bookmark',exact:true}).click();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));expect(saved.library.bookmarks).toContainEqual({kind:'rule',key:'proficiency'});
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.locator('#reference-kind').selectOption('rule');await page.locator('#reference-bookmarked').check();await expect(page.locator('#reference-count')).toContainText('1 results');await page.getByRole('button',{name:'Open reference Proficiency',exact:true}).click();await expect(page.locator('#reference-source')).toHaveText('Official SRD 5.2.1 (CC BY 4.0)');await expect(page.locator('#reference-body')).toContainText('Proficiency Bonus');}finally{await context.setOffline(false)}
+});

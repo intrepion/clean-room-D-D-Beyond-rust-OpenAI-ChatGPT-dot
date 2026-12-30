@@ -3,6 +3,12 @@ use std::cell::RefCell;
 thread_local! {
  static BUFFERS:RefCell<(Vec<u8>,Vec<u8>)>=const {RefCell::new((Vec::new(),Vec::new()))};
 }
+/// Compact web commands use external enum tags; saved data and responses do not.
+#[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn wl_transport_version() -> u32 {
+    2
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn wl_input(len: usize) -> *mut u8 {
     if len > wayfarer_rules::MAX_DOCUMENT {

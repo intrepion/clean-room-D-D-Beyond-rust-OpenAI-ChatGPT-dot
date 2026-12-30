@@ -85,3 +85,11 @@ assert 'Otherworldly Steed' not in spell_text['Fireball']
 assert 'Otherworldly Steed\nLarge Celestial' in spell_text['Find Steed']
 assert 'face a choice of paths' not in spell_text['Find Steed']
 assert spell_text['Find the Path'].endswith('which path is the most direct.')
+glossary=json.loads((root/'web/reference/srd-glossary-index.json').read_text())
+assert len(glossary)==155 and len({r['key'] for r in glossary})==155
+assert glossary[0]['term']=='Ability Check' and glossary[-1]['term']=='Weapon Attack'
+assert all(176<=r['page']<=r['end_page']<=191 for r in glossary)
+assert {r['category'] for r in glossary}=={'Rule','Action','Area of Effect','Attitude','Condition','Hazard'}
+quick=json.loads((root/'scripts/srd-rule-summaries.json').read_text())
+assert len(quick)==21 and {r['key'] for r in quick}<={r['key'] for r in glossary}
+print('155 licensed glossary entries with printed source pages; all 21 legacy bookmark keys retained')

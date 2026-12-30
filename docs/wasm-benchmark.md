@@ -153,3 +153,44 @@ native reference data.
 Serial warmed benchmark using the same fixture, Omarchy ARM64 / Node 26:
 50,000 rolls median 77.40 ms and 1,000 campaign edits median 262.28 ms. Both
 response digests match the v0.37 compact and ordinary benchmarks.
+
+## v0.39 compact command transport and complete glossary
+
+Code-section diagnostics on v0.38 found the largest optimized function bodies
+in internally tagged Serde command deserialization (campaign Change ~105 KB,
+combat Change ~35 KB, collection Change ~28 KB). The existing compact web-only
+feature now decodes *command-only enums* with external tags. The small browser
+adapter in `web/src/lib/command-transport.mjs` converts just the top-level
+action and explicit nested operation fields; it does not touch persisted
+characters, campaigns, homebrew, keys, nested data enums, or response JSON.
+Ordinary/default builds keep the original tagged JSON command API. The compact
+WASM exports `wl_transport_version() == 2`; the benchmark adapts only for
+that explicitly identified build.
+
+The complete licensed 155-entry glossary was added to the canonical reference
+catalog with printed source pages, 83 navigable related-rule links, and all
+21 older bookmark identities intact. Native reference catalog 153,158 B
+compresses to 32,908 B. The final compact Pages distribution is 1,121,603 B
+(10 files), within both existing uncompressed caps.
+
+Omarchy ARM64 / Node 26, same deterministic workloads, three warmed serial
+trials; engine-only median elapsed times. Both ordinary and compact v0.39
+use web-release + identical Binaryen -Oz flags:
+
+| Build | Optimized WASM bytes | 50,000 rolls | 1,000 campaign edits |
+|---|---:|---:|---:|
+| v0.38 shipped compact (before transport change) | 899,586 | 80.24 ms | 269.61 ms |
+| v0.39 shipped compact | 697,820 | 64.76 ms | 255.17 ms |
+| v0.39 ordinary full (comparison only) | 991,601 | 79.95 ms | 269.48 ms |
+| v0.39 compact, same-source comparison | 697,820 | 65.20 ms | 257.62 ms |
+
+All four runs returned identical output SHA-256 digests for each workload.
+The earlier compact transport-only experiment (before glossary expansion)
+measured 695,564 B. The shipped result adds the glossary while reducing
+the previous shipped WASM by 201,766 B (22.4%). The ordinary full engine
+independently returned every complete catalog and original-format commands
+correctly; it is not a distributed web artifact. Strict malformed command
+checks cover duplicate/unknown fields, extra tags and malformed unit
+operations. Both pure JS modules have 100% line/branch coverage, and all
+six targeted JS mutations fail their expected assertions. 62/62 browser
+tests pass from both bases. No coverage or payload cap has changed.

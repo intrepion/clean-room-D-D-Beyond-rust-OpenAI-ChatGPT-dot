@@ -273,7 +273,11 @@ pub fn rest(c: &mut Character, long: bool) {
     }
 }
 #[derive(Debug, Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(
+    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
+    serde(tag = "operation")
+)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
     Add {
         name: String,

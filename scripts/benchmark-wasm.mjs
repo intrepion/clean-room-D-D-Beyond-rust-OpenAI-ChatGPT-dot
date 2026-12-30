@@ -1,5 +1,6 @@
 // Deterministic release WASM comparison in Node; no browser/network/storage variance.
 import {readFile} from 'node:fs/promises';
+import {encodeCommand} from '../web/src/lib/command-transport.mjs';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -7,7 +8,8 @@ if(process.argv.length<3)throw Error('Usage: node scripts/benchmark-wasm.mjs eng
 async function load(path){
  const bytes=await readFile(path);const {instance:{exports:e}}=await WebAssembly.instantiate(bytes);
  function run(input){const p=e.wl_input(input.length);if(!p)throw Error('Oversized input');new Uint8Array(e.memory.buffer,p,input.length).set(input);const out=e.wl_execute();return new Uint8Array(e.memory.buffer,out,e.wl_output_len());}
- function command(x){const result=JSON.parse(dec.decode(run(enc.encode(JSON.stringify(x)))));if(result.kind==='error')throw Error(result.error);return result;}
+ const wire=x=>enc.encode(JSON.stringify(e.wl_transport_version?.()===2?encodeCommand(x):x));
+ function command(x){const result=JSON.parse(dec.decode(run(wire(x))));if(result.kind==='error')throw Error(result.error);return result;}
  const hero=command({action:'create',name:'Mira Thorn',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
  let c=command({action:'collection',collection:{version:1,active:null,next_id:1,characters:[]},change:{operation:'inspect'}}).view.collection;
  const change=x=>{c=command({action:'collection',collection:c,change:x}).view.collection};
@@ -20,8 +22,8 @@ async function load(path){
  campaign({operation:'add_prep_task',campaign:1,title:'Draw map'});
  const id=c.campaigns.campaigns[0].prep.tasks[0].id;
  const inputs=[
-  ['roll',enc.encode(JSON.stringify({action:'roll',sides:20,count:1,bonus:3,mode:'normal',entropy:[19]})),50000],
-  ['campaign',enc.encode(JSON.stringify({action:'collection',collection:c,change:{operation:'campaign',change:{operation:'toggle_prep_task',campaign:1,id,done:true}}})),1000],
+  ['roll',wire({action:'roll',sides:20,count:1,bonus:3,mode:'normal',entropy:[19]}),50000],
+  ['campaign',wire({action:'collection',collection:c,change:{operation:'campaign',change:{operation:'toggle_prep_task',campaign:1,id,done:true}}}),1000],
  ];
  const out={path,bytes:bytes.length,workloads:{}};
  for(const [name,input,count] of inputs){

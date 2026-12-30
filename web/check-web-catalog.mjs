@@ -1,5 +1,6 @@
 // Fail CI on missing, stale, incomplete or modified generated catalog data.
 import assert from 'node:assert/strict';
+import {encodeCommand} from './src/lib/command-transport.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
@@ -12,8 +13,9 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
+assert.equal(ex.wl_transport_version(),2);
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(cmd)),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString());
@@ -49,4 +51,22 @@ for(const {name} of creatures){
 }
 const absent=execute({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'library',change:{operation:'bookmark',key:{kind:'creature',name:'Aboleth '},enabled:true}}});
 assert.equal(absent.kind,'error');
+const glossary=JSON.parse(await readFile('reference/srd-glossary-index.json','utf8'));
+assert.equal(glossary.length,155);
+assert.deepEqual(catalog.rules.map(({key,term,page,end_page,category})=>({key,term,page,end_page,category})),glossary);
+const ruleKeys=new Set(glossary.map(r=>r.key));
+for(const rule of catalog.rules){
+ assert.ok(rule.text&&rule.related.every(key=>ruleKeys.has(key)&&key!==rule.key));
+ const result=execute({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'library',change:{operation:'bookmark',key:{kind:'rule',key:rule.key},enabled:true}}});
+ assert.equal(result.kind,'collection',rule.key);
+}
+function raw(json){const bytes=Buffer.from(json),ptr=ex.wl_input(bytes.length);new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);const out=ex.wl_execute();return JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString())}
+for(const input of [
+ '{"roll":{"sides":20,"sides":4,"count":1,"bonus":0,"mode":"normal","entropy":[0]}}',
+ '{"roll":{"sides":20,"count":1,"bonus":0,"mode":"normal","entropy":[0],"extra":true}}',
+ '{"roll":{"sides":20,"count":1,"bonus":0,"mode":"normal","entropy":[0]},"rule_catalog":null}',
+ '{"collection":{"collection":{"version":1,"next_id":1,"active":null,"characters":[]},"change":{"inspect":{"extra":true}}}}',
+ '{"action":"roll","sides":20,"count":1,"bonus":0,"mode":"normal","entropy":[0]}'
+])assert.equal(raw(input).kind,'error',input);
+console.log('155 glossary keys and exact provenance; malformed external commands rejected.');
 console.log(checked+' spell/class eligibility checks and '+creatures.length+' compact creature identities passed.');

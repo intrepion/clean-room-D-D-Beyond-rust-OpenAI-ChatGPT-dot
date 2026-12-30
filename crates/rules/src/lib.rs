@@ -9,6 +9,7 @@ pub mod exploration;
 pub mod library;
 pub mod origin;
 pub mod progression;
+mod rule_catalog;
 pub mod spellcasting;
 pub mod subclasses;
 pub const MAX_DOCUMENT: usize = 4 * 1024 * 1024;
@@ -619,7 +620,11 @@ pub fn roll(
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(
+    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
+    serde(tag = "action")
+)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     Travel {
         journey: exploration::Journey,

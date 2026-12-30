@@ -161,7 +161,11 @@ pub(crate) fn validate_decisions(
     Ok(())
 }
 #[derive(Debug, Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(
+    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
+    serde(tag = "operation")
+)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum AdvancementChange {
     Select { level: u8, choice: FeatChoice },
     UndoLast,

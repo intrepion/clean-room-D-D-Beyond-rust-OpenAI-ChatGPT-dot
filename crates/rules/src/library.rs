@@ -8,125 +8,18 @@ pub struct Rule {
     pub name: &'static str,
     #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub text: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub term: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub category: &'static str,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub page: u16,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub end_page: u16,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+    pub related: &'static [&'static str],
 }
-macro_rules! rule {
-    ($key:literal, $name:literal, $text:literal) => {
-        Rule {
-            key: $key,
-            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
-            name: $name,
-            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
-            text: $text,
-        }
-    };
-}
-pub const RULES: &[Rule] = &[
-    rule!(
-        "d20-checks",
-        "D20 checks",
-        "Roll a d20 and add the relevant ability modifier and proficiency if applicable. Meet or exceed the DC to succeed. The GM determines which check and DC apply."
-    ),
-    rule!(
-        "advantage",
-        "Advantage and disadvantage",
-        "Roll twice, keeping the higher result for Advantage or lower for Disadvantage. Multiple instances do not stack; both present cancel."
-    ),
-    rule!(
-        "critical-hit",
-        "Critical hit",
-        "A natural 20 attack roll hits regardless of modifiers and rolls attack damage dice twice; fixed modifiers are added once."
-    ),
-    rule!(
-        "short-rest",
-        "Short rest",
-        "An hour of rest starting with at least 1 HP. Spend available Hit Dice, adding Constitution to each roll (minimum 1 HP gained). Some features and Pact Magic recharge."
-    ),
-    rule!(
-        "long-rest",
-        "Long rest",
-        "Eight hours of rest starting with at least 1 HP. Restore HP and spent Hit Dice, reduce Exhaustion by one level, restore resources as their features specify."
-    ),
-    rule!(
-        "death-saves",
-        "Death saving throws",
-        "At 0 HP a living unstable character rolls d20. 10+ succeeds; three successes stabilize and reset counters, three failures kill. Natural 1 counts as two failures; natural 20 restores 1 HP."
-    ),
-    rule!(
-        "concentration",
-        "Concentration",
-        "Maintain one concentration spell at a time. Casting another ends the first. Damage can require a Constitution save (DC 10 or half damage, whichever is higher, capped at 30)."
-    ),
-    rule!(
-        "blinded",
-        "Blinded",
-        "Cannot see, automatically fails checks requiring sight, attacks against the creature have Advantage and its attacks have Disadvantage."
-    ),
-    rule!(
-        "charmed",
-        "Charmed",
-        "Cannot attack or harm the charmer; the charmer has Advantage on social ability checks involving the creature."
-    ),
-    rule!(
-        "deafened",
-        "Deafened",
-        "Cannot hear and automatically fails checks requiring hearing."
-    ),
-    rule!(
-        "frightened",
-        "Frightened",
-        "Disadvantage on checks and attacks while the source of fear is in sight; cannot willingly move closer to it."
-    ),
-    rule!(
-        "grappled",
-        "Grappled",
-        "Speed becomes 0. Disadvantage on attacks against targets other than the grappler; movement with the grappler has restrictions."
-    ),
-    rule!(
-        "incapacitated",
-        "Incapacitated",
-        "Cannot take actions, Bonus Actions or Reactions, loses concentration, cannot speak and has Disadvantage on Initiative."
-    ),
-    rule!(
-        "invisible",
-        "Invisible",
-        "Advantage on Initiative and attacks, Disadvantage on attacks against it unless seen; effects requiring sight cannot target it unless seen."
-    ),
-    rule!(
-        "paralyzed",
-        "Paralyzed",
-        "Incapacitated, speed 0, automatically fails Strength and Dexterity saves; attacks against it have Advantage and hits from within 5 feet are critical."
-    ),
-    rule!(
-        "petrified",
-        "Petrified",
-        "Transformed into a solid substance, Incapacitated, speed 0, automatically fails Strength and Dexterity saves, resistance to all damage and immunity to Poisoned."
-    ),
-    rule!(
-        "poisoned",
-        "Poisoned",
-        "Disadvantage on attack rolls and ability checks."
-    ),
-    rule!(
-        "prone",
-        "Prone",
-        "Crawl or spend movement to stand; attacks have Disadvantage. Attacks against it have Advantage from within 5 feet, otherwise Disadvantage."
-    ),
-    rule!(
-        "restrained",
-        "Restrained",
-        "Speed becomes 0, Disadvantage on attacks and Dexterity saves, Advantage on attacks against it."
-    ),
-    rule!(
-        "stunned",
-        "Stunned",
-        "Incapacitated; automatically fails Strength and Dexterity saves, attacks against it have Advantage."
-    ),
-    rule!(
-        "unconscious",
-        "Unconscious",
-        "Incapacitated and prone, speed 0, unaware, drops held items, fails Strength and Dexterity saves, attacks against it have Advantage and hits within 5 feet are critical."
-    ),
-];
+pub use crate::rule_catalog::RULES;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReferenceKey {
@@ -349,7 +242,11 @@ impl Library {
     }
 }
 #[derive(Debug, Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(
+    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
+    serde(tag = "operation")
+)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
     Bookmark {
         key: ReferenceKey,
