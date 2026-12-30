@@ -94,7 +94,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div id="map-scroll" class="map-scroll"><canvas id="map-canvas" tabindex="0" role="img" aria-label="Tactical grid; use arrow keys or choose coordinates below"></canvas></div><p id="map-cursor" role="status" class="helper"></p>
 <div class="two"><label>Map column<input id="map-x" type="number" min="1" value="1" required/></label><label>Map row<input id="map-y" type="number" min="1" value="1" required/></label></div>
 <div class="roster-row"><label>Terrain<select id="map-tile"><option value="0">Floor</option><option value="1">Wall</option><option value="2">Water</option><option value="3">Difficult</option></select></label><button id="map-paint" type="button">Paint selected square</button></div>
-<div class="roster-row"><button id="map-measure-start" type="button">Measure from selected square</button><button id="map-measure-clear" type="button">Clear measurement</button></div><p id="map-distance" class="helper" role="status"></p>
+<div class="roster-row"><button id="map-measure-start" type="button">Measure from selected square</button><button id="map-measure-clear" type="button">Clear measurement</button></div><p id="map-distance" class="helper" role="status"></p><details id="map-area-panel"><summary>Preview area and choose targets</summary><p class="helper">DM-only center-of-square preview using Euclidean geometry. Ignores obstacles, height, sight and fog. Cone/line exclude the origin; radius includes it. GM confirms actual targets. SRD 5.2.1 pp. 179, 184, 188.</p><div class="two"><label>Area shape<select id="map-area-shape"><option value="radius">Radius</option><option value="cone">Cone</option><option value="line">Line</option></select></label><label>Radius or length (ft)<input id="map-area-length" type="number" min="1" max="1000" step="1" value="15"/></label><label>Line width (ft)<input id="map-area-width" type="number" min="1" max="1000" step="1" value="5" disabled/></label></div><button id="map-area-origin" type="button">Pin area origin at selected square</button> <button id="map-area-clear" type="button">Clear area</button><p id="map-area-status" class="helper" role="status">Pin an origin to preview.</p><div id="map-area-candidates"></div><button id="map-area-confirm" type="button" disabled>Confirm selected map targets</button><p id="map-area-confirmed" class="helper" role="status"></p></details>
 <div class="roster-row"><button id="map-fog-hide" type="button">Conceal selected square</button><button id="map-fog-reveal" type="button">Reveal selected square</button><button id="map-fog-all" type="button">Conceal whole map</button><button id="map-reveal-all" type="button">Reveal whole map</button></div><p class="helper" id="map-fog-status"></p>
 <p id="map-token-summary" class="helper"></p><div class="roster-row"><label>Token<select id="map-token-select"></select></label><button id="map-token-move" type="button">Move selected token</button><button id="map-token-remove" type="button">Remove token</button></div>
 <div class="roster-row"><label>Linked participant<select id="map-participant"></select></label><button id="map-link-token" type="button">Link selected token</button><button id="map-share-token" type="button">Share selected token</button></div><p id="map-share-status" class="helper"></p>
@@ -127,6 +127,7 @@ import {enginePath} from '../generated/engine';
 import {catalogPath} from '../generated/catalog';
 import {decodeResponse} from '../lib/error-catalog.mjs';
 import {rollSelectedTargets,legendaryLairLimit} from '../lib/monster-tactics.mjs';
+import {areaCells,areaTokens} from '../lib/tactical-area.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
@@ -1013,11 +1014,57 @@ const tokenColors={ally:'#275b91',enemy:'#9e3142',neutral:'#55448b',object:'#7d5
 function activeMap(){return campaign()?.maps?.find(m=>m.id===mapId)}
 function mapCoords(m:TacticalMap){const x=Number($('map-x').value)-1,y=Number($('map-y').value)-1;return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<m.width&&y<m.height?{x,y}:null}
 let measureStart:{map:number,x:number,y:number}|null=null,playerMap:PlayerMap|null=null;
+let areaOrigin:{map:number,x:number,y:number}|null=null,areaRendered:string|null=null,areaConfirmed:{signature:string,ids:number[],encounter:number}|null=null;
+function clearArea(){areaOrigin=null;areaRendered=null;areaConfirmed=null;$('map-area-candidates').replaceChildren();$('map-area-confirm').disabled=true;$('map-area-status').textContent='Pin an origin to preview.';$('map-area-confirmed').textContent=''}
+function currentArea(m:TacticalMap){
+ if(!areaOrigin||areaOrigin.map!==m.id)return null;
+ const shape=$('map-area-shape').value,length=Number($('map-area-length').value),lineWidth=Number($('map-area-width').value),aim=shape==='radius'?null:mapCoords(m),e=mapEncounter();
+ const cells=areaCells({width:m.width,height:m.height,feet:m.feet,origin:areaOrigin,aim,shape,length,lineWidth}),affected=areaTokens(m.width,m.height,m.tokens,cells) as MapToken[];
+ const signature=JSON.stringify([campaignId,m.id,m.encounter??null,m.width,m.height,m.feet,areaOrigin,shape,length,lineWidth,aim,m.tokens.map(t=>[t.id,t.name,t.x,t.y,t.size,t.participant??null]),e?.participants.map(p=>[p.id,p.name])??[]]);
+ return {cells,affected,signature,e};
+}
+function areaChecks(){return Array.from(document.querySelectorAll<HTMLInputElement>('#map-area-candidates input[type=checkbox]'))}
+function syncAreaChecks(){const list=areaChecks(),count=list.filter(c=>c.checked).length;$('map-area-confirm').disabled=count===0||count>10;for(const c of list)c.disabled=!c.checked&&count>=10}
+function renderAreaPreview(m:TacticalMap){
+ const root=$('map-area-candidates'),statusEl=$('map-area-status');let result:ReturnType<typeof currentArea>;
+ try{result=currentArea(m)}catch(e){result=null;statusEl.textContent=e instanceof Error?e.message:'Invalid area';}
+ if(!result){
+  if(!areaOrigin||areaOrigin.map!==m.id)statusEl.textContent='Pin an origin to preview.';
+  areaRendered=null;areaConfirmed=null;root.replaceChildren();$('map-area-confirm').disabled=true;$('map-area-confirmed').textContent='';return [];
+ }
+ statusEl.textContent='Origin ('+(areaOrigin!.x+1)+', '+(areaOrigin!.y+1)+') · '+result.cells.length+' squares · '+result.affected.length+' intersecting tokens. Review linked participants.';
+ if(result.signature!==areaRendered){
+  areaRendered=result.signature;areaConfirmed=null;$('map-area-confirmed').textContent='';root.replaceChildren();
+  for(const token of result.affected){
+   const member=result.e?.participants.find(p=>p.id===token.participant);
+   const label=document.createElement(member?'label':'p'),name=token.name+' ('+(token.x+1)+', '+(token.y+1)+')';
+   if(member){const input=document.createElement('input');input.type='checkbox';input.value=String(member.id);input.setAttribute('aria-label','Area target '+name);label.className='check';label.append(input,document.createTextNode(name+' · '+member.name));input.addEventListener('change',()=>{areaConfirmed=null;$('map-area-confirmed').textContent='';syncAreaChecks()})}
+   else label.textContent=name+' · no linked participant';root.append(label);
+  }
+  syncAreaChecks();
+ }
+ return result.cells;
+}
+$('map-area-origin').addEventListener('click',()=>{const m=activeMap(),p=m&&mapCoords(m);if(m&&p){areaOrigin={map:m.id,...p};drawMap()}});
+$('map-area-clear').addEventListener('click',()=>{clearArea();drawMap()});
+for(const id of ['map-area-shape','map-area-length','map-area-width'])$(id).addEventListener('input',()=>{$('map-area-width').disabled=$('map-area-shape').value!=='line';drawMap()});
+$('map-area-confirm').addEventListener('click',()=>{
+ const m=activeMap();if(!m)return;
+ try{const result=currentArea(m),ids=areaChecks().filter(c=>c.checked).map(c=>Number(c.value));
+  if(!result?.e||result.signature!==areaRendered||!ids.length||ids.length>10||new Set(ids).size!==ids.length)throw Error('Review a current linked area and choose 1–10 targets.');
+  areaConfirmed={signature:result.signature,ids,encounter:result.e.id};$('map-area-confirmed').textContent='Confirmed '+ids.length+(ids.length===1?' target':' targets')+'; import into a monster roll explicitly.';
+ }catch(e){status(e instanceof Error?e.message:'Unable to confirm targets')}
+});
+function confirmedAreaIds(){
+ const m=activeMap();if(!m||!areaConfirmed||areaConfirmed.encounter!==encounterId)return null;
+ try{return currentArea(m)?.signature===areaConfirmed.signature?areaConfirmed.ids:null}catch{return null}
+}
 function mapEncounter(){const m=activeMap();return campaign()?.encounters.find(e=>e.id===m?.encounter)}
 function selectedMapToken(){return activeMap()?.tokens.find(t=>String(t.id)===$('map-token-select').value)}
-function drawGrid(canvas:HTMLCanvasElement,m:{width:number,height:number,terrain:number[],tokens:PlayerMapToken[]},coords?:{x:number,y:number}|null,fog?:boolean[],active?:PlayerMapToken,origin?:{x:number,y:number}|null){
+function drawGrid(canvas:HTMLCanvasElement,m:{width:number,height:number,terrain:number[],tokens:PlayerMapToken[]},coords?:{x:number,y:number}|null,fog?:boolean[],active?:PlayerMapToken,origin?:{x:number,y:number}|null,area?:number[]){
  const ctx=canvas.getContext('2d');if(!ctx)return;const w=m.width*gridSquare,h=m.height*gridSquare;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
  for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++){const i=y*m.width+x;ctx.fillStyle=terrainColors[m.terrain[i]];ctx.fillRect(x*gridSquare,y*gridSquare,gridSquare,gridSquare);if(fog?.[i]){ctx.fillStyle='rgba(20,25,23,0.55)';ctx.fillRect(x*gridSquare,y*gridSquare,gridSquare,gridSquare)}}
+ if(area?.length){ctx.fillStyle='rgba(248,148,45,0.58)';for(const i of area)ctx.fillRect((i%m.width)*gridSquare,Math.floor(i/m.width)*gridSquare,gridSquare,gridSquare)}
  ctx.strokeStyle='#454b43';ctx.lineWidth=1;ctx.beginPath();for(let x=1;x<m.width;x++){ctx.moveTo(x*gridSquare+.5,0);ctx.lineTo(x*gridSquare+.5,h)}for(let y=1;y<m.height;y++){ctx.moveTo(0,y*gridSquare+.5);ctx.lineTo(w,y*gridSquare+.5)}ctx.stroke();
  for(const t of m.tokens){const size=t.size*gridSquare;ctx.fillStyle=tokenColors[t.color];ctx.fillRect(t.x*gridSquare+3,t.y*gridSquare+3,size-6,size-6);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(Array.from(t.name).slice(0,t.size*3).join(''),t.x*gridSquare+size/2,t.y*gridSquare+size/2,size-8);if(t===active){ctx.strokeStyle='#f5cf5e';ctx.lineWidth=3;ctx.strokeRect(t.x*gridSquare+2,t.y*gridSquare+2,size-4,size-4)}}
  if(origin&&coords){ctx.strokeStyle='#faf2db';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo((origin.x+.5)*gridSquare,(origin.y+.5)*gridSquare);ctx.lineTo((coords.x+.5)*gridSquare,(coords.y+.5)*gridSquare);ctx.stroke()}
@@ -1029,7 +1076,7 @@ function drawMap(){
  $('map-cursor').textContent=coords?'Column '+(coords.x+1)+', row '+(coords.y+1)+' · '+terrainNames[m.terrain[i]]+(m.fog?.[i]?' · concealed':' · revealed'):'Choose a square inside the map.';
  const origin=measureStart?.map===m.id?measureStart:null;
  $('map-distance').textContent=origin&&coords?'Distance: '+(Math.max(Math.abs(coords.x-origin.x),Math.abs(coords.y-origin.y))*m.feet)+' ft (diagonal counts as one square; ignores terrain and paths).':'Choose a measurement origin.';
- drawGrid($('map-canvas') as unknown as HTMLCanvasElement,m,coords,m.fog,current,origin);
+ drawGrid($('map-canvas') as unknown as HTMLCanvasElement,m,coords,m.fog,current,origin,renderAreaPreview(m));
 }
 function renderPlayerMap(){
  playerMap=null;$('map-player-download').disabled=true;$('map-player-summary').textContent='';
@@ -1044,8 +1091,8 @@ function renderMapTokenLink(){
  $('map-share-status').textContent=t?(t.shared?'Shared when entire footprint is revealed.':'Private token; not in player preview.'):'Select a token.';
 }
 function renderMaps(c:Campaign|null){
- const maps=c?.maps??[];if(mapCampaign!==c?.id){mapCampaign=c?.id??null;mapId=null;measureStart=null;}
- if(!maps.some(m=>m.id===mapId)){mapId=maps[0]?.id??null;$('map-x').value='1';$('map-y').value='1'}
+ const maps=c?.maps??[];if(mapCampaign!==c?.id){mapCampaign=c?.id??null;mapId=null;measureStart=null;clearArea();}
+ if(!maps.some(m=>m.id===mapId)){clearArea();mapId=maps[0]?.id??null;$('map-x').value='1';$('map-y').value='1'}
  selectRows('map-select',maps.map(m=>({id:String(m.id),name:m.name})),mapId===null?'':String(mapId));$('map-create').disabled=!c||maps.length>=4;
  const m=activeMap();$('map-content').hidden=!m;$('map-delete').disabled=!m;if(!m){renderPlayerMap();return}
  $('map-x').max=String(m.width);$('map-y').max=String(m.height);
@@ -1060,8 +1107,8 @@ function renderMaps(c:Campaign|null){
 $('map-panel').addEventListener('toggle',()=>{drawMap();renderPlayerMap()});
 $('map-player-preview').addEventListener('toggle',renderPlayerMap);
 $('map-player-download').addEventListener('click',()=>{if(playerMap)downloadText('wayfarer-visible-map.json',JSON.stringify(playerMap,null,2))});
-$('map-select').addEventListener('change',()=>{mapId=Number($('map-select').value);measureStart=null;$('map-x').value='1';$('map-y').value='1';renderMaps(campaign()??null)});
-$('map-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId!==null&&campaignChange({operation:'add_map',campaign:campaignId,name:$('map-name').value,width:Number($('map-width').value),height:Number($('map-height').value),feet:Number($('map-feet').value),layout:$('map-layout').value})){mapId=campaign()?.maps?.at(-1)?.id??null;$('map-name').value='';$('map-layout').value='';$('map-x').value='1';$('map-y').value='1';renderMaps(campaign()??null)}});
+$('map-select').addEventListener('change',()=>{mapId=Number($('map-select').value);measureStart=null;clearArea();$('map-x').value='1';$('map-y').value='1';renderMaps(campaign()??null)});
+$('map-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId!==null&&campaignChange({operation:'add_map',campaign:campaignId,name:$('map-name').value,width:Number($('map-width').value),height:Number($('map-height').value),feet:Number($('map-feet').value),layout:$('map-layout').value})){mapId=campaign()?.maps?.at(-1)?.id??null;clearArea();$('map-name').value='';$('map-layout').value='';$('map-x').value='1';$('map-y').value='1';renderMaps(campaign()??null)}});
 $('map-file').addEventListener('change',async()=>{const file=$('map-file').files?.[0],owner=campaign(),before=$('map-layout').value;if(!file)return;try{if(file.size>1680)throw Error('Text layout exceeds 1680 bytes');const layout=await file.text();if(campaign()!==owner||$('map-layout').value!==before)throw Error('Map draft changed; choose the file again');$('map-layout').value=layout}catch(e){status(e instanceof Error?e.message:'Cannot read local map layout')}finally{$('map-file').value=''}});
 $('map-delete').addEventListener('click',()=>{const m=activeMap();if(m&&confirm('Delete the private map '+m.name+' and its tokens?'))campaignChange({operation:'delete_map',campaign:campaignId,id:m.id})});
 function selectMapSquare(x:number,y:number){$('map-x').value=String(x+1);$('map-y').value=String(y+1);drawMap()}
@@ -1311,7 +1358,14 @@ function monsterRollTools(p:Participant,panel:HTMLElement){
   input.setAttribute('aria-label','Target '+identity(target)+' for '+identity(p));label.append(input,document.createTextNode(identity(target)));checks.push({target,input});targetsPanel.append(label);
   input.addEventListener('change',()=>{const count=checks.filter(c=>c.input.checked).length;for(const c of checks)c.input.disabled=!c.input.checked&&count>=10});
  }
- if(checks.length)panel.append(targetsPanel);
+ if(checks.length){
+  const load=document.createElement('button');load.type='button';load.textContent='Use confirmed map targets';load.setAttribute('aria-label','Use confirmed map targets for '+p.name);load.addEventListener('click',()=>{
+   const confirmed=confirmedAreaIds(),ids=confirmed?.filter(id=>id!==p.id);
+   if(!ids?.length||!ids.every(id=>checks.some(c=>c.target.id===id))){status('Confirm current linked map targets other than the rolling participant first.');return}
+   for(const c of checks){c.input.checked=ids.includes(c.target.id);c.input.disabled=!c.input.checked&&ids.length>=10}
+   targetsPanel.open=true;status('Selected '+ids.length+(ids.length===1?' confirmed map target.':' confirmed map targets.')+' No rolls made.');
+  });targetsPanel.append(load);panel.append(targetsPanel);
+ }
  const result=document.createElement('p');result.className='creature-stats';result.setAttribute('role','status');panel.append(result);
  function diceRoll(label:string,sides:number,count:number,bonus:number,rollMode='normal',perTarget=true){
   try{
@@ -1879,7 +1933,7 @@ function store(view:View,sync=true,replace=false){
  if(recoveryRaw!==null&&!replace)throw new Error('Unreadable save preserved. Export it or explicitly replace it first.');
  let current:string|null|undefined;try{current=localStorage.getItem(collectionKey)}catch{/* storage denied */}
  if(stale||(persistedValue!==undefined&&current!==undefined&&current!==persistedValue)){stale=true;recovery('The saved collection changed in another tab. Reload before editing.');throw new Error('Saved collection changed in another tab. Reload before editing.');}
- if(replace){budgetCampaign=null;clearBudgetAlternates();fillParticipant('',10,10,10,0,'Manual')};
+ if(replace){budgetCampaign=null;clearBudgetAlternates();clearArea();fillParticipant('',10,10,10,0,'Manual')};
  const data=JSON.stringify(view.collection);let saved=true;try{localStorage.setItem(collectionKey,data);persistedValue=data;clearRecovery()}catch{saved=false;unsaved=true;recovery('Browser storage is unavailable or full. Keep this tab open; export the collection or retry saving.')}
  renderCollection(view,sync);status(saved?'Saved on this device':'Storage unavailable. Export a backup before leaving.')
 }

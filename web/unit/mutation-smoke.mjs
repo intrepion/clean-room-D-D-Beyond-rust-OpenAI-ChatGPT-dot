@@ -4,7 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['monster-tactics',[
+const groups=[['tactical-area',[
+ ['radius includes boundary','<=length*length','<length*length'],
+ ['cone width equals distance','2*cross<=dot','cross<=dot'],
+ ['line width uses scale','2*cross*feet<=lineWidth*norm','cross*feet<=lineWidth*norm'],
+ ['directed area excludes origin','dot<=0','dot<0'],
+ ['area length clips forward cells','dot*feet>length*norm','dot*feet>length*norm*2'],
+ ['whole footprint intersection','highlighted.has(y*width+x)','highlighted.has(token.y*width+token.x)'],
+]],['monster-tactics',[
  ['target rolls bounded','targets.length>10','targets.length>11'],
  ['target identity distinct','seen.has(target.id)','false'],
  ['target cannot be source','target.id===sourceId','false'],

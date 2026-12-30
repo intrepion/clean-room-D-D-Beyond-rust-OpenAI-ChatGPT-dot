@@ -1817,3 +1817,31 @@ test('mob copies share one explicit initiative roll but keep individual health a
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Wolf #2');await expect(member(2)).toContainText('8 / 11 HP');
  await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.getByRole('button',{name:'Duplicate encounter'}).click();await expect(member(2)).toContainText('11 / 11 HP');await expect(page.getByRole('spinbutton',{name:'Initiative for Wolf #2',exact:true})).toHaveValue('13');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('map area overlays are private and reviewed target subsets transfer to monster rolls offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Marsh');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Ambush');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#creature-search').fill('Ankheg');await page.locator('#creature-select').selectOption('Ankheg');await page.getByRole('button',{name:'Use creature stats'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ for(const name of ['Near','Far','Wide']){await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill(name);await page.getByRole('button',{name:'Add participant'}).click()}
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('Ambush map');await page.locator('#map-width').fill('7');await page.locator('#map-height').fill('7');await page.locator('#map-create').click();await page.locator('#map-encounter').selectOption({label:'Ambush'});await page.locator('#map-link-encounter').click();
+ async function token(name,x,y,size,linked){
+  await page.locator('#map-x').fill(String(x));await page.locator('#map-y').fill(String(y));await page.locator('#map-token-name').fill(name);await page.locator('#map-token-size').selectOption(String(size));await page.locator('#map-token-add').click();
+  if(linked){await page.locator('#map-participant').selectOption({label:linked});await page.locator('#map-link-token').click()}
+ }
+ await token('Near',5,4,1,'Near');await page.locator('#map-share-token').click();await token('Far',7,4,1,'Far');await token('Wide',2,3,2,'Wide');await token('Unlinked',4,3,1,null);
+ await page.locator('#map-player-preview summary').click();await expect(page.locator('#map-player-summary')).toContainText('Near');await expect(page.locator('#map-player-summary')).not.toContainText('Wide');
+ const pixel=selector=>page.locator(selector).evaluate(c=>Array.from(c.getContext('2d').getImageData(112,112,1,1).data));
+ const playerBefore=await pixel('#map-player-canvas'),before=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await page.locator('#map-area-panel > summary').click();await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('4');await page.locator('#map-area-length').fill('10');await page.locator('#map-area-origin').click();
+ await expect(page.locator('#map-area-status')).toContainText('13 squares · 3 intersecting tokens');await expect(page.locator('#map-area-candidates')).toContainText('Unlinked');await expect(page.locator('#map-area-candidates')).not.toContainText('Far');
+ expect(await pixel('#map-canvas')).not.toEqual(playerBefore);expect(await pixel('#map-player-canvas')).toEqual(playerBefore);
+ await page.getByRole('checkbox',{name:'Area target Near (5, 4)',exact:true}).check();await page.locator('#map-area-confirm').click();await expect(page.locator('#map-area-confirmed')).toContainText('Confirmed 1 target');
+ await page.getByText('Monster actions · Ankheg',{exact:true}).click();await page.getByText('Roll targets · Ankheg',{exact:true}).click();await page.getByRole('button',{name:'Use confirmed map targets for Ankheg',exact:true}).click();
+ await expect(page.getByRole('checkbox',{name:'Target Near for Ankheg',exact:true})).toBeChecked();await expect(page.getByRole('checkbox',{name:'Target Wide for Ankheg',exact:true})).not.toBeChecked();await page.getByRole('button',{name:'Roll attack Bite Ankheg',exact:true}).click();await expect(page.locator('#monster-roll-result')).toContainText('against Near');await expect(page.locator('#monster-roll-result')).not.toContainText('against Wide');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+ await page.locator('#map-area-shape').selectOption('cone');await page.locator('#map-x').fill('7');await page.locator('#map-area-length').fill('15');await expect(page.locator('#map-area-status')).toContainText('7 squares');await expect(page.locator('#map-area-confirmed')).toBeEmpty();
+ await page.getByRole('button',{name:'Use confirmed map targets for Ankheg',exact:true}).click();await expect(page.locator('#status')).toContainText('Confirm current linked map targets');
+ await page.locator('#map-area-shape').selectOption('line');await page.locator('#map-area-width').fill('10');await expect(page.locator('#map-area-status')).toContainText('9 squares');await page.getByRole('checkbox',{name:'Area target Far (7, 4)',exact:true}).check();await page.locator('#map-area-confirm').click();
+ await page.locator('#map-token-select').selectOption({label:'Far'});await page.locator('#map-x').fill('7');await page.locator('#map-y').fill('7');await page.locator('#map-token-move').click();await expect(page.locator('#map-area-confirmed')).toBeEmpty();expect(await pixel('#map-player-canvas')).toEqual(playerBefore);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-area-panel > summary').click();await expect(page.locator('#map-area-status')).toHaveText('Pin an origin to preview.');await expect(page.locator('#map-area-confirmed')).toBeEmpty();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
