@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","preparation task limit","prep.tasks.len() > 20","prep.tasks.len() > 21"),
+ ("campaign.rs","preparation completion","task.done = done","task.done = !done"),
+ ("collection.rs","aggregate document limit","after > MAX_SAVED_BYTES && after > before","after > MAX_SAVED_BYTES && after < before"),
  ("campaign.rs","party capacity","c.party.len() > 10","c.party.len() > 11"),
  ("campaign.rs","linked member uniqueness","!linked.insert(n)","{linked.insert(n); false}"),
  ("campaign.rs","session capacity","c.sessions.len() > 24","c.sessions.len() > 25"),

@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 pub const MAX_CHARACTERS: usize = 20;
+// Leave space for the JSON command envelope; preserve readable legacy collections
+// and permit changes that do not grow them past the limit.
+pub const MAX_SAVED_BYTES: usize = crate::MAX_DOCUMENT - 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -83,8 +86,11 @@ impl Collection {
     }
     pub fn apply(mut self, change: Change) -> Result<CollectionView, Error> {
         self.validate()?;
+        let before = serde_json::to_vec(&self)
+            .expect("serializable collection")
+            .len();
         match change {
-            Change::Inspect => (),
+            Change::Inspect => return Ok(self.view()),
             Change::Campaign { change } => {
                 if let crate::campaign::Change::AddPartyMember {
                     character_id: Some(id),
@@ -121,6 +127,14 @@ impl Collection {
                         .map(|e| e.id);
                 }
             }
+        }
+        let after = serde_json::to_vec(&self)
+            .expect("serializable collection")
+            .len();
+        if after > MAX_SAVED_BYTES && after > before {
+            return Err(Error::Invalid(
+                "Ledger storage budget reached; export a backup and remove unused records",
+            ));
         }
         Ok(self.view())
     }

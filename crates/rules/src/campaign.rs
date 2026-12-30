@@ -28,6 +28,28 @@ pub struct Campaign {
     pub sessions: Vec<Session>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub party: Vec<PartyMember>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prep: Option<Preparation>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Preparation {
+    pub agenda: String,
+    pub brief: String,
+    pub tasks: Vec<PrepTask>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrepTask {
+    pub id: u32,
+    pub title: String,
+    pub done: bool,
+}
+fn notes_ok(notes: &str, max: usize) -> bool {
+    notes.len() <= max
+        && !notes
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -139,11 +161,7 @@ impl Campaigns {
                 if !id(session.id)
                     || !valid_date(&session.date)
                     || !crate::text_ok(&session.title, 80)
-                    || session.notes.len() > 1200
-                    || session
-                        .notes
-                        .chars()
-                        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                    || !notes_ok(&session.notes, 1200)
                 {
                     return Err(Error::Invalid("Invalid session entry"));
                 }
@@ -160,6 +178,19 @@ impl Campaigns {
                         .is_some_and(|n| n == 0 || !linked.insert(n))
                 {
                     return Err(Error::Invalid("Invalid or duplicate party member"));
+                }
+            }
+            if let Some(prep) = &c.prep {
+                if !notes_ok(&prep.agenda, 8192)
+                    || !notes_ok(&prep.brief, 8192)
+                    || prep.tasks.len() > 20
+                {
+                    return Err(Error::Invalid("Invalid session preparation"));
+                }
+                for task in &prep.tasks {
+                    if !id(task.id) || !crate::text_ok(&task.title, 80) {
+                        return Err(Error::Invalid("Invalid preparation task"));
+                    }
                 }
             }
             for e in &c.encounters {
@@ -223,6 +254,7 @@ impl Campaigns {
                     encounters: Vec::new(),
                     sessions: Vec::new(),
                     party: Vec::new(),
+                    prep: None,
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -233,6 +265,52 @@ impl Campaigns {
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
                 next.campaigns.retain(|c| c.id != id);
+            }
+            Change::SetPrep {
+                campaign,
+                agenda,
+                brief,
+            } => {
+                let p = next
+                    .campaign(campaign)?
+                    .prep
+                    .get_or_insert_with(Preparation::default);
+                p.agenda = agenda;
+                p.brief = brief;
+            }
+            Change::AddPrepTask { campaign, title } => {
+                let id = next.allocate()?;
+                next.campaign(campaign)?
+                    .prep
+                    .get_or_insert_with(Preparation::default)
+                    .tasks
+                    .push(PrepTask {
+                        id,
+                        title,
+                        done: false,
+                    });
+            }
+            Change::TogglePrepTask { campaign, id, done } => {
+                let task = next
+                    .campaign(campaign)?
+                    .prep
+                    .as_mut()
+                    .and_then(|p| p.tasks.iter_mut().find(|t| t.id == id))
+                    .ok_or(Error::Invalid("Unknown preparation task"))?;
+                task.done = done;
+            }
+            Change::RemovePrepTask { campaign, id } => {
+                let p = next
+                    .campaign(campaign)?
+                    .prep
+                    .as_mut()
+                    .ok_or(Error::Invalid("Unknown preparation task"))?;
+                let index = p
+                    .tasks
+                    .iter()
+                    .position(|t| t.id == id)
+                    .ok_or(Error::Invalid("Unknown preparation task"))?;
+                p.tasks.remove(index);
             }
             Change::AddPartyMember {
                 campaign,
@@ -429,6 +507,24 @@ pub enum Change {
         notes: String,
     },
     DeleteCampaign {
+        id: u32,
+    },
+    SetPrep {
+        campaign: u32,
+        agenda: String,
+        brief: String,
+    },
+    AddPrepTask {
+        campaign: u32,
+        title: String,
+    },
+    TogglePrepTask {
+        campaign: u32,
+        id: u32,
+        done: bool,
+    },
+    RemovePrepTask {
+        campaign: u32,
         id: u32,
     },
     AddPartyMember {

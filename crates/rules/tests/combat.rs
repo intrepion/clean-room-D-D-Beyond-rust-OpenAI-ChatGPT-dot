@@ -422,6 +422,7 @@ fn maximum_collection_payload_fits_protocol() {
             id: next_id(),
             name: "🧭".repeat(80),
             notes: "🧭".repeat(1000),
+            prep: None,
             party: (0..10)
                 .map(|_| PartyMember {
                     id: next_id(),
@@ -470,5 +471,60 @@ fn maximum_collection_payload_fits_protocol() {
             .unwrap()
             .len(),
         20
+    );
+    // A near-full existing collection remains readable. Reject growth beyond
+    // the wire budget before committing, and allow reductions.
+    let mut accepted = collection.clone();
+    let ids = accepted
+        .campaigns
+        .campaigns
+        .iter()
+        .map(|c| c.id)
+        .collect::<Vec<_>>();
+    let mut rejected = false;
+    for id in ids {
+        let change = CollectionChange::Campaign {
+            change: wayfarer_rules::campaign::Change::SetPrep {
+                campaign: id,
+                agenda: "\n".repeat(8192),
+                brief: "\n".repeat(8192),
+            },
+        };
+        match accepted.clone().apply(change) {
+            Ok(view) => accepted = view.collection,
+            Err(e) => {
+                assert!(e.to_string().contains("Ledger storage budget"));
+                rejected = true;
+                break;
+            }
+        }
+    }
+    assert!(rejected);
+    assert!(accepted.clone().apply(CollectionChange::Inspect).is_ok());
+    let mut oversized = accepted.clone();
+    oversized.campaigns.campaigns[0].prep = Some(wayfarer_rules::campaign::Preparation {
+        agenda: "\n".repeat(8192),
+        brief: "\n".repeat(8192),
+        tasks: vec![],
+    });
+    oversized.campaigns.campaigns[1].prep = Some(wayfarer_rules::campaign::Preparation {
+        agenda: "\n".repeat(8192),
+        brief: "\n".repeat(8192),
+        tasks: vec![],
+    });
+    assert!(
+        serde_json::to_vec(&oversized).unwrap().len() > wayfarer_rules::collection::MAX_SAVED_BYTES
+    );
+    let first = oversized.campaigns.campaigns[0].id;
+    assert!(
+        oversized
+            .apply(CollectionChange::Campaign {
+                change: wayfarer_rules::campaign::Change::SetPrep {
+                    campaign: first,
+                    agenda: "shorter".into(),
+                    brief: "".into()
+                }
+            })
+            .is_ok()
     );
 }

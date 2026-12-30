@@ -471,3 +471,97 @@ fn linked_party_member_remains_after_character_deletion() {
     assert_eq!(c.campaigns.campaigns[0].party[0].name, "Mira");
     assert!(c.validate().is_ok());
 }
+
+#[test]
+fn preparation_is_private_by_default_and_tasks_are_atomic() {
+    let mut c = setup();
+    assert!(c.campaigns[0].prep.is_none());
+    apply(
+        &mut c,
+        json!({"operation":"add_prep_task","campaign":1,"title":"Print map"}),
+    );
+    let first = c.campaigns[0].prep.as_ref().unwrap().tasks[0].id;
+    apply(
+        &mut c,
+        json!({"operation":"set_prep","campaign":1,"agenda":"Secret: hidden door","brief":"Meet at the bridge"}),
+    );
+    let p = c.campaigns[0].prep.as_ref().unwrap();
+    assert_eq!(p.agenda, "Secret: hidden door");
+    assert_eq!(p.brief, "Meet at the bridge");
+    assert!(!p.tasks[0].done);
+    apply(
+        &mut c,
+        json!({"operation":"toggle_prep_task","campaign":1,"id":first,"done":true}),
+    );
+    assert!(c.campaigns[0].prep.as_ref().unwrap().tasks[0].done);
+    apply(
+        &mut c,
+        json!({"operation":"toggle_prep_task","campaign":1,"id":first,"done":false}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"toggle_prep_task","campaign":1,"id":999,"done":true}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"remove_prep_task","campaign":1,"id":999}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"set_prep","campaign":1,"agenda":"x".repeat(8193),"brief":""}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"set_prep","campaign":1,"agenda":"","brief":"x".repeat(8193)}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"set_prep","campaign":1,"agenda":"\u{0000}","brief":""}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"add_prep_task","campaign":1,"title":""}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_campaign","name":"Separate"}),
+    );
+    let other = c.campaigns[1].id;
+    assert!(c.campaigns[1].prep.is_none());
+    reject(
+        &mut c,
+        json!({"operation":"toggle_prep_task","campaign":other,"id":first,"done":true}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"remove_prep_task","campaign":other,"id":first}),
+    );
+    let good = serde_json::to_value(&c).unwrap();
+    let mut bad = good.clone();
+    bad["campaigns"][0]["prep"]["tasks"][0]["id"] = json!(1);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(
+        &mut c,
+        json!({"operation":"remove_prep_task","campaign":1,"id":first}),
+    );
+    assert!(c.campaigns[0].prep.as_ref().unwrap().tasks.is_empty());
+    for _ in 0..20 {
+        apply(
+            &mut c,
+            json!({"operation":"add_prep_task","campaign":1,"title":"Task"}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"add_prep_task","campaign":1,"title":"Too many"}),
+    );
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+}

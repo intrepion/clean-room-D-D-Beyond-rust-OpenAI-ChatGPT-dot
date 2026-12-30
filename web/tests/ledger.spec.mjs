@@ -230,3 +230,18 @@ test('campaign roster links current sheets, preserves missing members and isolat
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#party-list')).toContainText('Mira Thorn');await expect(page.locator('#party-list')).toContainText('Missing character');await page.getByRole('button',{name:'Remove from party Mira Thorn'}).click();await expect(page.locator('#party-list')).not.toContainText('Mira Thorn')}finally{await context.setOffline(false)}
 });
+
+test('DM preparation keeps private agenda separate from player export and task state',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#prep-agenda').fill('Secret passage behind the inn');await page.locator('#prep-brief').fill('Meet at the bridge <north>');await page.getByRole('button',{name:'Save preparation'}).click();
+ await page.getByText('Player brief preview',{exact:true}).click();await expect(page.locator('#prep-player-preview')).toHaveText('Meet at the bridge <north>');
+ await expect(page.locator('#prep-player-preview')).not.toContainText('Secret');
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Export player brief'}).click();const download=await downloading;const parts=[];for await(const part of await download.createReadStream())parts.push(part);expect(Buffer.concat(parts).toString()).toBe('Meet at the bridge <north>');
+ await page.locator('#prep-task-title').fill('Print map');await page.getByRole('button',{name:'Add preparation task'}).click();
+ await page.getByRole('checkbox',{name:'Print map'}).check();await expect(page.locator('#prep-progress')).toHaveText('1/1 tasks completed');
+ await page.locator('#campaign-name').fill('Other');await page.getByRole('button',{name:'Create campaign'}).click();await expect(page.locator('#prep-agenda')).toHaveValue('');
+ await page.locator('#campaign-select').selectOption({label:'Lantern Road'});await expect(page.locator('#prep-agenda')).toHaveValue('Secret passage behind the inn');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#prep-agenda')).toHaveValue('Secret passage behind the inn');await expect(page.getByRole('checkbox',{name:'Print map'})).toBeChecked();await page.getByRole('button',{name:'Remove preparation task Print map'}).click();await expect(page.locator('#prep-progress')).toHaveText('0/0 tasks completed')}finally{await context.setOffline(false)}
+});
