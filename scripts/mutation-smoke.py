@@ -2,6 +2,11 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","companion directory capacity","c.companions.len() > 20","c.companions.len() > 21"),
+ ("campaign.rs","companion duplicate snapshot rejected","!linked_companions.insert(id)","{linked_companions.insert(id); false}"),
+ ("campaign.rs","companion removal detaches snapshot","p.companion = None;","p.companion = Some(id);"),
+ ("campaign.rs","companion owner removal detaches ownership","companion.profile.owner = None;","companion.profile.owner = Some(id);"),
+
  ("campaign.rs","spell effects capacity","e.spell_effects.len() > 16","e.spell_effects.len() > 17"),
  ("campaign.rs","spell effects countdown expiry","if profile.rounds == 0 {","if profile.rounds == 999 {"),
  ("campaign.rs","spell effects duplicate concentration","!concentrating.insert(profile.source)","{concentrating.insert(profile.source); false}"),

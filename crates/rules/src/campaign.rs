@@ -36,6 +36,8 @@ pub struct Campaign {
     pub sessions: Vec<Session>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub party: Vec<PartyMember>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub companions: Vec<Companion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prep: Option<Preparation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -232,6 +234,25 @@ pub struct PrepTask {
     pub done: bool,
 }
 
+/// Campaign-private reusable creature baselines, not live character sheets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompanionProfile {
+    pub name: String,
+    pub owner: Option<u32>,
+    pub summoned: bool,
+    pub ac: u8,
+    pub max_hp: u16,
+    pub initiative: i16,
+    pub creature: Option<String>,
+    pub notes: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Companion {
+    pub id: u32,
+    pub profile: CompanionProfile,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartyMember {
@@ -520,6 +541,8 @@ pub struct Participant {
     pub xp: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creature: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resources: Vec<(String, u8)>,
     // Zero rounds means the condition is explicitly removed by the GM.
@@ -837,6 +860,26 @@ impl Campaigns {
                     return Err(invalid!("Invalid or duplicate party member"));
                 }
             }
+            if c.companions.len() > 20 {
+                return Err(invalid!("Companion directory is full"));
+            }
+            for companion in &c.companions {
+                let p = &companion.profile;
+                if !id(companion.id)
+                    || !crate::text_ok(&p.name, 80)
+                    || !notes_ok(&p.notes, 1024)
+                    || !(1..=40).contains(&p.ac)
+                    || !(1..=10000).contains(&p.max_hp)
+                    || !(-100..=100).contains(&p.initiative)
+                    || p.owner
+                        .is_some_and(|owner| !c.party.iter().any(|member| member.id == owner))
+                    || p.creature
+                        .as_ref()
+                        .is_some_and(|name| !crate::creature_names::contains(name))
+                {
+                    return Err(invalid!("Invalid companion profile"));
+                }
+            }
             if c.rewards.len() > 80 {
                 return Err(invalid!("Reward ledger is full"));
             }
@@ -994,8 +1037,12 @@ impl Campaigns {
                         ));
                     }
                 }
+                let mut linked_companions = BTreeSet::new();
                 for p in &e.participants {
-                    if !id(p.id)
+                    if p.companion.is_some_and(|id| {
+                        !c.companions.iter().any(|companion| companion.id == id)
+                            || !linked_companions.insert(id)
+                    }) || !id(p.id)
                         || !crate::text_ok(&p.name, 100)
                         || !crate::text_ok(&p.source, 100)
                         || !(1..=40).contains(&p.ac)
@@ -1064,6 +1111,9 @@ impl Campaigns {
         for member in &mut c.party {
             assign(&mut member.id)?;
         }
+        for companion in &mut c.companions {
+            assign(&mut companion.id)?;
+        }
         for reward in &mut c.rewards {
             assign(&mut reward.id)?;
         }
@@ -1126,7 +1176,13 @@ impl Campaigns {
             remap(&mut n.profile.location_id);
             remap(&mut n.profile.faction_id);
         }
-        for e in &mut c.encounters {
+        for companion in &mut c.companions {
+            remap(&mut companion.profile.owner);
+        }
+        for e in c.encounters.iter_mut().chain(&mut c.templates) {
+            for p in &mut e.participants {
+                remap(&mut p.companion);
+            }
             remap(&mut e.turn);
             for effect in &mut e.spell_effects {
                 remap(&mut effect.profile.source);
@@ -1228,6 +1284,7 @@ impl Campaigns {
                     encounters: Vec::new(),
                     sessions: Vec::new(),
                     party: Vec::new(),
+                    companions: Vec::new(),
                     prep: None,
                     npcs: Vec::new(),
                     world: Vec::new(),
@@ -1536,12 +1593,53 @@ impl Campaigns {
                     .position(|m| m.id == id)
                     .ok_or(invalid!("Unknown party member"))?;
                 c.party.remove(index);
+                for companion in &mut c.companions {
+                    if companion.profile.owner == Some(id) {
+                        companion.profile.owner = None;
+                    }
+                }
                 for s in &mut c.sessions {
                     s.journals.retain(|j| j.member != id);
                 }
                 for n in &mut c.npcs {
                     if n.profile.party_member == Some(id) {
                         n.profile.party_member = None;
+                    }
+                }
+            }
+            Change::SetCompanion {
+                campaign,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    let companion = next
+                        .campaign(campaign)?
+                        .companions
+                        .iter_mut()
+                        .find(|c| c.id == id)
+                        .ok_or(invalid!("Unknown companion"))?;
+                    companion.profile = profile;
+                } else {
+                    let id = next.allocate()?;
+                    next.campaign(campaign)?
+                        .companions
+                        .push(Companion { id, profile });
+                }
+            }
+            Change::DeleteCompanion { campaign, id } => {
+                let c = next.campaign(campaign)?;
+                let index = c
+                    .companions
+                    .iter()
+                    .position(|companion| companion.id == id)
+                    .ok_or(invalid!("Unknown companion"))?;
+                c.companions.remove(index);
+                for e in c.encounters.iter_mut().chain(&mut c.templates) {
+                    for p in &mut e.participants {
+                        if p.companion == Some(id) {
+                            p.companion = None;
+                        }
                     }
                 }
             }
@@ -1922,6 +2020,48 @@ impl Campaigns {
                     source,
                     xp,
                     creature,
+                    companion: None,
+                    resources: Vec::new(),
+                    conditions: Vec::new(),
+                    concentration: None,
+                    vitality: Vitality::default(),
+                    death_saves: None,
+                    economy: None,
+                });
+                e.sort();
+            }
+            Change::AddCompanionParticipant {
+                campaign,
+                encounter,
+                companion,
+            } => {
+                let profile = next
+                    .campaign(campaign)?
+                    .companions
+                    .iter()
+                    .find(|c| c.id == companion)
+                    .ok_or(invalid!("Unknown companion"))?
+                    .profile
+                    .clone();
+                let id = next.allocate()?;
+                let e = next.encounter(campaign, encounter)?;
+                e.undo_edit = None;
+                e.redo_edit = None;
+                e.participants.push(Participant {
+                    id,
+                    name: profile.name,
+                    ac: profile.ac,
+                    max_hp: profile.max_hp,
+                    hp: profile.max_hp,
+                    initiative: profile.initiative,
+                    source: if profile.summoned {
+                        "Summon snapshot".into()
+                    } else {
+                        "Companion snapshot".into()
+                    },
+                    xp: None,
+                    creature: profile.creature,
+                    companion: Some(companion),
                     resources: Vec::new(),
                     conditions: Vec::new(),
                     concentration: None,
@@ -2363,6 +2503,15 @@ pub enum Change {
         campaign: u32,
         id: u32,
     },
+    SetCompanion {
+        campaign: u32,
+        id: Option<u32>,
+        profile: CompanionProfile,
+    },
+    DeleteCompanion {
+        campaign: u32,
+        id: u32,
+    },
     SetPlayerRecap {
         campaign: u32,
         session: u32,
@@ -2484,6 +2633,11 @@ pub enum Change {
         xp: Option<u32>,
         #[serde(default)]
         creature: Option<String>,
+    },
+    AddCompanionParticipant {
+        campaign: u32,
+        encounter: u32,
+        companion: u32,
     },
     SetSpellEffect {
         campaign: u32,
@@ -2633,6 +2787,17 @@ impl Change {
         use Change::*;
         use HistoryActor::{None as NoActor, Participant as Actor, Redo, Turn, Undo};
         let (campaign, encounter, text, actor, allow_finished) = match self {
+            AddCompanionParticipant {
+                campaign,
+                encounter,
+                ..
+            } => (
+                *campaign,
+                *encounter,
+                "Added companion snapshot".into(),
+                NoActor,
+                false,
+            ),
             AddParticipant {
                 campaign,
                 encounter,

@@ -433,6 +433,7 @@ fn maximum_collection_payload_fits_protocol() {
             templates: Vec::new(),
             rewards: Vec::new(),
             maps: Vec::new(),
+            companions: Vec::new(),
             party: (0..10)
                 .map(|_| PartyMember {
                     id: next_id(),
@@ -475,6 +476,7 @@ fn maximum_collection_payload_fits_protocol() {
                             initiative: 100,
                             xp: None,
                             creature: None,
+                            companion: None,
                             resources: Default::default(),
                             conditions: Vec::new(),
                             concentration: None,

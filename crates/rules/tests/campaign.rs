@@ -2429,3 +2429,132 @@ fn spell_effect_capacity_and_saved_identity_are_validated() {
     let bad: Campaigns = serde_json::from_value(bad).unwrap();
     assert!(bad.validate().is_err());
 }
+
+#[test]
+fn companions_are_owned_reusable_and_detach_from_independent_snapshots() {
+    let mut c = setup();
+    apply(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Mira","character_id":null}),
+    );
+    let profile = json!({"name":"Lantern fox","owner":3,"summoned":true,"ac":13,"max_hp":9,"initiative":15,"creature":null,"notes":"Original companion"});
+    let set =
+        |id, profile| json!({"operation":"set_companion","campaign":1,"id":id,"profile":profile});
+    let use_it = |id| json!({"operation":"add_companion_participant","campaign":1,"encounter":2,"companion":id});
+    apply(&mut c, set(Value::Null, profile.clone()));
+    let id = c.campaigns[0].companions[0].id;
+    for (key, value) in [
+        ("owner", json!(999)),
+        ("name", json!("")),
+        ("ac", json!(0)),
+        ("max_hp", json!(10001)),
+        ("initiative", json!(101)),
+        ("creature", json!("Missing creature")),
+    ] {
+        let mut bad = profile.clone();
+        bad[key] = value;
+        reject(&mut c, set(json!(id), bad));
+    }
+    reject(&mut c, set(json!(999), profile.clone()));
+    reject(&mut c, use_it(999));
+    apply(&mut c, use_it(id));
+    reject(&mut c, use_it(id));
+    let p = &c.campaigns[0].encounters[0].participants[0];
+    let pid = p.id;
+    assert_eq!(p.companion, Some(id));
+    assert_eq!((p.hp, p.max_hp, p.ac, p.initiative), (9, 9, 13, 15));
+    assert_eq!(p.source, "Summon snapshot");
+    assert_eq!(p.xp, None);
+    apply(
+        &mut c,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":pid,"delta":-4}),
+    );
+    let mut edited = profile.clone();
+    edited["max_hp"] = json!(12);
+    edited["ac"] = json!(15);
+    apply(&mut c, set(json!(id), edited));
+    let p = &c.campaigns[0].encounters[0].participants[0];
+    assert_eq!((p.hp, p.max_hp, p.ac), (5, 9, 13));
+    apply(
+        &mut c,
+        json!({"operation":"remove_party_member","campaign":1,"id":3}),
+    );
+    assert!(c.campaigns[0].companions[0].profile.owner.is_none());
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    );
+    assert_eq!(
+        c.campaigns[0].templates[0].participants[0].companion,
+        Some(id)
+    );
+    let bytes = serde_json::to_vec(&c).unwrap();
+    assert_eq!(serde_json::from_slice::<Campaigns>(&bytes).unwrap(), c);
+    reject(
+        &mut c,
+        json!({"operation":"delete_companion","campaign":1,"id":999}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_companion","campaign":1,"id":id}),
+    );
+    assert!(c.campaigns[0].companions.is_empty());
+    assert!(
+        c.campaigns[0].templates[0].participants[0]
+            .companion
+            .is_none()
+    );
+    let p = &c.campaigns[0].encounters[0].participants[0];
+    assert!(p.companion.is_none());
+    assert_eq!(p.hp, 5);
+    assert_eq!(p.name, "Lantern fox");
+}
+
+#[test]
+fn companion_capacity_and_saved_links_are_checked() {
+    let mut c = setup();
+    let p = json!({"name":"Wolf","owner":null,"summoned":false,"ac":12,"max_hp":11,"initiative":2,"creature":"Wolf","notes":""});
+    let cmd =
+        |id, profile| json!({"operation":"set_companion","campaign":1,"id":id,"profile":profile});
+    for i in 0..20 {
+        let mut profile = p.clone();
+        profile["name"] = json!(format!("Wolf {i}"));
+        apply(&mut c, cmd(Value::Null, profile));
+    }
+    reject(&mut c, cmd(Value::Null, p.clone()));
+    let id = c.campaigns[0].companions[0].id;
+    let mut bad = p.clone();
+    bad["notes"] = json!("x".repeat(1025));
+    reject(&mut c, cmd(json!(id), bad));
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["companions"][0]["id"] = json!(0);
+    let bad: Campaigns = serde_json::from_value(bad).unwrap();
+    assert!(bad.validate().is_err());
+    apply(
+        &mut c,
+        json!({"operation":"add_companion_participant","campaign":1,"encounter":2,"companion":id}),
+    );
+    assert_eq!(
+        c.campaigns[0].encounters[0].participants[0].source,
+        "Companion snapshot"
+    );
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["encounters"][0]["participants"][0]["companion"] = json!(999);
+    let bad: Campaigns = serde_json::from_value(bad).unwrap();
+    assert!(bad.validate().is_err());
+    apply(&mut c, participant("Independent", 0));
+    apply(
+        &mut c,
+        json!({"operation":"add_party_member","campaign":1,"name":"Unrelated","character_id":null}),
+    );
+    let owner = c.campaigns[0].party[0].id;
+    apply(
+        &mut c,
+        json!({"operation":"remove_party_member","campaign":1,"id":owner}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_companion","campaign":1,"id":id}),
+    );
+    assert_eq!(c.campaigns[0].encounters[0].participants.len(), 2);
+}

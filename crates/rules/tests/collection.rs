@@ -1869,3 +1869,49 @@ fn imported_spell_effects_remap_every_identity() {
             .active
     );
 }
+
+#[test]
+fn campaign_import_remaps_companions_owners_and_live_and_template_links() {
+    let mut bundle = Collection::default();
+    for v in [
+        json!({"operation":"add_campaign","name":"Road"}),
+        json!({"operation":"add_encounter","campaign":1,"name":"Bridge"}),
+        json!({"operation":"add_party_member","campaign":1,"name":"Owner","character_id":null}),
+        json!({"operation":"set_companion","campaign":1,"id":null,"profile":{"name":"Wolf","owner":3,"summoned":false,"ac":12,"max_hp":11,"initiative":2,"creature":"Wolf","notes":""}}),
+        json!({"operation":"add_companion_participant","campaign":1,"encounter":2,"companion":4}),
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    ] {
+        bundle
+            .campaigns
+            .apply(serde_json::from_value(v).unwrap())
+            .unwrap();
+    }
+    let mut dest = Collection::default();
+    dest.campaigns
+        .apply(serde_json::from_value(json!({"operation":"add_campaign","name":"Other"})).unwrap())
+        .unwrap();
+    dest.campaigns
+        .apply(
+            serde_json::from_value(
+                json!({"operation":"add_encounter","campaign":1,"name":"Existing encounter"}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let dest = dest
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(bundle.clone()),
+        })
+        .unwrap()
+        .collection;
+    let c = &dest.campaigns.campaigns[1];
+    let companion = &c.companions[0];
+    assert_ne!(companion.id, 4);
+    assert_eq!(companion.profile.owner, Some(c.party[0].id));
+    assert_eq!(
+        c.encounters[0].participants[0].companion,
+        Some(companion.id)
+    );
+    assert_eq!(c.templates[0].participants[0].companion, Some(companion.id));
+    assert_eq!(bundle.campaigns.campaigns[0].companions[0].id, 4);
+}
