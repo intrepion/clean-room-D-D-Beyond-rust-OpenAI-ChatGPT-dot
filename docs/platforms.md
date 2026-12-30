@@ -12,7 +12,7 @@ export WAYFARER_DB="$PWD/wayfarer.sqlite3"
 cargo run --locked --release -p wayfarer-server
 ```
 
-The three ConnectRPC procedures are specified in `crates/server/proto/ledger.proto`: ReadLedger, WriteLedger and ReadPlayer. The first two require the DM token. Send HTTP POST with `Content-Type: application/json`, `Connect-Protocol-Version: 1`, and `Authorization: Bearer <token>`. Read returns JSON with revision (uint64 serialized as a string; omitted at zero) and collectionJson. Write takes expectedRevision and collectionJson; stale revisions return the Connect `aborted` code without overwriting data. Invalid collections are rejected by Rust validation. The JSON payload is limited to 4 MiB and wire request/message limit to 8 MiB. The initial revision is zero. Do not silently retry stale writes; read and reconcile.
+The core ConnectRPC procedures are specified in `crates/server/proto/ledger.proto`: ReadLedger, WriteLedger and ReadPlayer. The first two require the DM token. Send HTTP POST with `Content-Type: application/json`, `Connect-Protocol-Version: 1`, and `Authorization: Bearer <token>`. Read returns JSON with revision (uint64 serialized as a string; omitted at zero) and collectionJson. Write takes expectedRevision and collectionJson; stale revisions return the Connect `aborted` code without overwriting data. Invalid collections are rejected by Rust validation. The JSON payload is limited to 4 MiB and wire request/message limit to 8 MiB. The initial revision is zero. Do not silently retry stale writes; read and reconcile.
 
 ### Opt-in read-only player role (local foundation)
 
@@ -38,14 +38,40 @@ read/write procedures, and the DM token is not accepted for ReadPlayer.
 Removed membership, character, campaign or chosen map denies the current
 player read. The token is process-local configuration, not part of a backup.
 
-This initial milestone supports a single static read-only grant. Stop the
+A static startup grant remains read-only. Stop the
 service and remove/rotate its player token before replacing the entire
 database or restoring a different collection; numeric record IDs are local
-to their collection. Dynamic invitations, revocation, multiple simultaneous
-player grants and authorized player edits are subsequent milestones. The
-service **still binds only to loopback**; no multi-device LAN connection is
-claimed. Do not expose it to a network until transport security and
-collaboration are implemented and reviewed.
+to their collection. The service **still binds only to loopback**; no multi-device LAN connection is
+claimed. Do not expose it to a network until transport security is implemented
+and reviewed.
+
+### Session invitations and player actions (local collaboration)
+
+An authenticated DM can use CreateInvite with `campaign`, `character`, and an
+optional `map` (all IDs are explicit owner-selected scope in the current
+collection). The server creates independent random invitation and session
+credentials. CreateInvite returns `grantId` and the one-use `code`; hand the
+code privately to the intended player. JoinPlayer accepts the code without
+the DM credential, consumes it once, and returns a new `token` plus its
+`grantId`. Keep that bearer token private. It authorizes ReadPlayer and the
+limited AdjustPlayerHp operation only; reconnect by reusing that token in the
+same running process. Up to ten pending invitations plus active sessions
+are allowed. DM-only RevokePlayer takes the grantId and cancels a pending
+invite or active grant. On a DM write, invalid scopes are removed. No dynamic
+credentials are persisted or reusable after restart; unconsumed invitations
+have no timer and must be revoked when no longer needed. Stop and restart
+before wholesale database replacement; use only one collaboration process per
+database.
+
+AdjustPlayerHp accepts the player's last observed `expectedHp` and a
+`delta` of -1 or +1. It changes only that authorized character, through shared
+Rust HP rules and a database revision compare-and-swap, returning the same
+limited projection. A stale HP value or concurrent write fails; refresh before
+retrying, never silently replay. Zero HP requires DM adjudication. Static
+startup grants are read-only; all other character changes, campaigns, map
+edits and private snapshots remain DM-only. This is a loopback API foundation;
+the browser remains offline-first and does not yet connect to another device.
+No automatic offline merge or public deployment.
 
 The checked-in protobuf descriptor allows offline Cargo code generation without protoc. Regenerate descriptor after changing the schema:
 ```sh

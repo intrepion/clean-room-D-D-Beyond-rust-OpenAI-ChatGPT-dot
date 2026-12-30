@@ -2381,14 +2381,14 @@ dependencies = [
 
 [[package]]
 name = "wayfarer-cli"
-version = "0.44.0"
+version = "0.45.0"
 dependencies = [
  "wayfarer-rules",
 ]
 
 [[package]]
 name = "wayfarer-desktop"
-version = "0.44.0"
+version = "0.45.0"
 dependencies = [
  "fontdue",
  "getrandom",
@@ -2401,14 +2401,14 @@ dependencies = [
 
 [[package]]
 name = "wayfarer-mobile"
-version = "0.44.0"
+version = "0.45.0"
 dependencies = [
  "wayfarer-wasm",
 ]
 
 [[package]]
 name = "wayfarer-rules"
-version = "0.44.0"
+version = "0.45.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2416,12 +2416,13 @@ dependencies = [
 
 [[package]]
 name = "wayfarer-server"
-version = "0.44.0"
+version = "0.45.0"
 dependencies = [
  "axum",
  "buffa",
  "connectrpc",
  "connectrpc-build",
+ "getrandom",
  "http-body-util",
  "rusqlite",
  "serde",
@@ -2435,7 +2436,7 @@ dependencies = [
 
 [[package]]
 name = "wayfarer-wasm"
-version = "0.44.0"
+version = "0.45.0"
 dependencies = [
  "wayfarer-rules",
 ]

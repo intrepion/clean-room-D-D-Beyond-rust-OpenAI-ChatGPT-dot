@@ -78,6 +78,23 @@ with tempfile.TemporaryDirectory() as temp:
         assert json.loads(view['mapJson'])['terrain']==[4]*16
         assert 'PRIVATE' not in json.dumps(view)
         assert rpc(url,'ReadLedger',{})==(200,saved)
+        status,invite=rpc(url,'CreateInvite',{'campaign':1,'character':1,'map':3})
+        assert status==200 and len(invite['code'])==64
+        assert rpc(url,'ReadPlayer',{},credential=invite['code'])[0]==401
+        status,joined=rpc(url,'JoinPlayer',{'code':invite['code']},False)
+        assert status==200 and joined['token']!=invite['code']
+        assert rpc(url,'JoinPlayer',{'code':invite['code']},False)[0]==401
+        credential=joined['token']
+        assert rpc(url,'ReadLedger',{},credential=credential)[0]==401
+        status,adjusted=rpc(url,'AdjustPlayerHp',{'expectedHp':10,'delta':-1},credential=credential)
+        assert status==200 and json.loads(adjusted['playerJson'])['character']['hp']==9
+        assert rpc(url,'AdjustPlayerHp',{'expectedHp':10,'delta':-1},credential=credential)[1]['code']=='aborted'
+        assert rpc(url,'ReadPlayer',{},credential=credential)==(200,adjusted)
+        assert rpc(url,'RevokePlayer',{'grantId':joined['grantId']})[0]==200
+        assert rpc(url,'ReadPlayer',{},credential=credential)[0]==401
+        status,after=rpc(url,'ReadLedger',{})
+        assert status==200 and after['revision']=='2' and credential not in after['collectionJson']
+
     finally:
         close(process)
-print('Real loopback ConnectRPC listener, DM/player role isolation, stale revision and restart verified')
+print('Real loopback ConnectRPC listener: DM/player isolation, invite/join/revoke, stale HP/revision and restart verified')

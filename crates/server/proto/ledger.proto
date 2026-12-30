@@ -6,6 +6,10 @@ service LedgerService {
   rpc WriteLedger(WriteLedgerRequest) returns (LedgerSnapshot);
   // Scope is assigned by the local owner at startup, not by the request.
   rpc ReadPlayer(ReadPlayerRequest) returns (PlayerView);
+  rpc CreateInvite(CreateInviteRequest) returns (PlayerInvite);
+  rpc JoinPlayer(JoinPlayerRequest) returns (PlayerSession);
+  rpc RevokePlayer(RevokePlayerRequest) returns (RevokePlayerResult);
+  rpc AdjustPlayerHp(AdjustPlayerHpRequest) returns (PlayerView);
 }
 message ReadLedgerRequest {}
 message WriteLedgerRequest {
@@ -22,3 +26,15 @@ message PlayerView {
   string player_json = 1;
   string map_json = 2;
 }
+
+message CreateInviteRequest {
+  uint32 campaign = 1;
+  uint32 character = 2;
+  optional uint32 map = 3;
+}
+message PlayerInvite { uint32 grant_id = 1; string code = 2; }
+message JoinPlayerRequest { string code = 1; }
+message PlayerSession { uint32 grant_id = 1; string token = 2; }
+message RevokePlayerRequest { uint32 grant_id = 1; }
+message RevokePlayerResult {}
+message AdjustPlayerHpRequest { int32 expected_hp = 1; int32 delta = 2; }

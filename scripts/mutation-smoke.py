@@ -122,9 +122,13 @@ mutations=[
  ("library.rs","homebrew bookmark deletion","*k != ReferenceKey::Homebrew { id }","*k == ReferenceKey::Homebrew { id }"),
 ]
 additional=[
- ("server","lib.rs","player token equality","!bool::from(token.as_bytes().ct_eq(&grant.authorization))","bool::from(token.as_bytes().ct_eq(&grant.authorization))"),
+ ("server","lib.rs","single use invite","let inv = sessions.pending.remove(index);","let inv = PendingInvite { code:sessions.pending[index].code.clone(), token:sessions.pending[index].token.clone(), grant:PlayerGrant { id:sessions.pending[index].grant.id, authorization:sessions.pending[index].grant.authorization.clone(), campaign:sessions.pending[index].grant.campaign, character:sessions.pending[index].grant.character, map:sessions.pending[index].grant.map } };"),
+ ("server","lib.rs","stale player HP rejected","if i32::from(character.hp) != expected_hp","if false"),
+ ("server","lib.rs","revoke invalid grants","retain(|grant| valid_scope(&collection, grant))","retain(|grant| !valid_scope(&collection, grant))"),
+
+ ("server","lib.rs","player token equality",".find(|grant| bool::from(token.as_bytes().ct_eq(&grant.authorization)))",".find(|grant| !bool::from(token.as_bytes().ct_eq(&grant.authorization)))"),
  ("server","lib.rs","player token not same as DM","if bool::from(auth.ct_eq(&self.authorization))","if false"),
- ("server","lib.rs","player scope ignores active character","player_snapshot(grant.campaign, grant.character)","player_snapshot(grant.campaign, collection.active.unwrap_or(grant.character))"),
+ ("server","lib.rs","player scope ignores active character","player_snapshot(grant.campaign, grant.character)\n            .map_err(player_scope_error)?","player_snapshot(grant.campaign, collection.active.unwrap_or(grant.character))\n            .map_err(player_scope_error)?"),
 
  ("server","lib.rs","wrong bearer equality","!bool::from(token.as_bytes().ct_eq(&self.authorization))","bool::from(token.as_bytes().ct_eq(&self.authorization))"),
  ("server","lib.rs","stale revision overwrite","WHERE id=1 AND revision=?3","WHERE id=1 AND revision>=?3"),
