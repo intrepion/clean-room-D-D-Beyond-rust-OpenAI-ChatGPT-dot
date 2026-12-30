@@ -28,11 +28,16 @@ val buildRustJni = tasks.register<GeneratedFiles>("buildRustJni") {
     inputs.dir(rootProject.file("../crates"))
     inputs.files(rootProject.file("../Cargo.toml"),rootProject.file("../Cargo.lock"),rootProject.file("build-native.sh"),project.file("src/main/cpp/wayfarer_jni.c"))
 }
-val notices=tasks.register<Copy>("copyNotices") {
-    from(rootProject.file("../LICENSE"),rootProject.file("../NOTICE.md"))
-    into(layout.buildDirectory.dir("notices"))
+abstract class GeneratedNotices : Copy() {
+    @get:OutputDirectory abstract val directory: DirectoryProperty
 }
-android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("notices"))
-tasks.named("preBuild").configure { dependsOn(notices) }
-androidComponents.onVariants { variant -> variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRustJni,GeneratedFiles::directory) }
+val notices=tasks.register<GeneratedNotices>("copyNotices") {
+    directory.set(layout.buildDirectory.dir("notices"))
+    from(rootProject.file("../LICENSE"),rootProject.file("../NOTICE.md"))
+    into(directory)
+}
+androidComponents.onVariants { variant ->
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRustJni,GeneratedFiles::directory)
+    variant.sources.assets?.addGeneratedSourceDirectory(notices,GeneratedNotices::directory)
+}
 dependencies { implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10") }
