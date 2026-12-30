@@ -14,3 +14,10 @@ for pos,i in enumerate(starts):
 assert len(rows)==len({r['name'] for r in rows})==330
 dest=pathlib.Path(__file__).resolve().parents[1]/'web/public/reference/srd-creatures.json'
 dest.write_text(json.dumps(sorted(rows,key=lambda r:r['name'].casefold()),ensure_ascii=False,separators=(',',':'))+'\n')
+
+# Canonical names for validated portable creature bookmarks.
+names = sorted(r['name'] for r in rows)
+rust = pathlib.Path(__file__).resolve().parents[1] / 'crates/rules/src/creature_names.rs'
+rust.write_text("//! Generated canonical names from the attributed SRD index.\n" +
+                "pub const CREATURE_NAMES: &[&str] = &[\n" +
+                "".join("    " + json.dumps(name, ensure_ascii=False) + ",\n" for name in names) + "];\n")

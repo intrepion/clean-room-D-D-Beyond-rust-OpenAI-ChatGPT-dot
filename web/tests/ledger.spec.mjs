@@ -165,3 +165,39 @@ test('independent encounters and campaigns work without a character',async({page
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete encounter'}).click();await expect(page.locator('#encounter-select option')).toHaveCount(1);
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete campaign'}).click();await expect(page.locator('#campaign-select option')).toHaveCount(1);await expect(page.locator('#campaign-select option')).toHaveText('Second');
 });
+test('quick checks derive the actual modifier and printable summary safely',async({page})=>{
+ await create(page);
+ await page.locator('#quick-roll').selectOption('save:0');await page.locator('#quick-mode').selectOption('advantage');await page.getByRole('button',{name:'Roll selected check'}).click();
+ let text=await page.locator('#quick-result').textContent();let match=text.match(/^Strength save \(\+4\): (\d+), (\d+) → (\d+)$/);expect(match).not.toBeNull();expect(Number(match[3])).toBe(Math.max(Number(match[1]),Number(match[2]))+4);
+ await page.locator('#quick-roll').selectOption('skill:0');await page.locator('#quick-mode').selectOption('normal');await page.getByRole('button',{name:'Roll selected check'}).click();await expect(page.locator('#quick-result')).toContainText('Acrobatics (+2)');
+ await page.evaluate(()=>window.print=()=>{window.printCalled=true});await page.getByRole('button',{name:'Print character summary'}).click();expect(await page.evaluate(()=>window.printCalled)).toBeTruthy();
+ await page.emulateMedia({media:'print'});await expect(page.locator('#print-name')).toHaveText('Mira Thorn');await expect(page.locator('#print-health')).toContainText('HP 11 / 11');await expect(page.locator('#print-stats')).toContainText('Strength 15 (+2) · Save +4');await expect(page.locator('main')).toBeHidden();
+});
+test('creatures are searchable and bookmarkable in compendium offline',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#reference-kind').selectOption('creature');await page.locator('#reference-search').fill('Aboleth');await page.getByRole('button',{name:'Open reference Aboleth',exact:true}).click();await expect(page.locator('#reference-meta')).toContainText('CR 10');await expect(page.locator('#reference-body')).toContainText('AC 17');await page.getByRole('button',{name:'Bookmark',exact:true}).click();
+ await expect(page.locator('#offline-status')).toContainText('offline ready');await context.setOffline(true);try{await page.reload();await page.locator('#reference-kind').selectOption('creature');await page.locator('#reference-bookmarked').check();await page.getByRole('button',{name:'Open reference Aboleth',exact:true}).click();await expect(page.locator('#reference-body')).toContainText('HP 150');await expect(page.getByRole('button',{name:'Remove bookmark'})).toBeVisible()}finally{await context.setOffline(false)}
+});
+test('unreadable local data is preserved until explicit replacement',async({page})=>{
+ const original='{unreadable ledger';
+ await page.addInitScript(value=>{if(localStorage.getItem('wayfarer:collection:v1')===null)localStorage.setItem('wayfarer:collection:v1',value)},original);
+ await page.goto('./');await expect(page.locator('#recovery-panel')).toBeVisible();await expect(page.locator('#status')).toContainText('could not be read');
+ await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#status')).toContainText('Unreadable save preserved');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(original);
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export unreadable save'}).click();const stream=await (await pending).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);expect(Buffer.concat(chunks).toString()).toBe(original);
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Start fresh ledger'}).click();await expect(page.locator('#recovery-panel')).toBeHidden();await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');
+});
+test('another tab cannot silently overwrite a newer local save',async({page,context})=>{
+ await create(page);const second=await context.newPage();await second.goto(page.url());await expect(second.locator('#hp')).toHaveText('11 / 11');
+ await page.getByRole('button',{name:'Take one damage'}).click();await expect(second.locator('#recovery-panel')).toBeVisible();await second.getByRole('button',{name:'Take one damage'}).click();
+ await expect(second.locator('#status')).toContainText('changed in another tab');expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters[0].character.hp)).toBe(10);
+ await second.getByRole('button',{name:'Reload saved ledger'}).click();await expect(second.locator('#hp')).toHaveText('10 / 11');await second.getByRole('button',{name:'Take one damage'}).click();await expect(second.locator('#hp')).toHaveText('9 / 11');await second.close();
+});
+test('storage quota failure exposes an unsaved collection and retry',async({page})=>{
+ await create(page);await page.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException('Full','QuotaExceededError')}});
+ await page.getByRole('button',{name:'Take one damage'}).click();await expect(page.locator('#hp')).toHaveText('10 / 11');await expect(page.locator('#recovery-panel')).toBeVisible();await expect(page.locator('#status')).toContainText('Storage unavailable');
+ await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem});await page.getByRole('button',{name:'Retry saving'}).click();await expect(page.locator('#recovery-panel')).toBeHidden();await page.reload();await expect(page.locator('#hp')).toHaveText('10 / 11');
+});
+test('mobile quick navigation, campaign roster and controls have no horizontal overflow',async({page})=>{
+ await page.setViewportSize({width:360,height:780});await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByRole('navigation',{name:'Ledger sections'}).getByRole('link',{name:'Campaigns'}).click();await expect(page.locator('#campaigns')).toBeInViewport();
+ await page.locator('#campaign-name').fill('Island');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

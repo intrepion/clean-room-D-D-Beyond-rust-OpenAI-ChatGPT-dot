@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 pub mod campaign;
 pub mod collection;
 pub mod combat;
+mod creature_names;
 pub mod library;
 pub mod origin;
 pub mod progression;
