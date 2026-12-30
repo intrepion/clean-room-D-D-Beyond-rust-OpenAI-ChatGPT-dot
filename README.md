@@ -1,3 +1,33 @@
 # Wayfarer Ledger
 
-Independent tabletop role-playing companion. Development begins in a feature branch.
+An independent tabletop role-playing companion with original code and visual identity, inspired by digital character builders. 5E compatible, using only the licensed SRD subset documented in [NOTICE](NOTICE.md).
+
+**[Open the web app](https://intrepion.github.io/clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/)** (GitHub Pages after the first feature PR merges).
+
+## First playable slice
+- Level-one Fighter, Rogue, Cleric and Wizard with user-entered final ability scores and descriptive ancestry/background.
+- Derived ability modifiers, saving throws, skill checks, passive perception, initiative and armor class.
+- Hit points, armor/shield and simple inventory.
+- d4 through d100, advantage/disadvantage, bounded roll history and unbiased browser-generated entropy.
+- Local auto-save, validated JSON import/export, responsive and offline-capable web shell.
+
+This is an early preview, not a complete rules implementation. Class features, spells, leveling, equipment restrictions, all species/background mechanics, multi-character management, campaigns and server sync are later milestones.
+
+## Run
+Use the pinned Rust stable toolchain and Node 26.15.1. Install Playwright Chromium if running the browser tests.
+
+```sh
+cargo test --locked --workspace
+cd web
+npm ci
+npm run build
+npm run preview
+```
+Use the localhost URL printed by Astro. No database, API key or account needed. Export backups before clearing browser storage.
+
+CLI:
+```sh
+echo '{"action":"roll","sides":20,"count":1,"bonus":2,"mode":"normal","entropy":[19]}' | cargo run --locked -p wayfarer-cli
+```
+
+See [architecture decisions](docs/architecture.md), [testing and benchmarks](docs/testing.md), and [rules attribution](NOTICE.md). Original software: MIT; attributed SRD material: CC BY 4.0.
