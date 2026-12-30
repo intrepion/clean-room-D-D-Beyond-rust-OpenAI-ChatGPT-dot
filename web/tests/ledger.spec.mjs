@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 async function create(page){
- await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');await expect(page.locator('#hp')).toHaveText('11 / 11');
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');await expect(page.locator('#hp')).toHaveText('11 / 11');await expect(page.locator('#status')).toHaveText('Saved on this device');
 }
 test('create, calculated class and ability stats, equipment and skill',async({page})=>{
  await create(page);await expect(page.locator('#mod-0')).toHaveText('+2');await expect(page.locator('#save-0')).toHaveText('+4');
@@ -89,4 +89,18 @@ test('class skill options and union with background skills remain accurate',asyn
  await page.locator('#class-training input[value="0"]').check();await page.getByRole('button',{name:'Apply class skills'}).click();await expect(page.locator('#status')).toContainText('required number');
  await page.locator('#class-training input[value="3"]').check();await page.getByRole('button',{name:'Apply class skills'}).click();await expect(page.locator('.skill').nth(0)).toBeChecked();await expect(page.locator('.skill').nth(3)).toBeDisabled();
  await page.reload();await expect(page.locator('.skill').nth(0)).toBeChecked();await page.getByRole('button',{name:'Clear class skills'}).click();await expect(page.locator('.skill').nth(0)).not.toBeChecked();
+});
+test('combat temp HP, manual death stabilization, recovery, conditions and coin purse',async({page})=>{
+ await create(page);await page.locator('#temp-hp').fill('3');await page.getByRole('button',{name:'Replace',exact:true}).click();await expect(page.locator('#combat-life')).toContainText('3 temporary HP');
+ await page.locator('#damage-amount').fill('5');await page.locator('#apply-damage').click();await expect(page.locator('#hp')).toHaveText('9 / 11');await expect(page.locator('#combat-life')).toContainText('0 temporary HP');
+ await page.locator('#damage-amount').fill('9');await page.locator('#apply-damage').click();await expect(page.locator('#combat-life')).toContainText('Unstable');await page.getByRole('button',{name:'Stabilize (GM)'}).click();await expect(page.locator('#combat-life')).toContainText('Stable');
+ await page.locator('#heal-amount').fill('2');await page.locator('#apply-heal').click();await expect(page.locator('#hp')).toHaveText('2 / 11');await page.locator('#hit-die-value').fill('4');await page.getByRole('button',{name:'Spend a Hit Die'}).click();await expect(page.locator('#hp')).toHaveText('7 / 11');await expect(page.locator('#hit-dice')).toContainText('0 / 1');
+ await page.locator('#exhaustion').selectOption('2');await page.getByText('Conditions (reference tracking)').click();await page.locator('.condition[value="poisoned"]').check();await page.locator('.coin').nth(3).fill('25');await page.getByRole('button',{name:'Update coins'}).click();
+ await page.reload();await expect(page.locator('#hp')).toHaveText('7 / 11');await expect(page.locator('.coin').nth(3)).toHaveValue('25');await expect(page.locator('.condition[value="poisoned"]')).toBeChecked();await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#hp')).toHaveText('11 / 11');await expect(page.locator('#exhaustion')).toHaveValue('1');await expect(page.locator('#hit-dice')).toContainText('1 / 1');
+});
+test('weapon catalog, typed attacks and real dice damage',async({page})=>{
+ await create(page);await expect(page.locator('#weapon option')).toHaveCount(38);await page.locator('#weapon').selectOption({label:'Longsword'});await page.locator('#weapon-versatile').check();await page.getByRole('button',{name:'Add attack'}).click();await expect(page.locator('#attack-list')).toContainText('Longsword · +4 to hit · 1d10+2 Slashing');
+ await page.getByRole('button',{name:'Roll damage Longsword'}).click();let text=await page.locator('#roll').textContent();expect(text).toMatch(/Longsword damage: \d+ → \d+/);
+ await page.getByRole('button',{name:'Critical damage Longsword'}).click();text=await page.locator('#roll').textContent();expect(text).toMatch(/Longsword critical: \d+, \d+ → \d+/);
+ await page.reload();await expect(page.locator('#attack-list')).toContainText('Longsword');await page.getByRole('button',{name:'Remove attack Longsword'}).click();await expect(page.locator('#attack-list')).toBeEmpty();
 });
