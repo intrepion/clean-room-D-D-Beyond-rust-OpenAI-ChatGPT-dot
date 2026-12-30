@@ -2,16 +2,17 @@
 
 An independent tabletop role-playing companion with original code and visual identity, inspired by digital character builders. 5E compatible, using only the licensed SRD subset documented in [NOTICE](NOTICE.md).
 
-**[Open the web app](https://intrepion.github.io/clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/)** (GitHub Pages after the first feature PR merges).
+**[Open the web app](https://intrepion.github.io/clean-room-D-D-Beyond-rust-OpenAI-ChatGPT-dot/)** (live v0.1 until the consolidated v0.10 PR merges).
 
-## First playable slice
+## Current feature branch: v0.2 character collection
 - Level-one Fighter, Rogue, Cleric and Wizard with user-entered final ability scores and descriptive ancestry/background.
 - Derived ability modifiers, saving throws, skill checks, passive perception, initiative and armor class.
 - Hit points, armor/shield and simple inventory.
 - d4 through d100, advantage/disadvantage, bounded roll history and unbiased browser-generated entropy.
 - Local auto-save, validated JSON import/export, responsive and offline-capable web shell.
+- Up to 20 independently saved characters, stable IDs, select/duplicate/delete, collection backups and automatic v0.1 migration.
 
-This is an early preview, not a complete rules implementation. Class features, spells, leveling, equipment restrictions, all species/background mechanics, multi-character management, campaigns and server sync are later milestones.
+This is an early preview, not a complete rules implementation. Class features, spells, leveling, equipment restrictions, all species/background mechanics, campaigns and server sync are later milestones.
 
 ## Run
 Use the pinned Rust stable toolchain and Node 26.15.1. Install Playwright Chromium if running the browser tests.

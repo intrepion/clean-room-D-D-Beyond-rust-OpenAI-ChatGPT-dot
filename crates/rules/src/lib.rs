@@ -1,7 +1,8 @@
 //! Original, deterministic level-one character calculations. SRD attribution in NOTICE.md.
 use serde::{Deserialize, Serialize};
 
-pub const MAX_DOCUMENT: usize = 64 * 1024;
+pub mod collection;
+pub const MAX_DOCUMENT: usize = 1024 * 1024;
 pub const ABILITIES: [&str; 6] = [
     "Strength",
     "Dexterity",
@@ -307,6 +308,10 @@ pub fn roll(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Collection {
+        collection: collection::Collection,
+        change: collection::Change,
+    },
     Create {
         name: String,
         class: Class,
@@ -358,6 +363,7 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    Collection { view: collection::CollectionView },
     Sheet { sheet: Sheet },
     Roll { roll: Roll },
     Error { error: String },
@@ -367,6 +373,9 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::Collection { collection, change } => Ok(Response::Collection {
+            view: collection.apply(change)?,
+        }),
         Command::Create {
             name,
             class,

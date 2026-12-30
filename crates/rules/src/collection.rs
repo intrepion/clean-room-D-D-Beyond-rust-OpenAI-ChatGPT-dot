@@ -1,0 +1,136 @@
+//! Versioned offline collection with stable identities and atomic validated commands.
+use crate::{Character, Error, Sheet};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub const MAX_CHARACTERS: usize = 20;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub id: u32,
+    pub character: Character,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Collection {
+    pub version: u8,
+    pub next_id: u32,
+    pub active: Option<u32>,
+    pub characters: Vec<Entry>,
+}
+impl Default for Collection {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            next_id: 1,
+            active: None,
+            characters: Vec::new(),
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CollectionView {
+    pub collection: Collection,
+    pub sheet: Option<Sheet>,
+}
+impl Collection {
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.version != 1 || self.next_id == 0 || self.characters.len() > MAX_CHARACTERS {
+            return Err(Error::Invalid(
+                "Invalid collection version, size or next ID",
+            ));
+        }
+        let mut seen = BTreeSet::new();
+        for e in &self.characters {
+            if e.id == 0 || e.id >= self.next_id || !seen.insert(e.id) {
+                return Err(Error::Invalid("Invalid or duplicate character ID"));
+            }
+            e.character.validate()?;
+        }
+        match self.active {
+            None if self.characters.is_empty() => Ok(()),
+            Some(id) if seen.contains(&id) => Ok(()),
+            _ => Err(Error::Invalid("Invalid active character")),
+        }
+    }
+    fn index(&self, id: u32) -> Result<usize, Error> {
+        self.characters
+            .iter()
+            .position(|e| e.id == id)
+            .ok_or(Error::Invalid("Unknown character ID"))
+    }
+    fn add(&mut self, character: Character) -> Result<(), Error> {
+        if self.characters.len() >= MAX_CHARACTERS {
+            return Err(Error::Invalid("Character collection is full"));
+        }
+        character.validate()?;
+        let id = self.next_id;
+        self.next_id = id
+            .checked_add(1)
+            .ok_or(Error::Invalid("Character ID space exhausted"))?;
+        self.characters.push(Entry { id, character });
+        self.active = Some(id);
+        Ok(())
+    }
+    pub fn apply(mut self, change: Change) -> Result<CollectionView, Error> {
+        self.validate()?;
+        match change {
+            Change::Inspect => (),
+            Change::Add { character } => self.add(character)?,
+            Change::Select { id } => {
+                self.index(id)?;
+                self.active = Some(id);
+            }
+            Change::Replace { id, character } => {
+                let index = self.index(id)?;
+                character.validate()?;
+                self.characters[index].character = character;
+            }
+            Change::Duplicate { id, name } => {
+                let mut character = self.characters[self.index(id)?].character.clone();
+                character.name = name;
+                self.add(character)?;
+            }
+            Change::Delete { id } => {
+                let index = self.index(id)?;
+                self.characters.remove(index);
+                if self.active == Some(id) {
+                    self.active = self
+                        .characters
+                        .get(index.min(self.characters.len().saturating_sub(1)))
+                        .map(|e| e.id);
+                }
+            }
+        }
+        Ok(self.view())
+    }
+    fn view(self) -> CollectionView {
+        // apply() validates before mutation; every operation preserves the active ID.
+        let sheet = self.active.map(|id| {
+            let character = self
+                .characters
+                .iter()
+                .find(|e| e.id == id)
+                .expect("active character invariant")
+                .character
+                .clone();
+            let derived = character.derived();
+            Sheet { character, derived }
+        });
+        CollectionView {
+            collection: self,
+            sheet,
+        }
+    }
+}
+#[derive(Debug, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Change {
+    Inspect,
+    Add { character: Character },
+    Select { id: u32 },
+    Replace { id: u32, character: Character },
+    Duplicate { id: u32, name: String },
+    Delete { id: u32 },
+}
