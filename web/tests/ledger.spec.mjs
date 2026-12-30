@@ -2394,3 +2394,25 @@ test('readiness links focus the actual accessible controls without changing save
  await page.getByRole('button',{name:'Open Spellcasting',exact:true}).click();await expect(page.locator('#spell-search')).toBeFocused();expect(await read()).toEqual(two);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
+
+test('guided new-character review is native, exact, cancelable and commits only a freshly reviewed independent sheet',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ const panel=page.locator('#new-character-review'),result=page.locator('#draft-review-result'),review=page.locator('#draft-review-button'),commit=page.locator('#draft-create'),read=()=>page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await panel.locator('summary').click();await expect(commit).toBeDisabled();const empty=await read();
+ await review.click();await expect(result).toContainText('Mira Thorn');await expect(result).toContainText('HP 11/11');await expect(commit).toBeEnabled();expect(await read()).toBe(empty);
+ await page.locator('#draft-cancel').click();await expect(result).toBeEmpty();await expect(commit).toBeDisabled();expect(await read()).toBe(empty);
+ await page.locator('#ability-mode').selectOption('standard_array');await page.locator('.ability').first().fill('18');await review.click();await expect(commit).toBeDisabled();expect(await read()).toBe(empty);
+ await page.locator('.ability').first().fill('15');await page.locator('#ability-mode').selectOption('manual');await review.click();await expect(commit).toBeEnabled();
+ await page.locator('#name').fill('Sable');await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Sable');await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
+ await context.setOffline(true);await page.reload();await panel.locator('summary').click();await expect(commit).toBeDisabled();await expect(result).toBeEmpty();expect(await read()).toBe(empty);
+ await page.locator('#name').fill('Sable');await review.click();await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Sable');await expect(commit).toBeDisabled();
+ const one=JSON.parse(await read());expect(one.characters).toHaveLength(1);
+ await page.locator('#name').fill('Neri');await page.locator('#class').selectOption('cleric');await review.click();await expect(result).toContainText('Neri · cleric');expect(JSON.parse(await read())).toEqual(one);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Neri');
+ const two=JSON.parse(await read());expect(two.characters).toHaveLength(2);expect(two.characters[0]).toEqual(one.characters[0]);await expect(commit).toBeDisabled();
+ await context.setOffline(false);
+});
+test('new-character review cannot bypass another tab’s newer saved collection',async({page,context})=>{
+ await create(page);await page.locator('#new-character-review summary').click();await page.locator('#name').fill('New draft');await page.locator('#draft-review-button').click();await expect(page.locator('#draft-create')).toBeEnabled();
+ const other=await context.newPage();await other.goto('./');await expect(other.locator('#status')).toHaveText('Saved ledger restored');await other.getByRole('button',{name:'Take one damage'}).click();await expect(other.locator('#hp')).toHaveText('10 / 11');
+ const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));await page.locator('#draft-create').click();await expect(page.locator('#status')).toContainText('Reload before editing');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);expect(JSON.parse(saved).characters).toHaveLength(1);await other.close();
+});

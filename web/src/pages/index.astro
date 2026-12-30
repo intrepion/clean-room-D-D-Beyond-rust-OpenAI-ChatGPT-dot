@@ -37,7 +37,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div class="two"><label>Class<select id="class">{["Barbarian","Bard","Cleric","Druid","Fighter","Monk","Paladin","Ranger","Rogue","Sorcerer","Warlock","Wizard"].map(name=><option value={name.toLowerCase()} selected={name==="Fighter"}>{name}</option>)}</select></label><label>Level<input id="current-level" readonly value="1" /></label></div>
 <div class="two"><label>Ancestry<input id="ancestry" value="Human" required maxlength="80"/></label><label>Background<input id="background" value="Wanderer" required maxlength="80"/></label></div>
 <fieldset><legend>Ability scores</legend><label>Generation method<select id="ability-mode"><option value="manual">Manual final scores</option><option value="standard_array">Standard array (before adjustments)</option><option value="point_buy">Point buy (before adjustments)</option></select></label><button id="standard-scores" type="button">Fill standard array</button> <button id="point-scores" type="button">Start point buy</button><p id="ability-budget" class="helper" aria-live="polite"></p><p class="helper">Enter final scores after adjustments, or use the guided origin form below to allocate background bonuses. Equipment and special features can be adjudicated manually.</p><div class="abilities">{abilities.map((a,i)=><label><span>{a}</span><input class="ability" type="number" min="3" max="20" required value={[15,14,13,12,10,8][i]}/></label>)}</div></fieldset>
-<button class="primary" id="save-character" type="submit">Create character</button><button id="save-new" type="submit" hidden>Save as new</button>
+<button class="primary" id="save-character" type="submit">Create character</button><button id="save-new" type="submit" hidden>Save as new</button><details id="new-character-review"><summary>Guided new character review</summary><p class="helper">Preview these identity and ability choices with the actual rules engine before creating an independent character. Your existing saved sheet is not edited. The manual Create / Update buttons above are unchanged.</p><button type="button" id="draft-review-button">Review new character</button><pre id="draft-review-result" aria-label="New character preview" class="creature-stats" role="status"></pre><button type="button" id="draft-create" disabled>Create reviewed character</button> <button type="button" id="draft-cancel" disabled>Cancel review</button></details>
 </form></article>
 <article data-view="builder" class="card" id="character-readiness"><h2><span>Character readiness</span></h2><p class="helper">Review what is recorded on this saved character. This is guidance, not a rules approval or a requirement to fill optional fields.</p><p id="readiness-empty" class="helper">Create or select a character first.</p><ul id="readiness-list"></ul></article><article data-view="builder" class="card"><h2><span>Guided character origins</span></h2><p class="helper">Choose a species and background from the SRD. Apply the background bonuses to explicit base scores, not to scores that already include them. Species and feat entries are reference notes unless a calculated trait is shown.</p><form id="origin-form"><div class="two"><label>Species<select id="species">{species.map(x=><option value={x.toLowerCase()} selected={x==='Human'}>{x}</option>)}</select></label><label>Size<select id="size"><option value="medium">Medium</option><option value="small">Small</option></select></label><label>Elf lineage<select id="lineage"><option value="">Not an elf</option><option value="drow">Drow</option><option value="high">High Elf</option><option value="wood">Wood Elf</option></select></label><label>SRD background<select id="origin-background">{backgrounds.map(x=><option value={x.toLowerCase()}>{x}</option>)}</select></label></div>
 <div class="two"><label>Additional language 1<select id="language1">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Dwarvish'}>{x}</option>)}</select></label><label>Additional language 2<select id="language2">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Elvish'}>{x}</option>)}</select></label></div>
@@ -141,6 +141,7 @@ import {groupAttackReview,groupAttackDamagePlan,groupAttackJournalPlan} from '..
 import {encounterHealthReview,snapshotHpPlan,snapshotHpReceipt,snapshotHpUndoPlan} from '../lib/encounter-health.mjs';
 import {encounterStatusReview,encounterStatusExport} from '../lib/encounter-summary.mjs';
 import {characterReadiness} from '../lib/character-readiness.mjs';
+import {previewNewCharacter,reviewedNewCharacter} from '../lib/new-character-review.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
@@ -2431,6 +2432,7 @@ function collectionRequest(change:Record<string,unknown>,source=collection):View
  const result=request({action:'collection',collection:source,change});if(result.kind!=='collection')throw new Error('Invalid collection response');return result.view;
 }
 function renderCollection(view:View,sync=true){
+ clearCharacterDraft();
  collection=view.collection;renderPlayerSheet(view.sheet);$('ledger-summary').textContent=collection.characters.length+'/20 characters · '+collection.campaigns.campaigns.length+'/10 campaigns · '+collection.library.bookmarks.length+' bookmarks';renderLibrary();renderCampaigns();const roster=$('roster') as unknown as HTMLSelectElement;
  roster.replaceChildren();if(!collection.characters.length){const empty=document.createElement('option');empty.value='';empty.textContent='No characters yet';roster.append(empty);}
  for(const entry of collection.characters){const option=document.createElement('option');option.value=String(entry.id);option.textContent=entry.character.name+' · '+entry.character.class;roster.append(option);}
@@ -2498,7 +2500,28 @@ async function init(){
   }
  }catch(e){status(e instanceof Error?e.message:'Rules engine unavailable')}
 }
-$('identity').addEventListener('submit',e=>{e.preventDefault();if(!checkBudget())return;const data={name:$('name').value,class:$('class').value,ancestry:$('ancestry').value,background:$('background').value,scores:Array.from(document.querySelectorAll<HTMLInputElement>('.ability'),el=>Number(el.value))};const add=(e as SubmitEvent).submitter?.id==='save-new';apply(sheet&&!add?{action:'update',character:sheet.character,...data}:{action:'create',...data},true,add)});
+function identityInputs(){return {name:$('name').value,class:$('class').value,ancestry:$('ancestry').value,background:$('background').value,scores:readScores()}}
+let characterDraft:ReturnType<typeof previewNewCharacter>|null=null;
+function clearCharacterDraft(){
+ characterDraft=null;$('draft-review-result').textContent='';$('draft-create').disabled=true;$('draft-cancel').disabled=true;
+}
+$('identity').addEventListener('input',clearCharacterDraft);
+$('identity').addEventListener('change',clearCharacterDraft);
+$('draft-cancel').addEventListener('click',clearCharacterDraft);
+$('draft-review-button').addEventListener('click',()=>{
+ clearCharacterDraft();
+ try{
+  characterDraft=previewNewCharacter(identityInputs(),$('ability-mode').value,collection,request);
+  $('draft-review-result').textContent=characterDraft.text;$('draft-create').disabled=false;$('draft-cancel').disabled=false;
+ }catch(e){$('draft-review-result').textContent=e instanceof Error?e.message:'Unable to review character'}
+});
+$('draft-create').addEventListener('click',()=>{
+ const candidate=reviewedNewCharacter(characterDraft,identityInputs(),$('ability-mode').value,collection);
+ clearCharacterDraft();
+ if(!candidate){status('Review the new character again before creating it.');return}
+ try{save(candidate,true,true)}catch(e){status(e instanceof Error?e.message:'Unable to create reviewed character')}
+});
+$('identity').addEventListener('submit',e=>{e.preventDefault();if(!checkBudget())return;const data=identityInputs();const add=(e as SubmitEvent).submitter?.id==='save-new';apply(sheet&&!add?{action:'update',character:sheet.character,...data}:{action:'create',...data},true,add)});
 function changeCollection(change:Record<string,unknown>){try{store(collectionRequest(change))}catch(e){status(e instanceof Error?e.message:'Collection update failed')}}
 $('roster').addEventListener('change',()=>changeCollection({operation:'select',id:Number($('roster').value)}));
 $('duplicate').addEventListener('click',()=>{if(sheet&&collection.active!==null)changeCollection({operation:'duplicate',id:collection.active,name:Array.from(sheet.character.name).slice(0,73).join('')+' (copy)'})});

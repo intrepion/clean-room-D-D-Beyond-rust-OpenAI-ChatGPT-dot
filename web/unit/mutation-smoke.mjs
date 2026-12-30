@@ -4,7 +4,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['character-readiness',[
+const groups=[['new-character-review',[
+ ['draft binds exact identity and scope','JSON.stringify([data,mode,scope])','JSON.stringify([data,mode])'],
+ ['draft binds exact selected method','JSON.stringify([data,mode,scope])','JSON.stringify([data,scope])'],
+ ['draft binds identity scores','JSON.stringify([data,mode,scope])','JSON.stringify([mode,scope])'],
+ ['draft requires native budget',"if(mode!=='manual')",'if(false)'],
+ ['draft validates budget kind',"budget.kind!=='budget'",'false'],
+ ['draft validates sheet kind',"result.kind!=='sheet'",'false'],
+ ['draft requires fresh review','review.signature===signature(data,mode,scope)','true'],
+]],['character-readiness',[
  ['readiness respects manual origin',"d.origin?'recorded':'manual'","'recorded'"],
  ['readiness compares guided knowledge count','training===d.class_skill_count','training>0'],
  ['readiness distinguishes manual skills',"manual?'manual':'review'","'review'"],
