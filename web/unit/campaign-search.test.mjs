@@ -49,3 +49,9 @@ test('resolves linked locations, factions, quests and encounters without changin
  assert.deepEqual(find('night guard',[c]).map(r=>[r.kind,r.id]),[['session',13],['encounter',14]]);
  assert.equal(find('DUSK',[c])[0].id,13);
 });
+
+test('finds a planned scene by saved notes and encounter link in its session',()=>{
+ const c=structuredClone(base);c.sessions[0].scenes=[{id:32,profile:{title:'Harbor parley',minutes:20,notes:'Ask about the old ferry',encounter:14}}];
+ assert.deepEqual(find('harbor parley',[c]).map(r=>r.id),[13]);assert.equal(find('old ferry',[c])[0].kind,'session');
+ assert.equal(find('gate',[c]).some(r=>r.kind==='session'),true);
+});

@@ -1262,3 +1262,134 @@ fn archive_reopen_preserves_full_campaign_history_and_independent_backups() {
             .is_none()
     );
 }
+
+#[test]
+fn session_plans_reorder_link_complete_and_copy_without_changing_play_history() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let session = original.campaigns.campaigns[0].sessions[0].id;
+    let encounter = original.campaigns.campaigns[0].encounters[0].id;
+    let change =
+        |c: &Collection, v: Value| try_change(c, json!({"operation":"campaign","change":v}));
+    let set = |id: Option<u32>, title: &str, minutes: u16, notes: &str, link: Option<u32>| json!({"operation":"set_scene","campaign":1,"session":session,"id":id,"profile":{"title":title,"minutes":minutes,"notes":notes,"encounter":link}});
+    let first = original.campaigns.next_id;
+    let a = change(
+        &original,
+        set(None, "Meet Bera", 1, "Discuss the rope", None),
+    )
+    .unwrap();
+    let b = change(
+        &a,
+        set(None, "Cross the gate", 240, "A long scene", Some(encounter)),
+    )
+    .unwrap();
+    let second = first + 1;
+    let order = |c: &Collection| {
+        serde_json::to_value(&c.campaigns.campaigns[0].sessions[0]).unwrap()["scenes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&b), [u64::from(first), u64::from(second)]);
+    let move_scene = |id, earlier| json!({"operation":"move_scene","campaign":1,"session":session,"id":id,"earlier":earlier});
+    assert!(change(&b, move_scene(first, true)).is_err());
+    assert!(change(&b, move_scene(second, false)).is_err());
+    let moved = change(&b, move_scene(second, true)).unwrap();
+    assert_eq!(order(&moved), [u64::from(second), u64::from(first)]);
+    assert_eq!(change(&moved, move_scene(second, false)).unwrap(), b);
+    assert!(change(&b, move_scene(0, true)).is_err());
+    let done = |id, done| json!({"operation":"set_scene_done","campaign":1,"session":session,"id":id,"done":done});
+    let marked = change(&moved, done(second, true)).unwrap();
+    assert_eq!(change(&marked, done(second, false)).unwrap(), moved);
+    assert!(change(&marked, done(0, true)).is_err());
+    let edited = change(
+        &marked,
+        set(
+            Some(second),
+            "Gate negotiation",
+            45,
+            "Updated",
+            Some(encounter),
+        ),
+    )
+    .unwrap();
+    let plan = serde_json::to_value(&edited.campaigns.campaigns[0].sessions[0]).unwrap();
+    assert_eq!(plan["scenes"][0]["done"], true);
+    assert_eq!(plan["scenes"][0]["profile"]["minutes"], 45);
+    assert_eq!(edited.characters, original.characters);
+    assert_eq!(
+        edited.campaigns.campaigns[0].encounters,
+        original.campaigns.campaigns[0].encounters
+    );
+    assert_eq!(
+        edited.campaigns.campaigns[0].sessions[0].events,
+        original.campaigns.campaigns[0].sessions[0].events
+    );
+    assert_eq!(
+        edited.campaigns.campaigns[0].sessions[1],
+        original.campaigns.campaigns[0].sessions[1]
+    );
+    for bad in [
+        set(None, "", 10, "", None),
+        set(None, "A", 0, "", None),
+        set(None, "A", 241, "", None),
+        set(None, "A", 10, &"x".repeat(1201), None),
+        set(None, "A", 10, "", Some(0)),
+        set(Some(0), "A", 10, "", None),
+    ] {
+        assert!(change(&edited, bad).is_err());
+    }
+    let mut wrong = set(None, "A", 10, "", None);
+    wrong["session"] = json!(0);
+    assert!(change(&edited, wrong).is_err());
+    let mut full = edited.clone();
+    for n in 2..20 {
+        full = change(&full, set(None, &format!("Scene {n}"), 10, "", None)).unwrap();
+    }
+    assert!(change(&full, set(None, "21st", 10, "", None)).is_err());
+    let mut duplicate = serde_json::to_value(&edited).unwrap();
+    duplicate["campaigns"]["campaigns"][0]["sessions"][0]["scenes"][1]["id"] = json!(second);
+    assert!(
+        serde_json::from_value::<Collection>(duplicate)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    let restored: Collection =
+        serde_json::from_value(serde_json::to_value(&edited).unwrap()).unwrap();
+    assert_eq!(restored, edited);
+    let imported = original
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(restored),
+        })
+        .unwrap()
+        .collection;
+    let copy = &imported.campaigns.campaigns[1];
+    let planned = serde_json::to_value(&copy.sessions[0]).unwrap();
+    assert_ne!(planned["scenes"][0]["id"], second);
+    assert_eq!(
+        planned["scenes"][0]["profile"]["encounter"],
+        copy.encounters[0].id
+    );
+    assert_eq!(planned["scenes"][1]["profile"]["encounter"], Value::Null);
+    assert_eq!(planned["scenes"][0]["done"], true);
+    let deleted_encounter = change(
+        &edited,
+        json!({"operation":"delete_encounter","campaign":1,"id":encounter}),
+    )
+    .unwrap();
+    let after =
+        serde_json::to_value(&deleted_encounter.campaigns.campaigns[0].sessions[0]).unwrap();
+    assert_eq!(after["scenes"][0]["profile"]["encounter"], Value::Null);
+    assert_eq!(after["scenes"][0]["profile"]["title"], "Gate negotiation");
+    let delete = |id| json!({"operation":"delete_scene","campaign":1,"session":session,"id":id});
+    assert!(change(&edited, delete(0)).is_err());
+    assert_eq!(
+        order(&change(&edited, delete(second)).unwrap()),
+        [u64::from(first)]
+    );
+}

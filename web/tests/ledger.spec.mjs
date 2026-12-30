@@ -1266,3 +1266,37 @@ test('private campaign dashboard finds duplicate records across archives and jum
   expect(await read()).toEqual(before);
  }finally{await context.setOffline(false)}
 });
+
+test('private session planner orders scenes, estimates pacing, links encounters and survives offline',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await context.setOffline(true);try{
+  await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  const before=await read(),c=before.campaigns.campaigns[0],enc=c.encounters[0],session=c.sessions[0];
+  await expect(page.locator('#planner-session')).toBeVisible();
+  const add=async(title,minutes,link='')=>{await page.locator('#scene-title').fill(title);await page.locator('#scene-minutes').fill(String(minutes));await page.locator('#scene-encounter').selectOption(link);await page.locator('#scene-save').click()};
+  await add('Meet the keeper',15);await add('Negotiate the crossing',45,String(enc.id));
+  await expect(page.locator('#planner-duration')).toHaveText('2 scenes · 60 min planned · 60 min remaining');
+  await page.getByRole('button',{name:'Move Negotiate the crossing earlier',exact:true}).click();
+  await expect(page.locator('#scene-list article').first()).toContainText('Negotiate the crossing');
+  await expect(page.getByRole('button',{name:'Move Negotiate the crossing earlier',exact:true})).toBeDisabled();
+  await page.getByRole('checkbox',{name:'Complete Negotiate the crossing',exact:true}).check();
+  await expect(page.locator('#planner-duration')).toHaveText('2 scenes · 60 min planned · 15 min remaining');
+  await page.getByRole('button',{name:'Edit scene Negotiate the crossing',exact:true}).click();await page.locator('#scene-minutes').fill('30');await page.locator('#scene-save').click();
+  await expect(page.locator('#planner-duration')).toHaveText('2 scenes · 45 min planned · 15 min remaining');
+  await page.getByRole('button',{name:'Open linked encounter Silt Gate watch',exact:true}).click();await expect(page.locator('#encounter-select')).toHaveValue(String(enc.id));
+  await page.locator('#planner-session').selectOption(String(c.sessions[1].id));await expect(page.locator('#planner-duration')).toHaveText('0 scenes · 0 min planned · 0 min remaining');
+  await add('Evening recap',10);await page.locator('#planner-session').selectOption(String(session.id));
+  await expect(page.locator('#planner-duration')).toHaveText('2 scenes · 45 min planned · 15 min remaining');
+  const saved=await read();expect(saved.characters).toEqual(before.characters);expect(saved.campaigns.campaigns[0].encounters).toEqual(c.encounters);expect(saved.campaigns.campaigns[0].sessions[0].events).toEqual(session.events);
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#planner-duration')).toHaveText('2 scenes · 45 min planned · 15 min remaining');
+  const download=page.waitForEvent('download');await page.locator('#export-campaign').click();const stream=await(await download).createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
+  page.once('dialog',d=>d.accept());await page.locator('#import-campaign').setInputFiles({name:'scene-plan.json',mimeType:'application/json',buffer:Buffer.concat(chunks)});
+  await expect(page.locator('#planner-duration')).toHaveText('2 scenes · 45 min planned · 15 min remaining');
+  const copied=await read(),copy=copied.campaigns.campaigns[1];expect(copy.sessions[0].scenes[0].id).not.toBe(saved.campaigns.campaigns[0].sessions[0].scenes[0].id);expect(copy.sessions[0].scenes[0].profile.encounter).toBe(copy.encounters[0].id);
+  page.once('dialog',d=>d.accept());await page.locator('#encounter-delete').click();await expect(page.getByRole('button',{name:'Open linked encounter Silt Gate watch',exact:true})).toHaveCount(0);
+  expect((await read()).campaigns.campaigns[1].sessions[0].scenes[0].profile.encounter).toBeNull();
+  expect((await read()).campaigns.campaigns[0]).toEqual(saved.campaigns.campaigns[0]);
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete scene Meet the keeper',exact:true}).click();await expect(page.locator('#planner-duration')).toHaveText('1 scene · 30 min planned · 0 min remaining');
+ }finally{await context.setOffline(false)}
+});

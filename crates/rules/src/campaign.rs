@@ -198,6 +198,23 @@ pub struct Session {
     pub notes: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<TimelineEvent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenes: Vec<Scene>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scene {
+    pub id: u32,
+    pub profile: SceneProfile,
+    pub done: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SceneProfile {
+    pub title: String,
+    pub minutes: u16,
+    pub notes: String,
+    pub encounter: Option<u32>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -547,8 +564,21 @@ impl Campaigns {
                     || !crate::text_ok(&session.title, 80)
                     || !notes_ok(&session.notes, 1200)
                     || session.events.len() > 20
+                    || session.scenes.len() > 20
                 {
                     return Err(Error::Invalid("Invalid session entry"));
+                }
+                for scene in &session.scenes {
+                    let p = &scene.profile;
+                    if !id(scene.id)
+                        || !crate::text_ok(&p.title, 80)
+                        || !(1..=240).contains(&p.minutes)
+                        || !notes_ok(&p.notes, 1200)
+                        || p.encounter
+                            .is_some_and(|id| !c.encounters.iter().any(|e| e.id == id))
+                    {
+                        return Err(Error::Invalid("Invalid planned scene"));
+                    }
                 }
                 for event in &session.events {
                     let p = &event.profile;
@@ -811,6 +841,9 @@ impl Campaigns {
             for e in &mut s.events {
                 assign(&mut e.id)?;
             }
+            for scene in &mut s.scenes {
+                assign(&mut scene.id)?;
+            }
         }
         let remap = |link: &mut Option<u32>| {
             *link = link.map(|old| ids[&old]);
@@ -842,6 +875,9 @@ impl Campaigns {
             for e in &mut s.events {
                 remap(&mut e.profile.quest);
                 remap(&mut e.profile.encounter);
+            }
+            for scene in &mut s.scenes {
+                remap(&mut scene.profile.encounter);
             }
         }
         self.campaigns.push(c);
@@ -1231,6 +1267,73 @@ impl Campaigns {
                     }
                 }
             }
+            Change::SetScene {
+                campaign,
+                session,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    next.session(campaign, session)?
+                        .scenes
+                        .iter_mut()
+                        .find(|s| s.id == id)
+                        .ok_or(Error::Invalid("Unknown planned scene"))?
+                        .profile = profile;
+                } else {
+                    let id = next.allocate()?;
+                    next.session(campaign, session)?.scenes.push(Scene {
+                        id,
+                        profile,
+                        done: false,
+                    });
+                }
+            }
+            Change::SetSceneDone {
+                campaign,
+                session,
+                id,
+                done,
+            } => {
+                next.session(campaign, session)?
+                    .scenes
+                    .iter_mut()
+                    .find(|s| s.id == id)
+                    .ok_or(Error::Invalid("Unknown planned scene"))?
+                    .done = done;
+            }
+            Change::MoveScene {
+                campaign,
+                session,
+                id,
+                earlier,
+            } => {
+                let scenes = &mut next.session(campaign, session)?.scenes;
+                let index = scenes
+                    .iter()
+                    .position(|s| s.id == id)
+                    .ok_or(Error::Invalid("Unknown planned scene"))?;
+                let other = if earlier {
+                    index.checked_sub(1)
+                } else {
+                    Some(index + 1)
+                }
+                .filter(|&i| i < scenes.len())
+                .ok_or(Error::Invalid("Scene is already at the edge of the plan"))?;
+                scenes.swap(index, other);
+            }
+            Change::DeleteScene {
+                campaign,
+                session,
+                id,
+            } => {
+                let scenes = &mut next.session(campaign, session)?.scenes;
+                let index = scenes
+                    .iter()
+                    .position(|s| s.id == id)
+                    .ok_or(Error::Invalid("Unknown planned scene"))?;
+                scenes.remove(index);
+            }
             Change::SetEvent {
                 campaign,
                 session,
@@ -1278,6 +1381,7 @@ impl Campaigns {
                     title,
                     notes,
                     events: Vec::new(),
+                    scenes: Vec::new(),
                 });
                 c.sessions
                     .sort_by(|a, b| session_order(a).cmp(&session_order(b)));
@@ -1407,6 +1511,11 @@ impl Campaigns {
                 for event in c.sessions.iter_mut().flat_map(|s| &mut s.events) {
                     if event.profile.encounter == Some(id) {
                         event.profile.encounter = None;
+                    }
+                }
+                for scene in c.sessions.iter_mut().flat_map(|s| &mut s.scenes) {
+                    if scene.profile.encounter == Some(id) {
+                        scene.profile.encounter = None;
                     }
                 }
             }
@@ -1798,6 +1907,29 @@ pub enum Change {
     },
     RemovePartyMember {
         campaign: u32,
+        id: u32,
+    },
+    SetScene {
+        campaign: u32,
+        session: u32,
+        id: Option<u32>,
+        profile: SceneProfile,
+    },
+    SetSceneDone {
+        campaign: u32,
+        session: u32,
+        id: u32,
+        done: bool,
+    },
+    MoveScene {
+        campaign: u32,
+        session: u32,
+        id: u32,
+        earlier: bool,
+    },
+    DeleteScene {
+        campaign: u32,
+        session: u32,
         id: u32,
     },
     SetEvent {

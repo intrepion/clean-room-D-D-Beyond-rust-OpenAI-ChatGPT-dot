@@ -2,6 +2,11 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","scene duration upper limit","!(1..=240).contains(&p.minutes)","!(1..=241).contains(&p.minutes)"),
+ ("campaign.rs","scene order movement","scenes.swap(index, other);","scenes.swap(index, index); let _ = other;"),
+ ("campaign.rs","private imports remap scene IDs","assign(&mut scene.id)?;","let _ = scene.id;"),
+ ("campaign.rs","private imports remap scene encounter","remap(&mut scene.profile.encounter);","let _ = scene.profile.encounter;"),
+ ("campaign.rs","removed encounter unlinks planned scene","scene.profile.encounter = None;","scene.profile.encounter = Some(id);"),
  ("campaign.rs","campaign archive follows the explicit requested state","next.campaign(id)?.archived = archived;","next.campaign(id)?.archived = !archived;"),
  ("maps.rs","fog projection never exposes concealed terrain","if self.hidden(i) { 4 } else { tile }","if self.hidden(i) { tile } else { tile }"),
  ("maps.rs","player tokens require explicit sharing","t.shared\n                    &&","!t.shared\n                    &&"),

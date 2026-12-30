@@ -11,6 +11,7 @@ const groups=[['campaign-search',[
  ['report archived campaign identity','archived:Boolean(c.archived)','archived:false'],
  ['resolve linked NPC location','worldNames.get(p.location_id)','undefined'],
  ['resolve linked session quest','questNames.get(e.profile.quest)','undefined'],
+ ['find planned scene title','scene.profile.title','undefined'],
 ]],['spell-resolution',[
  ['cantrip threshold','level>=5','level>=6'],
  ['critical dice multiplier',"outcome==='critical'?2:1","outcome==='critical'?1:1"],
