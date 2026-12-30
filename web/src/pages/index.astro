@@ -3131,4 +3131,7 @@ body[data-workspace="player"] #application{display:none!important}
 /* File pickers need their own row instead of shrinking beside export buttons. */
 @media(max-width:460px){.roster-row>.import{flex:1 1 100%;margin:0;min-width:0;overflow-wrap:anywhere}.roster-row>.import input{min-width:0;max-width:100%}}
 @media(max-width:500px){html{scroll-padding-top:154px}.workspace-controls{gap:4px;padding-inline:10px}.workspace-controls button{flex:1;min-width:0;padding-inline:5px}.workspace-controls .helper{flex-basis:100%;margin:0}.nav-inner{padding-block:5px}}
-#readiness-list li{display:block;overflow-wrap:anywhere;line-height:1.45;font-size:.9rem}.readiness-jump{display:block;margin-top:6px;min-height:42px}</style></body></html>
+#readiness-list li,#table-readiness-list li,#session-handoff-rows li,#session-handoff-encounters li{display:block;overflow-wrap:anywhere;line-height:1.45;font-size:.9rem}
+.readiness-jump{display:block;margin-top:6px;min-height:42px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+footer{overflow-wrap:anywhere}
+@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}.layout>div{min-width:0}}</style></body></html>

@@ -11,7 +11,7 @@ def boot(db, player=False):
     env.update(WAYFARER_TOKEN=token,WAYFARER_DB=str(db),WAYFARER_PORT='0')
     if player:
         env.update(WAYFARER_PLAYER_TOKEN=player_token,WAYFARER_PLAYER_CAMPAIGN='1',WAYFARER_PLAYER_CHARACTER='1',WAYFARER_PLAYER_MAP='3')
-    process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8')
     lines = queue.Queue()
     threading.Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True).start()
     try:
@@ -233,7 +233,7 @@ def concurrent_requests(*requests):
 
 with tempfile.TemporaryDirectory(prefix='reedwater-contention-') as temp:
     db = pathlib.Path(temp) / 'ledger.sqlite3'
-    collection = json.loads((root / 'crates/rules/tests/fixtures/reedwater-campaign.json').read_text())['collection']
+    collection = json.loads((root / 'crates/rules/tests/fixtures/reedwater-campaign.json').read_text(encoding='utf-8'))['collection']
     original = collection['campaigns']['campaigns'][0]
     original_encounters = original['encounters']
     process, url = boot(db)

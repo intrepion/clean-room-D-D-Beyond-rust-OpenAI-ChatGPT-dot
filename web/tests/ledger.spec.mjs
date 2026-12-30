@@ -205,6 +205,11 @@ test('mobile quick navigation, campaign roster and controls have no horizontal o
  for(const width of [360,320]){
   await page.setViewportSize({width,height:780});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  // Larger fallback-font metrics exposed a wrapping regression on hosted
+  // Chromium. Exercise both ordinary and enlarged text at narrow widths.
+  const larger=await page.addStyleTag({content:':root{font-family:monospace;font-size:18px}'});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  await larger.evaluate(el=>el.remove());
   const select=page.locator('#import-campaign');await expect(select).toBeVisible();
   expect(await select.evaluate(el=>el.getBoundingClientRect().width>100)).toBeTruthy();
  }
@@ -1241,7 +1246,10 @@ test('private campaign dashboard finds duplicate records across archives and jum
   await expect(page.getByRole('button',{name:'NPC · Bera Knot · Winter crossing (archived)',exact:true})).toHaveCount(0);
   await page.locator('#campaign-filter').selectOption('all');
   await expect(page.locator('#campaign-dashboard-summary')).toContainText('2 campaigns · 6 NPCs · 4 quests · 4 sessions · 2 encounters');
-  await page.setViewportSize({width:320,height:780});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.setViewportSize({width:900,height:850});
+  await page.setViewportSize({width:320,height:780});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  const larger=await page.addStyleTag({content:':root{font-family:monospace;font-size:18px}'});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  await larger.evaluate(el=>el.remove());await page.setViewportSize({width:900,height:850});
   await page.getByRole('button',{name:'NPC · Bera Knot · Winter crossing (archived)',exact:true}).click();
   await expect(page.locator('#campaign-select')).toHaveValue(String(archived.id));
   await expect(page.locator('#campaign-record-npc-'+archived.npcs[0].id)).toBeFocused();
