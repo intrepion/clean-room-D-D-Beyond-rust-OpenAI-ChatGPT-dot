@@ -333,3 +333,197 @@ fn advancement_transport_preview_and_rejection() {
     );
     assert_eq!(undo["sheet"]["character"]["scores"][0], 14);
 }
+
+#[test]
+fn multiclass_primary_abilities_and_atomic_level_allocation() {
+    use wayfarer_rules::progression::{
+        AdvancementChange, ClassLevel, FeatChoice, allocate, apply_choice, qualifies,
+    };
+    let p = |level| Progression {
+        level,
+        experience: 6500,
+    };
+    let a = |class, level| ClassLevel { class, level };
+    for (class, _, _) in ALL {
+        assert!(qualifies(class, [13; 6]));
+        assert!(!qualifies(class, [12; 6]));
+    }
+    assert!(qualifies(Class::Fighter, [12, 13, 12, 12, 12, 12]));
+    assert!(!qualifies(Class::Monk, [12, 13, 12, 12, 12, 12]));
+    assert!(!qualifies(Class::Paladin, [13, 12, 12, 12, 12, 12]));
+    let mut c = character(Class::Fighter);
+    c.set_progression(p(4)).unwrap();
+    apply_choice(
+        &mut c,
+        AdvancementChange::Select {
+            level: 4,
+            choice: FeatChoice::Asi {
+                bonuses: [2, 0, 0, 0, 0, 0],
+            },
+        },
+    )
+    .unwrap();
+    let original = c.clone();
+    for secondary in [
+        vec![a(Class::Wizard, 0)],
+        vec![a(Class::Fighter, 1)],
+        vec![a(Class::Wizard, 1), a(Class::Wizard, 1)],
+        vec![a(Class::Wizard, 5)],
+        vec![a(Class::Wizard, 1); 12],
+    ] {
+        assert!(allocate(&mut c, p(5), secondary).is_err());
+        assert_eq!(c, original);
+    }
+    assert!(allocate(&mut c, p(5), vec![a(Class::Wizard, 2)]).is_err());
+    assert_eq!(c, original);
+    c.scores[3] = 12;
+    let old = c.clone();
+    assert!(allocate(&mut c, p(5), vec![a(Class::Wizard, 1)]).is_err());
+    assert_eq!(c, old);
+    c.scores[3] = 14;
+    c.scores[0] = 12;
+    c.scores[1] = 12;
+    assert!(allocate(&mut c, p(5), vec![a(Class::Wizard, 1)]).is_err());
+    c.scores[0] = 16;
+    c.scores[1] = 14;
+    allocate(&mut c, p(5), vec![a(Class::Wizard, 1)]).unwrap();
+    assert_eq!(c.primary_level(), 4);
+    assert_eq!(c.derived().max_hp, 12 + 3 * 8 + 6);
+    assert_eq!(c.derived().proficiency, 3);
+    assert_eq!(c.derived().saves[0], 6);
+    assert_eq!(c.derived().saves[3], 2);
+    assert!(c.mixed_hit_dice());
+    assert!(c.secondary_spellcasting());
+    let old = c.clone();
+    assert!(c.set_progression(p(6)).is_err());
+    assert_eq!(c, old);
+    c.set_progression(Progression {
+        level: 5,
+        experience: 7000,
+    })
+    .unwrap();
+    assert!(
+        c.update(
+            "Test".into(),
+            Class::Wizard,
+            "Human".into(),
+            "Sage".into(),
+            c.scores
+        )
+        .is_err()
+    );
+    assert!(
+        apply_choice(
+            &mut c,
+            AdvancementChange::Select {
+                level: 6,
+                choice: FeatChoice::Manual {
+                    name: "Not reached".into()
+                }
+            }
+        )
+        .is_err()
+    );
+    allocate(&mut c, p(6), vec![a(Class::Wizard, 2)]).unwrap();
+    assert_eq!(c.primary_level(), 4);
+    allocate(&mut c, p(6), vec![]).unwrap();
+    assert_eq!(c.primary_level(), 6);
+    assert!(!c.mixed_hit_dice());
+    assert!(!c.secondary_spellcasting());
+}
+#[test]
+fn mixed_hit_dice_and_primary_caster_limits_are_explicit() {
+    use wayfarer_rules::{
+        combat,
+        progression::{ClassLevel, allocate},
+        spellcasting,
+    };
+    let p = |level| Progression {
+        level,
+        experience: 0,
+    };
+    let a = |class, level| ClassLevel { class, level };
+    let mut c = character(Class::Wizard);
+    c.set_progression(p(3)).unwrap();
+    spellcasting::apply(
+        &mut c,
+        spellcasting::Change::Add {
+            name: "Magic Missile".into(),
+        },
+    )
+    .unwrap();
+    spellcasting::apply(
+        &mut c,
+        spellcasting::Change::Prepare {
+            name: "Magic Missile".into(),
+            prepared: true,
+        },
+    )
+    .unwrap();
+    combat::apply(&mut c, combat::Change::ShortRest { die: 1 }).unwrap();
+    let old = c.clone();
+    assert!(allocate(&mut c, p(4), vec![a(Class::Fighter, 1)]).is_err());
+    assert_eq!(old, c);
+    combat::apply(&mut c, combat::Change::LongRest).unwrap();
+    allocate(&mut c, p(5), vec![a(Class::Fighter, 2)]).unwrap();
+    assert_eq!(c.primary_level(), 3);
+    assert_eq!(
+        c.derived().spellcasting.unwrap().casting.slots,
+        [4, 2, 0, 0, 0, 0, 0, 0, 0]
+    );
+    assert!(!c.secondary_spellcasting());
+    assert!(combat::apply(&mut c, combat::Change::ShortRestDice { dice: vec![1] }).is_err());
+    combat::apply(&mut c, combat::Change::ShortRestDice { dice: vec![] }).unwrap();
+    let cast = || spellcasting::Change::Cast {
+        name: "Magic Missile".into(),
+        slot: 1,
+        ritual: false,
+        replace_concentration: false,
+    };
+    spellcasting::apply(&mut c, cast()).unwrap();
+    assert_eq!(c.spellbook.spent[0], 1);
+    allocate(
+        &mut c,
+        p(6),
+        vec![a(Class::Fighter, 2), a(Class::Cleric, 1)],
+    )
+    .unwrap();
+    assert_eq!(c.spellbook.spent[0], 1);
+    assert_eq!(c.spellbook.entries.len(), 1);
+    assert!(spellcasting::apply(&mut c, cast()).is_err());
+    let mut f = character(Class::Fighter);
+    allocate(&mut f, p(3), vec![a(Class::Paladin, 1)]).unwrap();
+    assert!(!f.mixed_hit_dice());
+    combat::apply(&mut f, combat::Change::ShortRestDice { dice: vec![1, 2] }).unwrap();
+    assert_eq!(f.combat.hit_dice_spent, 2);
+    let mut saved = serde_json::to_value(&f).unwrap();
+    saved["secondary_classes"][0]["class"] = json!("wizard");
+    assert!(
+        serde_json::from_value::<Character>(saved)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+}
+#[test]
+fn multiclass_transport_legacy_and_roundtrip() {
+    let c = character(Class::Fighter);
+    let v = call(
+        json!({"action":"multiclass","character":c,"progression":{"level":3,"experience":900},"secondary":[{"class":"rogue","level":1}]}),
+    );
+    assert_eq!(v["kind"], "sheet");
+    let char: Character = serde_json::from_value(v["sheet"]["character"].clone()).unwrap();
+    assert_eq!(char.primary_level(), 2);
+    assert_eq!(char.secondary_classes[0].class, Class::Rogue);
+    assert_eq!(
+        serde_json::from_str::<Character>(&serde_json::to_string(&char).unwrap()).unwrap(),
+        char
+    );
+    let mut old = serde_json::to_value(&c).unwrap();
+    old.as_object_mut().unwrap().remove("secondary_classes");
+    assert_eq!(serde_json::from_value::<Character>(old).unwrap(), c);
+    let invalid = call(
+        json!({"action":"multiclass","character":c,"progression":{"level":0,"experience":0},"secondary":[]}),
+    );
+    assert_eq!(invalid["kind"], "error");
+}

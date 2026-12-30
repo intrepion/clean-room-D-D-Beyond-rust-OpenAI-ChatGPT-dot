@@ -45,7 +45,7 @@ pub struct Casting {
     pub pact: bool,
 }
 pub fn casting(c: &Character) -> Option<Casting> {
-    let level = c.progression.level;
+    let level = c.primary_level();
     let i = usize::from(level.checked_sub(1)?);
     let (ability, slots, pact) = match c.class {
         Class::Bard | Class::Sorcerer => (5, *FULL_SLOTS.get(i)?, false),
@@ -173,7 +173,7 @@ fn counts(c: &Character) -> (u8, u8) {
 pub fn view(c: &Character) -> Option<SpellView> {
     let casting = casting(c)?;
     let (prepared, cantrips) = counts(c);
-    let (prepared_limit, cantrip_limit) = quotas(c.class, c.progression.level);
+    let (prepared_limit, cantrip_limit) = quotas(c.class, c.primary_level());
     Some(SpellView {
         casting,
         remaining: std::array::from_fn(|i| casting.slots[i].saturating_sub(c.spellbook.spent[i])),
@@ -313,7 +313,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             }
             next.spellbook.entries[i].prepared = prepared;
             let (p, k) = counts(&next);
-            let (pl, kl) = quotas(next.class, next.progression.level);
+            let (pl, kl) = quotas(next.class, next.primary_level());
             if prepared && (p > pl || k > kl) {
                 return Err(Error::Invalid("Prepared spell or cantrip limit exceeded"));
             }
@@ -324,6 +324,11 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             ritual,
             replace_concentration,
         } => {
+            if next.secondary_spellcasting() {
+                return Err(Error::Invalid(
+                    "Secondary spellcasting requires manual spell and slot resolution",
+                ));
+            }
             let i = entry_index(&next, &name)?;
             let s = lookup(&name)?;
             let profile = casting(&next).ok_or(Error::Invalid("Class has no base spellcasting"))?;
@@ -333,7 +338,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
                 ));
             }
             let (p, k) = counts(&next);
-            let (pl, kl) = quotas(next.class, next.progression.level);
+            let (pl, kl) = quotas(next.class, next.primary_level());
             if p > pl || k > kl {
                 return Err(Error::Invalid(
                     "Adjust prepared spells to the current class limits",

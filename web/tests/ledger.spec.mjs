@@ -610,3 +610,36 @@ test('level and feat previews apply exact deltas once and support offline correc
   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Undo last feat decision'}).click();await expect(page.locator('#mod-0')).toHaveText('+2');await expect(page.locator('#feat-decisions')).toBeEmpty();
  }finally{await context.setOffline(false)}
 });
+
+test('multiclass preview preserves first class, total level, HP and manual limitations offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ // Base Mira INT 12 does not meet Wizard prerequisites; choose Rogue first.
+ await page.locator('#level').fill('5');await page.locator('#multiclass-panel summary').click();
+ const extra=(name)=>page.locator('.additional-class[data-class="'+name+'"]');
+ await extra('wizard').fill('1');const preview=page.getByRole('button',{name:'Preview class allocation'});
+ await preview.click();await expect(page.locator('#status')).toContainText('primary ability scores of 13+');
+ await extra('wizard').fill('0');await extra('rogue').fill('1');
+ page.once('dialog',async d=>{expect(d.message()).toContain('Fighter 4 / Rogue 1');await d.dismiss()});await preview.click();await expect(page.locator('#current-level')).toHaveValue('1');
+ page.once('dialog',d=>d.accept());await preview.click();await expect(page.locator('#multiclass-summary')).toContainText('Fighter 4 / Rogue 1');await expect(page.locator('#hp')).toHaveText('11 / 38');await expect(page.locator('#proficiency')).toHaveText('+3');
+ await expect(page.locator('#feat-summary')).toContainText('Unclaimed: 4');await expect(page.locator('#hit-dice')).toContainText('1d8 + 4d10');await expect(page.getByRole('button',{name:'Spend a Hit Die'})).toBeDisabled();await expect(page.locator('#rest-dice')).toBeDisabled();
+ await page.getByRole('button',{name:'Complete short rest'}).click();await expect(page.locator('#status')).toHaveText('Saved on this device');
+ await page.locator('#level').fill('6');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#status')).toContainText('Adjust multiclass levels together');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#multiclass-summary')).toContainText('Fighter 4 / Rogue 1');await expect(page.locator('#current-level')).toHaveValue('5');await expect(page.locator('#hit-dice')).toContainText('track spending manually');
+  await page.locator('#multiclass-panel summary').click();await extra('rogue').fill('0');page.once('dialog',d=>d.accept());await preview.click();await expect(page.locator('#multiclass-summary')).toContainText('Fighter 5');await expect(page.locator('#hit-dice')).toContainText('5 / 5');await expect(page.getByRole('button',{name:'Spend a Hit Die'})).toBeEnabled();
+ }finally{await context.setOffline(false)}
+});
+
+test('multiclass spellbook uses starting class level and disables mixed casting without loss',async({page})=>{
+ await create(page);await page.locator('#class').selectOption('wizard');await page.locator('.ability').nth(3).fill('13');await page.locator('.ability').nth(4).fill('13');await page.getByRole('button',{name:'Update character'}).click();
+ await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();await addSpell(page,'Magic Missile');
+ await page.locator('#level').fill('5');await page.locator('#multiclass-panel summary').click();await page.locator('.additional-class[data-class="fighter"]').fill('2');
+ const preview=page.getByRole('button',{name:'Preview class allocation'});page.once('dialog',d=>d.accept());await preview.click();
+ await expect(page.locator('#slot-1')).toHaveText('4 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');await expect(page.locator('#slot-3')).toHaveCount(0);
+ await page.getByRole('button',{name:'Cast Magic Missile',exact:true}).click();await expect(page.locator('#slot-1')).toHaveText('3 / 4');
+ await page.locator('#level').fill('6');await page.locator('.additional-class[data-class="cleric"]').fill('1');page.once('dialog',d=>d.accept());await preview.click();
+ await expect(page.locator('#casting-summary')).toContainText('Secondary spellcasting: resolve spells and combined slots manually');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeDisabled();await expect(page.locator('#slot-1')).toHaveText('3 / 4');
+ await page.reload();await expect(page.locator('#spell-entries')).toContainText('Magic Missile');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeDisabled();
+});

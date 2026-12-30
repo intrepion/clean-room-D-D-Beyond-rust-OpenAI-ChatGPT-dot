@@ -117,6 +117,8 @@ pub struct Character {
     #[serde(default)]
     pub progression: progression::Progression,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secondary_classes: Vec<progression::ClassLevel>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub feat_decisions: Vec<progression::FeatDecision>,
     #[serde(default)]
     pub origin: Option<origin::Origin>,
@@ -201,6 +203,7 @@ impl Character {
         let mut value = Self {
             version: 1,
             progression: progression::Progression::default(),
+            secondary_classes: Vec::new(),
             feat_decisions: Vec::new(),
             origin: None,
             class_training: Vec::new(),
@@ -220,6 +223,36 @@ impl Character {
         value.hp = value.derived().max_hp;
         value.validate()?;
         Ok(value)
+    }
+    pub fn primary_level(&self) -> u8 {
+        self.progression.level.saturating_sub(
+            self.secondary_classes
+                .iter()
+                .fold(0u8, |sum, a| sum.saturating_add(a.level)),
+        )
+    }
+    pub fn mixed_hit_dice(&self) -> bool {
+        self.secondary_classes
+            .iter()
+            .any(|a| a.class.hit_die() != self.class.hit_die())
+    }
+    pub fn secondary_spellcasting(&self) -> bool {
+        self.secondary_classes.iter().any(|a| {
+            !matches!(
+                a.class,
+                Class::Barbarian | Class::Fighter | Class::Monk | Class::Rogue
+            )
+        })
+    }
+    fn class_max_hp(&self, con: i16) -> i16 {
+        let primary = progression::Progression {
+            level: self.primary_level(),
+            experience: self.progression.experience,
+        };
+        primary.max_hp(self.class, con)
+            + self.secondary_classes.iter().fold(0i16, |sum, a| {
+                sum.saturating_add(i16::from(a.level) * (a.class.hit_die() / 2 + 1 + con).max(1))
+            })
     }
     pub fn derived(&self) -> Derived {
         let modifiers = self.scores.map(modifier);
@@ -261,7 +294,7 @@ impl Character {
             saves,
             skills,
             proficiency,
-            max_hp: self.progression.max_hp(self.class, modifiers[2])
+            max_hp: self.class_max_hp(modifiers[2])
                 + if self
                     .origin
                     .as_ref()
@@ -297,7 +330,8 @@ impl Character {
     }
     pub fn validate(&self) -> Result<(), Error> {
         self.progression.validate()?;
-        progression::validate_decisions(self.class, self.progression.level, &self.feat_decisions)?;
+        progression::validate_allocation(self)?;
+        progression::validate_decisions(self.class, self.primary_level(), &self.feat_decisions)?;
         self.combat.validate(self)?;
         spellcasting::validate(self)?;
         origin::validate_training(self.class, self.origin.as_ref(), &self.class_training)?;
@@ -361,7 +395,15 @@ impl Character {
     }
     pub fn set_progression(&mut self, progression: progression::Progression) -> Result<(), Error> {
         progression.validate()?;
-        progression::validate_decisions(self.class, progression.level, &self.feat_decisions)?;
+        if !self.secondary_classes.is_empty() && progression.level != self.progression.level {
+            return Err(Error::Invalid(
+                "Adjust multiclass levels together using the allocation form",
+            ));
+        }
+        let primary = progression
+            .level
+            .saturating_sub(self.progression.level - self.primary_level());
+        progression::validate_decisions(self.class, primary, &self.feat_decisions)?;
         self.progression = progression;
         spellcasting::reconcile(self, self.class);
         self.combat.hit_dice_spent = self.combat.hit_dice_spent.min(progression.level);
@@ -390,6 +432,11 @@ impl Character {
         let mut next = self.clone();
         next.name = name;
         if next.class != class {
+            if !next.secondary_classes.is_empty() {
+                return Err(Error::Invalid(
+                    "Clear multiclass allocation before changing the starting class",
+                ));
+            }
             next.class_training.clear();
         }
         next.class = class;
@@ -492,6 +539,11 @@ pub enum Command {
     Progression {
         character: Character,
         progression: progression::Progression,
+    },
+    Multiclass {
+        character: Character,
+        progression: progression::Progression,
+        secondary: Vec<progression::ClassLevel>,
     },
     Advancement {
         character: Character,
@@ -661,6 +713,14 @@ pub fn execute(command: Command) -> Result<Response, Error> {
         } => {
             character.validate()?;
             character.set_progression(progression)?;
+            sheet(character)
+        }
+        Command::Multiclass {
+            mut character,
+            progression,
+            secondary,
+        } => {
+            progression::allocate(&mut character, progression, secondary)?;
             sheet(character)
         }
         Command::Advancement {

@@ -216,3 +216,79 @@ pub(crate) fn add_decision_bonuses(
     }
     Ok(())
 }
+
+/// Other class levels; the starting class owns the remaining levels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClassLevel {
+    pub class: Class,
+    pub level: u8,
+}
+pub fn qualifies(class: Class, scores: [u8; 6]) -> bool {
+    let [str_, dex, _, int, wis, cha] = scores.map(|s| s >= 13);
+    match class {
+        Class::Barbarian => str_,
+        Class::Fighter => str_ || dex,
+        Class::Rogue => dex,
+        Class::Monk | Class::Ranger => dex && wis,
+        Class::Paladin => str_ && cha,
+        Class::Cleric | Class::Druid => wis,
+        Class::Bard | Class::Sorcerer | Class::Warlock => cha,
+        Class::Wizard => int,
+    }
+}
+pub(crate) fn validate_allocation(c: &crate::Character) -> Result<(), Error> {
+    if c.secondary_classes.len() > 11 || c.primary_level() == 0 {
+        return Err(Error::Invalid(
+            "At least one starting-class level is required",
+        ));
+    }
+    for (i, allocation) in c.secondary_classes.iter().enumerate() {
+        if allocation.level == 0
+            || allocation.class == c.class
+            || c.secondary_classes[..i]
+                .iter()
+                .any(|old| old.class == allocation.class)
+        {
+            return Err(Error::Invalid(
+                "Additional class levels must be positive and unique",
+            ));
+        }
+    }
+    if c.mixed_hit_dice() && c.combat.hit_dice_spent != 0 {
+        return Err(Error::Invalid(
+            "Finish a long rest before switching to mixed Hit Dice",
+        ));
+    }
+    Ok(())
+}
+/// The entire proposed allocation is validated before committing. The total
+/// level drives proficiency and XP, not the count of levels in one class.
+pub fn allocate(
+    c: &mut crate::Character,
+    progression: Progression,
+    secondary: Vec<ClassLevel>,
+) -> Result<(), Error> {
+    c.validate()?;
+    progression.validate()?;
+    let mut next = c.clone();
+    next.progression = progression;
+    next.secondary_classes = secondary;
+    validate_allocation(&next)?;
+    if !next.secondary_classes.is_empty()
+        && (!qualifies(next.class, next.scores)
+            || next
+                .secondary_classes
+                .iter()
+                .any(|a| !qualifies(a.class, next.scores)))
+    {
+        return Err(Error::Invalid(
+            "Multiclass requires primary ability scores of 13+ for every class",
+        ));
+    }
+    crate::spellcasting::reconcile(&mut next, c.class);
+    next.hp = next.hp.min(next.derived().max_hp);
+    next.validate()?;
+    *c = next;
+    Ok(())
+}

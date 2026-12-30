@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("progression.rs","multiclass cannot bypass starting-class prerequisite","!qualifies(next.class, next.scores)","false"),
+ ("spellcasting/mod.rs","primary caster slot level","let level = c.primary_level();","let level = c.progression.level;"),
+ ("lib.rs","multiclass secondary HP uses average rather than maximum","a.class.hit_die() / 2 + 1 + con","a.class.hit_die() + con"),
  ("progression.rs","feat slot cannot be claimed twice","old.level == decision.level","old.level == 0"),
  ("progression.rs","Grappler prerequisite","next.scores[0].max(next.scores[1]) < 13","next.scores[0].max(next.scores[1]) < 12"),
  ("progression.rs","undo subtracts applied ability gains","score.checked_sub(bonus)","score.checked_add(bonus)"),

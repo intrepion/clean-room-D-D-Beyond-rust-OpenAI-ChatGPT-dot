@@ -848,6 +848,11 @@ pub enum Change {
     RemoveAttack { index: usize },
 }
 fn finish_short_rest(next: &mut Character, dice: &[u8]) -> Result<(), Error> {
+    if !dice.is_empty() && next.mixed_hit_dice() {
+        return Err(Error::Invalid(
+            "Track mixed Hit Dice manually; finish a rest with no entered dice",
+        ));
+    }
     if next.hp == 0
         || dice.len() > usize::from(next.progression.level - next.combat.hit_dice_spent)
         || dice
