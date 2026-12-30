@@ -424,3 +424,22 @@ browser cases on both paths, all native/compact gates and actual v0.10
 offline migration passed. Standard roll/campaign medians 64.10/241.15 ms.
 Tagged baseline/current medians 65.01/64.58 ms roll, 292.89/287.28 ms
 campaign, 37.14/38.30 ms encoding, with identical tagged response digests.
+
+## Campaign and session profile tuples (v0.86)
+
+Isolated exact v0.85 baseline 893,922 B → 877,478 B (16,444 B saved).
+Transient v11 positional encoding for NPC, world, quest, companion, handout,
+scene and timeline-event profiles and wrappers at exact persisted and command
+locations. Native saves and responses remain objects; old adapter versions
+remain intact. The tagged workload now includes all seven record types.
+Identical native-result digests; warm baseline/candidate medians 64.40/64.56
+ms for 50,000 rolls; 315.78/312.48 ms for 1,000 campaign edits; 41.29/45.85
+ms for 1,000 request encodings. Adopt for size headroom, not a speed claim,
+subject to final native, malformed tuple, browser and upgrade gates.
+
+Final v0.86: 877,478 B WASM, 1,484,750 B offline payload; 108/108
+browser tests on both paths, native/compact parity (all seven new profile
+and wrapper layouts), full coverage gates and actual v0.10 offline migration
+passed. Standard medians 63.65/244.33 ms. Tagged baseline/current medians
+63.69/65.59 ms roll, 319.76/317.11 ms populated campaign,
+40.98/45.22 ms encoding, identical response digests.

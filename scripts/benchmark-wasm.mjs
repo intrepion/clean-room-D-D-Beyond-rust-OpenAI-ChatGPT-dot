@@ -9,7 +9,7 @@ if(!paths.length)throw Error('Usage: node scripts/benchmark-wasm.mjs [--tagged] 
 async function load(path){
  const bytes=await readFile(path);const {instance:{exports:e}}=await WebAssembly.instantiate(bytes);
  function run(input){const p=e.wl_input(input.length);if(!p)throw Error('Oversized input');new Uint8Array(e.memory.buffer,p,input.length).set(input);const out=e.wl_execute();return new Uint8Array(e.memory.buffer,out,e.wl_output_len());}
- const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
+ const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
  function command(x){const result=JSON.parse(dec.decode(run(wire(x))));if(result.kind==='error')throw Error(result.error);return result;}
  const hero=command({action:'create',name:'Mira Thorn',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
  let c=command({action:'collection',collection:{version:1,active:null,next_id:1,characters:[]},change:{operation:'inspect'}}).view.collection;
@@ -28,6 +28,15 @@ async function load(path){
   campaign({operation:'set_dm_pins',campaign:1,pins:[{kind:'note',title:'Route',body:'Meet at dawn'},{kind:'rule',key:'ability-check'},{kind:'roll',title:'Watch',sides:20,count:1,bonus:0,mode:'normal'}]});
   for(let i=0;i<12;i++)change({operation:'library',change:{operation:'add',name:'Example '+i,description:'Original table notes',data:{kind:'creature',ac:12,hp:10,initiative:1}}});
   change({operation:'library',change:{operation:'bookmark',key:{kind:'spell',name:'Fire Bolt'},enabled:true}});
+  campaign({operation:'set_world_entry',campaign:1,id:null,profile:{kind:'location',name:'Old bridge',notes:'Foggy',related:null,relationship:''}});
+  campaign({operation:'set_npc',campaign:1,id:null,profile:{name:'Keeper',role:'Guide',location:'Old bridge',attitude:'friendly',notes:'Private clue',party_member:null}});
+  campaign({operation:'set_quest',campaign:1,id:null,profile:{name:'Reach the shore',notes:'Clue',reward:'Passage',status:'open'}});
+  campaign({operation:'set_companion',campaign:1,id:null,profile:{name:'Mote',owner:null,summoned:false,ac:12,max_hp:9,initiative:1,creature:null,notes:''}});
+  const session=c.campaigns.campaigns[0].sessions[0].id;
+  campaign({operation:'set_handout',campaign:1,session,id:null,profile:{title:'Ticket',body:'Ferry passage',private_notes:'A clue'}});
+  campaign({operation:'set_scene',campaign:1,session,id:null,profile:{title:'Ferry',minutes:20,notes:'Private beat',encounter:null}});
+  campaign({operation:'set_event',campaign:1,session,id:null,profile:{title:'Board',world_time:'Dawn',notes:'Private event',quest:null,encounter:null}});
+
  }
  const id=c.campaigns.campaigns[0].prep.tasks[0].id;
  const inputs=[

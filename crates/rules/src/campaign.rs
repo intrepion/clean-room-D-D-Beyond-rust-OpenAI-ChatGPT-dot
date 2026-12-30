@@ -156,8 +156,7 @@ pub enum Attitude {
     Neutral,
     Hostile,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct NpcProfile {
     pub name: String,
     pub role: String,
@@ -170,11 +169,12 @@ pub struct NpcProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faction_id: Option<u32>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct Npc {
     pub id: u32,
     pub profile: NpcProfile,
+}
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -182,8 +182,7 @@ pub enum WorldKind {
     Location,
     Faction,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct WorldProfile {
     pub kind: WorldKind,
     pub name: String,
@@ -191,11 +190,12 @@ pub struct WorldProfile {
     pub related: Option<u32>,
     pub relationship: String,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct WorldEntry {
     pub id: u32,
     pub profile: WorldProfile,
+}
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -204,20 +204,20 @@ pub enum QuestStatus {
     Completed,
     Failed,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct QuestProfile {
     pub name: String,
     pub notes: String,
     pub reward: String,
     pub status: QuestStatus,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct Quest {
     pub id: u32,
     pub profile: QuestProfile,
     pub objectives: Vec<PrepTask>,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -234,9 +234,8 @@ pub struct PrepTask {
     pub done: bool,
 }
 
+compact_record! {
 /// Campaign-private reusable creature baselines, not live character sheets.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CompanionProfile {
     pub name: String,
     pub owner: Option<u32>,
@@ -247,11 +246,12 @@ pub struct CompanionProfile {
     pub creature: Option<String>,
     pub notes: String,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct Companion {
     pub id: u32,
     pub profile: CompanionProfile,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -336,21 +336,21 @@ impl Campaign {
             .ok_or(invalid!("Character is not linked to this campaign"))
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Handout {
     pub id: u32,
     pub profile: HandoutProfile,
     pub shared: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct HandoutProfile {
     pub title: String,
     pub body: String,
     pub private_notes: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub png: Option<String>,
+}
 }
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct PlayerHandout {
@@ -372,23 +372,22 @@ impl Handout {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Scene {
     pub id: u32,
     pub profile: SceneProfile,
     pub done: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct SceneProfile {
     pub title: String,
     pub minutes: u16,
     pub notes: String,
     pub encounter: Option<u32>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct EventProfile {
     pub title: String,
     pub world_time: String,
@@ -396,11 +395,12 @@ pub struct EventProfile {
     pub quest: Option<u32>,
     pub encounter: Option<u32>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct TimelineEvent {
     pub id: u32,
     pub profile: EventProfile,
+}
 }
 fn valid_date(date: &str) -> bool {
     let b = date.as_bytes();

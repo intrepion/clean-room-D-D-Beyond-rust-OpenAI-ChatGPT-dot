@@ -198,3 +198,30 @@ test('v10 transient economy, effects and homebrew records preserve exact input l
  assert.deepEqual(direct('set_action_economy',{economy:{...economy,unknown:true}}).economy,{...economy,unknown:true});
  assert.equal(encodeCommand({action:'player_journal',collection,campaign:1,session:4,character:7},10).player_journal.character,7);assert.equal(JSON.stringify(collection),original);
 });
+
+test('v11 campaign profiles and wrappers have exact transient layouts and preserve v10 objects',()=>{
+ const npc={name:'Keeper',role:'Guide',location:'Bridge',attitude:'friendly',notes:'Private',party_member:null},world={kind:'location',name:'Bridge',notes:'Fog',related:null,relationship:''},quest={name:'Cross',notes:'Clue',reward:'Passage',status:'open'},companion={name:'Mote',owner:null,summoned:false,ac:12,max_hp:9,initiative:1,creature:null,notes:''},handout={title:'Ticket',body:'Pass',private_notes:'Private'},scene={title:'Ferry',minutes:20,notes:'Private',encounter:null},event={title:'Board',world_time:'Dawn',notes:'Private',quest:null,encounter:null};
+ const fixtures=[
+  ['set_npc',npc,['Keeper','Guide','Bridge','friendly','Private',null,null,null]],
+  ['set_world_entry',world,['location','Bridge','Fog',null,'']],
+  ['set_quest',quest,['Cross','Clue','Passage','open']],
+  ['set_companion',companion,['Mote',null,false,12,9,1,null,'']],
+  ['set_handout',handout,['Ticket','Pass','Private',null]],
+  ['set_scene',scene,['Ferry',20,'Private',null]],
+  ['set_event',event,['Board','Dawn','Private',null,null]]
+ ];
+ for(const [operation,profile,expected] of fixtures){
+  const command={action:'collection',change:{operation:'campaign',change:{operation,profile}}};
+  const direct=encodeCommand(command,11).collection?.change?.campaign?.change?.[operation];assert.ok(direct);assert.deepEqual(direct.profile,expected);
+  assert.deepEqual(encodeCommand(command,10).collection.change.campaign.change[operation].profile,profile);
+  const bad={...profile,unexpected:true};command.change.change.profile=bad;
+  assert.deepEqual(encodeCommand(command,11).collection.change.campaign.change[operation].profile,bad);
+ }
+ const record=(id,profile,extra={})=>({id,profile,...extra});
+ const collection={version:1,next_id:1,characters:[],campaigns:{next_id:9,campaigns:[{id:1,name:'Road',notes:'',encounters:[],sessions:[{id:2,date:'2026-12-30',title:'Road',notes:'',handouts:[record(3,handout,{shared:false})],scenes:[record(4,scene,{done:true})],events:[record(5,event)]}],npcs:[record(6,npc)],world:[record(7,world)],quests:[record(8,quest,{objectives:[]})],companions:[record(9,companion)]}]}};
+ const cmd={action:'collection',collection,change:{operation:'inspect'}},before=structuredClone(collection),wire=encodeCommand(cmd,11).collection.collection;assert.ok(Array.isArray(wire));const w=wire[5][1][0],previous=encodeCommand(cmd,10).collection.collection[5][1][0];
+ assert.deepEqual(w[10],[[6,fixtures[0][2]]]);assert.deepEqual(w[11],[[7,fixtures[1][2]]]);assert.deepEqual(w[12],[[8,fixtures[2][2],[]]]);assert.deepEqual(w[8],[[9,fixtures[3][2]]]);
+ assert.deepEqual(w[6][0][4],[[5,fixtures[6][2]]]);assert.deepEqual(w[6][0][5],[[4,fixtures[5][2],true]]);assert.deepEqual(w[6][0][6],[[3,fixtures[4][2],false]]);
+ assert.deepEqual(previous[10],[record(6,npc)]);assert.deepEqual(previous[6][0][6],[record(3,handout,{shared:false})]);assert.deepEqual(collection,before);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:collection}},11).collection.change.import_campaign.bundle[5][1][0],w);
+});

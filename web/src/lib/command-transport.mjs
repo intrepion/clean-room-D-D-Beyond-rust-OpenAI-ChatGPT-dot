@@ -1,5 +1,5 @@
 // Compact v2/v3 WASM tags commands; v4 additionally tags four data enums
-// at their exact schema locations; v5–v10 additionally use typed positional records.
+// at their exact schema locations; v5–v11 additionally use typed positional records.
 // Never change backup/response shapes or
 // mutate the caller's object. Unknown or malformed fields reach validation.
 function field(value,key,map){
@@ -86,11 +86,42 @@ function campaign10(v){return campaign5(v,session9,encounter10)}
 function campaigns10(v){return campaigns6(v,campaign10)}
 function library10(v){return library9(v,homebrew10)}
 function collection10(v){return collection7(v,character8,campaigns10,library10,[1,1,[],[]])}
+function npcProfile11(v){return tuple(v,[['name'],['role'],['location'],['attitude'],['notes'],['party_member',null],['location_id',null],['faction_id',null]])}
+function worldProfile11(v){return tuple(v,[['kind'],['name'],['notes'],['related',null],['relationship']])}
+function questProfile11(v){return tuple(v,[['name'],['notes'],['reward'],['status']])}
+function companionProfile11(v){return tuple(v,[['name'],['owner',null],['summoned'],['ac'],['max_hp'],['initiative'],['creature',null],['notes']])}
+function handoutProfile11(v){return tuple(v,[['title'],['body'],['private_notes'],['png',null]])}
+function sceneProfile11(v){return tuple(v,[['title'],['minutes'],['notes'],['encounter',null]])}
+function eventProfile11(v){return tuple(v,[['title'],['world_time'],['notes'],['quest',null],['encounter',null]])}
+function npc11(v){return tuple(field(v,'profile',npcProfile11),[['id'],['profile']])}
+function world11(v){return tuple(field(v,'profile',worldProfile11),[['id'],['profile']])}
+function quest11(v){return tuple(field(v,'profile',questProfile11),[['id'],['profile'],['objectives']])}
+function companion11(v){return tuple(field(v,'profile',companionProfile11),[['id'],['profile']])}
+function handout11(v){return tuple(field(v,'profile',handoutProfile11),[['id'],['profile'],['shared']])}
+function scene11(v){return tuple(field(v,'profile',sceneProfile11),[['id'],['profile'],['done']])}
+function event11(v){return tuple(field(v,'profile',eventProfile11),[['id'],['profile']])}
+function records11(v,key,convert){return field(v,key,entries=>many(entries,convert))}
+function session11(v){
+ v=records11(v,'events',event11);
+ v=records11(v,'scenes',scene11);
+ v=records11(v,'handouts',handout11);
+ return session9(v);
+}
+function campaign11(v){
+ v=records11(v,'npcs',npc11);
+ v=records11(v,'world',world11);
+ v=records11(v,'quests',quest11);
+ v=records11(v,'companions',companion11);
+ return campaign5(v,session11,encounter10);
+}
+function campaigns11(v){return campaigns6(v,campaign11)}
+function collection11(v){return collection7(v,character8,campaigns11,library10,[1,1,[],[]])}
+const profiles11={set_npc:npcProfile11,set_world_entry:worldProfile11,set_quest:questProfile11,set_companion:companionProfile11,set_handout:handoutProfile11,set_scene:sceneProfile11,set_event:eventProfile11};
 // Root character IDs (e.g. player_journal) are not Character records.
 export const CHARACTER_ACTIONS=['spellbook','combat','attack_roll','damage_roll','class_training','origin','clear_origin','progression','subclass','multiclass','advancement','update','inspect','hp','equipment','skill','add_item','edit_item','remove_item'];
 function adapt(fields,domain,name,version){
- const characterWire=version===10||version===9||version===8?character8:version===7?character7:character;
- const collectionWire=version===10?collection10:version===9?collection9:version===8?collection8:version===7?collection7:version===6?collection6:version===5?collection5:collection;
+ const characterWire=version===11||version===10||version===9||version===8?character8:version===7?character7:character;
+ const collectionWire=version===11?collection11:version===10?collection10:version===9?collection9:version===8?collection8:version===7?collection7:version===6?collection6:version===5?collection5:collection;
  if(domain==='root'){
   return field(version<7||CHARACTER_ACTIONS.includes(name)?field(fields,'character',characterWire):fields,'collection',collectionWire);
  }
@@ -100,15 +131,17 @@ function adapt(fields,domain,name,version){
  }else if(domain==='library'){
   if(name==='bookmark')return field(fields,'key',data);
   if(name==='add'||name==='edit')return field(fields,'data',data);
-  if(name==='import')return field(fields,'bundle',version===10?bundle10:v=>field(v,'entries',es=>many(es,homebrew)));
- }else if(domain==='campaign'&&version===10&&name==='set_action_economy'){
+  if(name==='import')return field(fields,'bundle',version>=10?bundle10:v=>field(v,'entries',es=>many(es,homebrew)));
+ }else if(domain==='campaign'&&version===11&&Object.hasOwn(profiles11,name)){
+  return field(fields,'profile',profiles11[name]);
+ }else if(domain==='campaign'&&version>=10&&name==='set_action_economy'){
   return field(fields,'economy',economy10);
- }else if(domain==='campaign'&&version===10&&name==='set_tracked_map_position'){
+ }else if(domain==='campaign'&&version>=10&&name==='set_tracked_map_position'){
   return field(fields,'expected',economy10);
- }else if(domain==='campaign'&&version===10&&name==='set_spell_effect'){
+ }else if(domain==='campaign'&&version>=10&&name==='set_spell_effect'){
   return field(fields,'profile',effectProfile10);
- }else if(domain==='campaign'&&name==='apply_group_damage'&&(version===9||version===10)){
-  return field(fields,'targets',ts=>many(ts,t=>version===10?damageTarget10(t):damageTarget9(t)));
+ }else if(domain==='campaign'&&name==='apply_group_damage'&&(version===9||version>=10)){
+  return field(fields,'targets',ts=>many(ts,t=>version>=10?damageTarget10(t):damageTarget9(t)));
  }else if(domain==='campaign'&&name==='set_dm_pins'){
   return field(fields,'pins',v=>many(v,data));
  }else if(domain==='advancement'&&name==='select'){
@@ -119,7 +152,7 @@ function adapt(fields,domain,name,version){
 function tag(value,key,domain,version){
  if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(value,key)||typeof value[key]!=='string')throw Error('Invalid '+domain+' command');
  const {[key]:name,...raw}=value;
- const fields=version===4||version===5||version===6||version===7||version===8||version===9||version===10?adapt(raw,domain,name,version):raw;
+ const fields=version===4||version===5||version===6||version===7||version===8||version===9||version===10||version===11?adapt(raw,domain,name,version):raw;
  // Transform only actual nested command fields, never arbitrary user data.
  if(domain==='root'&&['collection','combat','spellbook','subclass','advancement'].includes(name)&&Object.hasOwn(fields,'change')){
   fields.change=tag(fields.change,'operation',name,version);

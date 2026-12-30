@@ -18,3 +18,10 @@ export function groupSaveReview(campaign,e,targets,ability,dcText,roll){
  });
  return {signature:JSON.stringify([campaign,e,targets,ability,dc]),ability,dc,rows};
 }
+
+// Explicit handoff only; damage type, amount and defenses remain GM decisions.
+export function groupSaveDamagePlan(review,campaign,e,targets,ability,dcText,successOutcome){
+ if(!review||!['half','none'].includes(successOutcome)||!e||e.completion||
+ review.signature!==JSON.stringify([campaign,e,targets,ability,Number(dcText)]))return null;
+ return review.rows.map(row=>({id:row.id,outcome:row.succeeded?successOutcome:'full'}));
+}

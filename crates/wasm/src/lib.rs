@@ -7,7 +7,7 @@ thread_local! {
 #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn wl_transport_version() -> u32 {
-    10
+    11
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn wl_input(len: usize) -> *mut u8 {
