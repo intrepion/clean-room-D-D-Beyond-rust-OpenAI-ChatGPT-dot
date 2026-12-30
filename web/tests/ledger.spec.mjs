@@ -2405,16 +2405,16 @@ test('guided new-character review is native, exact, cancelable and commits only 
  await page.locator('.ability').first().fill('15');await page.locator('#ability-mode').selectOption('manual');await review.click();await expect(commit).toBeEnabled();
  await page.locator('#name').fill('Sable');await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Sable');await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
  await context.setOffline(true);await page.reload();await panel.locator('summary').click();await expect(commit).toBeDisabled();await expect(result).toBeEmpty();expect(await read()).toBe(empty);
- await page.locator('#name').fill('Sable');await review.click();await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Sable');await expect(commit).toBeDisabled();
+ await page.locator('#name').fill('Sable');await review.click();page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Sable');await expect(commit).toBeDisabled();
  const one=JSON.parse(await read());expect(one.characters).toHaveLength(1);
- await page.locator('#name').fill('Neri');await page.locator('#class').selectOption('cleric');await review.click();await expect(result).toContainText('Neri · cleric');expect(JSON.parse(await read())).toEqual(one);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Neri');
+ await page.locator('#name').fill('Neri');await page.locator('#class').selectOption('cleric');await review.click();await expect(result).toContainText('Neri · cleric');expect(JSON.parse(await read())).toEqual(one);page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Neri');
  const two=JSON.parse(await read());expect(two.characters).toHaveLength(2);expect(two.characters[0]).toEqual(one.characters[0]);await expect(commit).toBeDisabled();
  await context.setOffline(false);
 });
 test('new-character review cannot bypass another tab’s newer saved collection',async({page,context})=>{
  await create(page);await page.locator('#new-character-review summary').click();await page.locator('#name').fill('New draft');await page.locator('#draft-review-button').click();await expect(page.locator('#draft-create')).toBeEnabled();
  const other=await context.newPage();await other.goto('./');await expect(other.locator('#status')).toHaveText('Saved ledger restored');await other.getByRole('button',{name:'Take one damage'}).click();await expect(other.locator('#hp')).toHaveText('10 / 11');
- const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));await page.locator('#draft-create').click();await expect(page.locator('#status')).toContainText('Reload before editing');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);expect(JSON.parse(saved).characters).toHaveLength(1);await other.close();
+ const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));page.once('dialog',d=>d.accept());await page.locator('#draft-create').click();await expect(page.locator('#status')).toContainText('Reload before editing');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);expect(JSON.parse(saved).characters).toHaveLength(1);await other.close();
 });
 
 test('guided draft origin reviews native base-to-final changes and commits only the exact fresh choice',async({page,context})=>{
@@ -2426,7 +2426,7 @@ test('guided draft origin reviews native base-to-final changes and commits only 
  await page.locator('#language2').selectOption('elvish');await page.locator('#draft-origin-review').click();await expect(commit).toBeEnabled();await expect(result).toContainText('Base: 8 / 10 / 13 / 15 / 12 / 14 · Final: 8 / 10 / 14 / 17 / 12 / 14');await expect(result).toContainText('Speed 35 ft');
  const prior=await result.textContent();await page.locator('#draft-origin-review').click();await expect(result).toHaveText(prior);expect(await read()).toEqual(saved);
  await page.locator('#language2').selectOption('orc');await expect(commit).toBeDisabled();await page.locator('#draft-origin-review').click();await expect(commit).toBeEnabled();
- await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Neri');await expect(commit).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Neri');await expect(commit).toBeDisabled();
  const after=await read();expect(after.characters).toHaveLength(2);expect(after.characters[0]).toEqual(saved.characters[0]);expect(after.characters[1].character.scores).toEqual([8,10,14,17,12,14]);expect(after.characters[1].character.origin.languages).toEqual(['dwarvish','orc']);
  await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Neri');expect(await read()).toEqual(after);await context.setOffline(false);
 });
@@ -2441,7 +2441,7 @@ test('draft class skills use the reviewed character and exclude already granted 
  await skill('Insight').check();await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Choose exactly');await expect(commit).toBeDisabled();
  await skill('Investigation').check();await review.click();await expect(result).toContainText('Insight');await expect(result).toContainText('Investigation');await expect(commit).toBeEnabled();const previous=await result.textContent();await review.click();await expect(result).toHaveText(previous);expect(await read()).toEqual(original);
  await skill('Investigation').uncheck();await skill('Religion').check();await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Religion');await expect(commit).toBeEnabled();
- await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Draft scholar');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Draft scholar');
  const saved=await read();expect(saved.characters[0]).toEqual(original.characters[0]);expect(saved.characters[1].character.class_training).toEqual([6,14]);expect(saved.characters[1].character.origin.background).toBe('sage');
  await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Draft scholar');await expect(page.locator('#draft-training-panel')).toBeHidden();expect(await read()).toEqual(saved);await context.setOffline(false);
 });
@@ -2455,7 +2455,7 @@ test('draft equipment preview applies exact manual gear and AC without spending 
  await page.locator('.draft-gear-quantity').nth(0).fill('2');await review.click();await expect(commit).toBeEnabled();await expect(status).toContainText('AC 18');await expect(status).toContainText('2 inventory entries');await expect(status).toContainText('10 lb known');await expect(status).toContainText('1 units unknown');
  const preview=await status.textContent();await review.click();await expect(status).toHaveText(preview);expect(await read()).toEqual(original);
  await page.locator('#draft-gear-shield').uncheck();await expect(commit).toBeDisabled();await review.click();await expect(status).toContainText('AC 16');await page.locator('#draft-gear-shield').check();await review.click();await expect(status).toContainText('AC 18');
- await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Sable draft');await expect(page.locator('#ac')).toHaveText('18');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Sable draft');await expect(page.locator('#ac')).toHaveText('18');
  const saved=await read(),newSheet=saved.characters[1].character;expect(saved.characters[0]).toEqual(original.characters[0]);expect(newSheet.inventory).toHaveLength(2);expect(newSheet.inventory[0]).toMatchObject({name:'Rope',quantity:2,weight_hundredths:500});expect(newSheet.combat.coins).toEqual(original.characters[0].character.combat.coins);
  await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Sable draft');expect(await read()).toEqual(saved);await context.setOffline(false);
 });
@@ -2472,7 +2472,26 @@ test('draft spell choices use native class limits, explicit preparation and pres
  await page.getByRole('button',{name:'Remove draft spell Minor Illusion',exact:true}).click();await choose('Magic Missile');await review.click();await expect(status).toContainText('1/');await expect(status).toContainText('3/3 cantrips');await expect(status).toContainText('2 slots remaining');await expect(commit).toBeEnabled();
  const prior=await status.textContent();await review.click();await expect(status).toHaveText(prior);expect(await read()).toEqual(original);
  await page.getByRole('button',{name:'Remove draft spell Fire Bolt',exact:true}).click();await expect(commit).toBeDisabled();await review.click();await expect(status).toContainText('2/3 cantrips');await expect(commit).toBeEnabled();
- await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Draft wizard');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Draft wizard');
  const saved=await read(),book=saved.characters[1].character.spellbook;expect(saved.characters[0]).toEqual(original.characters[0]);expect(book.entries.map(e=>e.name).sort()).toEqual(['Light','Mage Hand','Magic Missile']);expect(book.entries.every(e=>e.prepared)).toBe(true);expect(book.spent).toEqual([0,0,0,0,0,0,0,0,0]);expect(book.concentration).toBeNull();
  await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Draft wizard');expect(await read()).toEqual(saved);await context.setOffline(false);
+});
+
+test('complete draft confirmation can cancel without a write, then creates exactly one with a truthful receipt',async({page,context})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),original=await read();
+ await page.locator('#name').fill('Final draft');await page.locator('#new-character-review summary').click();await page.locator('#draft-review-button').click();
+ const commit=page.locator('#draft-create'),receipt=page.locator('#draft-created-receipt');
+ page.once('dialog',async d=>{expect(d.message()).toContain('Final draft · fighter · level 1');expect(d.message()).toContain('Final scores:');expect(d.message()).toContain('Add one new character');await d.dismiss()});
+ await commit.click();await expect(commit).toBeEnabled();await expect(receipt).toBeEmpty();expect(await read()).toEqual(original);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);
+ page.once('dialog',d=>d.accept());await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Final draft');await expect(commit).toBeDisabled();
+ const saved=await read();expect(saved.characters).toHaveLength(2);expect(saved.characters[0]).toEqual(original.characters[0]);expect(saved.active).toBe(original.next_id);await expect(receipt).toContainText('Created Final draft (#'+saved.active+') · Saved on this device.');
+ await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Final draft');await expect(receipt).toBeEmpty();expect(await read()).toEqual(saved);await context.setOffline(false);
+});
+test('complete draft receipt does not claim a quota-failed sheet is saved',async({page})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),original=await read();
+ await page.locator('#name').fill('Unsaved draft');await page.locator('#new-character-review summary').click();await page.locator('#draft-review-button').click();
+ await page.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException('Full','QuotaExceededError')}});
+ page.once('dialog',d=>d.accept());await page.locator('#draft-create').click();await expect(page.locator('#sheet-name')).toHaveText('Unsaved draft');await expect(page.locator('#draft-created-receipt')).toContainText('Not yet saved');await expect(page.locator('#recovery-panel')).toBeVisible();expect(await read()).toEqual(original);
+ await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem});await page.getByRole('button',{name:'Retry saving'}).click();await expect(page.locator('#recovery-panel')).toBeHidden();expect((await read()).characters).toHaveLength(2);
 });

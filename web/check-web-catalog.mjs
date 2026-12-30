@@ -4,7 +4,7 @@ import {decodeResponse,errorId} from './src/lib/error-catalog.mjs';
 import {loadErrorCatalog} from './error-catalog-build.mjs';
 // Fail CI on missing, stale, incomplete or modified generated catalog data.
 import assert from 'node:assert/strict';
-import {CHARACTER_ACTIONS,ROOT_FIELDS17,encodeCommand} from './src/lib/command-transport.mjs';
+import {CHARACTER_ACTIONS,ROOT_FIELDS17,CAMPAIGN_FIELDS18,encodeCommand} from './src/lib/command-transport.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
@@ -17,6 +17,10 @@ const characterActions=[...commandBody.matchAll(/\b(\w+) \{([^}]+)\}/g)].filter(
 assert.deepEqual([...CHARACTER_ACTIONS].sort(),characterActions,'Exact Character record command paths');
 const commandFields=Object.fromEntries([...commandBody.matchAll(/\b(\w+) \{([^}]+)\}/g)].map(m=>[m[1].replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase(),[...m[2].matchAll(/^\s*(\w+):/gm)].map(f=>f[1])]));
 assert.deepEqual(ROOT_FIELDS17,commandFields,'Exact root command field order');
+const campaignSource=await readFile('../crates/rules/src/campaign.rs','utf8'),campaignBody=campaignSource.split('pub enum Change {')[1].split('\n}')[0];
+const campaignFields=Object.fromEntries([...campaignBody.matchAll(/\b(\w+) \{([^}]+)\}/g)].map(m=>[m[1].replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase(),[...m[2].matchAll(/^\s*(\w+):/gm)].map(f=>f[1])]));
+assert.deepEqual(CAMPAIGN_FIELDS18,campaignFields,'Exact campaign command field order');
+
 
 
 for(const [file,record,converter] of [
@@ -41,10 +45,10 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),17);
+assert.equal(ex.wl_transport_version(),18);
 assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,17))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,18))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
@@ -118,7 +122,7 @@ for(const input of [
 for(const input of [
  '{"roll":[20,1,0,"normal",[0]],"roll":[4,1,0,"normal",[0]]}',
  '{"roll":[20,1,0,"normal",[0]],"rule_catalog":null}',
- JSON.stringify(encodeCommand({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'inspect',extra:true}},17)),
+ JSON.stringify(encodeCommand({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'inspect',extra:true}},18)),
  '{"advancement":[null,{"select":{"level":4,"choice":"alert"}}]}'
 ])assert.equal(raw(input).kind,'error',input);
 assert.equal(raw('{}').error,'WL:'+errorId('Invalid command or character document'));
@@ -130,10 +134,11 @@ assert.deepEqual(lairRows.filter(r=>r.limit===null).map(r=>r.name).sort(),['Sola
 console.log(checked+' spell/class eligibility checks and '+creatures.length+' compact creature identities passed.');
 
 function native(cmd){return JSON.parse(execFileSync('cargo',['run','--quiet','--locked','--manifest-path','../Cargo.toml','-p','wayfarer-cli'],{input:JSON.stringify(cmd),maxBuffer:4*1024*1024}))}
+const campaignCases18=new Map();
 function parity(cmd){
  const ordinary=native(cmd), before=JSON.stringify(cmd),compact=execute(cmd);
  assert.deepEqual(compact,ordinary,JSON.stringify(cmd).slice(0,300));assert.equal(JSON.stringify(cmd),before);
- assert.notEqual(compact.kind,'error',JSON.stringify(cmd).slice(0,300));return compact;
+ assert.notEqual(compact.kind,'error',JSON.stringify(cmd).slice(0,300));if(cmd.action==='collection'&&['campaign','campaign_timed'].includes(cmd.change.operation))campaignCases18.set(cmd.change.change.operation,structuredClone(cmd));return compact;
 }
 let tagged=parity({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'inspect'}}).view.collection;
 const changeTagged=change=>{tagged=parity({action:'collection',collection:tagged,change}).view.collection};
@@ -184,9 +189,9 @@ assert.equal(tagged.campaigns.campaigns[0].encounters[0].participants.find(p=>p.
 const healthSnapshot=p=>({id:p.id,hp:p.hp,initiative:p.initiative,vitality:{temporary_hp:0,successes:0,failures:0,stable:false,dead:false,...p.vitality},death_saves:p.death_saves??null,economy:p.economy??null});
 const initialDamage=tagged.campaigns.campaigns[0].encounters[0],healthBefore=initialDamage.participants.slice(0,2).map(healthSnapshot);
 const applyDamage={operation:'apply_group_damage',campaign:cid,encounter:encounterId,round:initialDamage.round,turn:initialDamage.turn,targets:healthBefore.map((expected,i)=>({expected,amount:i+1,critical:false}))};
-const rawDamageWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'campaign',change:applyDamage}},17);
+const rawDamageWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'campaign',change:applyDamage}},18);
 for(const expected of [true,false])for(const extra of [true,false]){
- const malformed=structuredClone(rawDamageWire),t=malformed.collection[1].campaign.change.apply_group_damage.targets[0],record=expected?t[0]:t;
+ const malformed=structuredClone(rawDamageWire),t=malformed.collection[1].campaign.change.apply_group_damage[4][0],record=expected?t[0]:t;
  if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error');
 }
 changeTagged({operation:'campaign',change:applyDamage});
@@ -219,7 +224,7 @@ assert.equal(tagged.campaigns.campaigns[0].maps[0].tokens[0].x,0);
 // Objects with unknown fields must not be silently shortened into valid tuples.
 const badRecord=structuredClone(tagged);badRecord.campaigns.campaigns[0].unexpected=true;
 assert.equal(execute({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');assert.equal(native({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');
-const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},17);
+const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},18);
 for(const extra of [true,false]){const malformed=structuredClone(positional);const record=malformed.collection[0][5][1][0];if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error')}
 // Direct legacy Character defaults and tuple shape are identical to native.
 const legacyHero=structuredClone(h);
@@ -244,7 +249,7 @@ changeTagged({operation:'campaign',change:{operation:'add_session',campaign:cid,
 const sid=tagged.campaigns.campaigns[0].sessions[0].id;
 changeTagged({operation:'campaign',change:{operation:'set_player_recap',campaign:cid,session:sid,text:'Public recap'}});
 assert.equal(parity({action:'player_journal',collection:tagged,campaign:cid,session:sid,character:tagged.characters[0].id}).journal.recap,'Public recap');
-const sessionWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},17);
+const sessionWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},18);
 for(const [record,index] of [['library',4],['session',6]])for(const extra of [true,false]){
  const bad=structuredClone(sessionWire),c=bad.collection[0];
  const tuple=record==='library'?c[index]:c[5][1][0][index][0];if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
@@ -264,7 +269,7 @@ for(const malformed of [
  const result=execute(cmd),ordinary=native(cmd);assert.equal(result.kind,'error');assert.equal(ordinary.kind,'error');if(malformed.kind==='skilled')assert.deepEqual(result,ordinary);
 }
 assert.equal(raw('{"advancement":{"character":null,"change":{"select":{"level":4,"choice":"alert"}}}}').kind,'error');
-console.log('Compact v17 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
+console.log('Compact v18 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
 
 // A populated independent campaign exercises direct command, saved-document,
 // export/import and malformed paths for every newly compacted record.
@@ -286,9 +291,9 @@ for(const [operation,profile] of profileFixtures){
  const session=['set_handout','set_scene','set_event'].includes(operation)?{session:profileSid}:{};
  const change={operation,campaign:profileCid,id:null,profile,...session};
  const command={action:'collection',collection:profileCollection,change:{operation:'campaign',change}};
- const wire=encodeCommand(command,17);
+ const wire=encodeCommand(command,18);
  for(const extra of [true,false]){
-  const malformed=structuredClone(wire),tuple=malformed.collection[1].campaign.change[operation].profile;
+  const malformed=structuredClone(wire),tuple=malformed.collection[1].campaign.change[operation][CAMPAIGN_FIELDS18[operation].indexOf('profile')];
   if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error',operation);
  }
  const bad={...command,change:{operation:'campaign',change:{...change,profile:{...profile,unexpected:true}}}};
@@ -297,7 +302,7 @@ for(const [operation,profile] of profileFixtures){
 }
 const allProfiles={action:'collection',collection:profileCollection,change:{operation:'inspect'}};
 parity(allProfiles);
-const profileWire=encodeCommand(allProfiles,17);
+const profileWire=encodeCommand(allProfiles,18);
 // Direct wrapper/profile malformed-length rejection in all seven locations.
 for(const [sessionIndex,index] of [[null,8],[null,10],[null,11],[null,12],[0,4],[0,5],[0,6]])for(const nested of [true,false])for(const extra of [true,false]){
  const bad=structuredClone(profileWire),campaign=bad.collection[0][5][1][0];
@@ -325,7 +330,7 @@ profileChange({operation:'add_encounter',campaign:profileCid,name:'Completed fer
 const auxEncounter=profileCollection.campaigns.campaigns[0].encounters[0].id;
 profileChange({operation:'finish_encounter',campaign:profileCid,encounter:auxEncounter,notes:'Safely crossed'});
 profileCollection=parity({action:'collection',collection:profileCollection,change:{operation:'grant_reward',grant:{campaign:profileCid,expected_id:profileCollection.campaigns.next_id,title:'Ferry reward',loot:'Original notes',recipients:[auxId],xp:15,coins:[0,0,0,2,0]}}}).view.collection;
-const auxCommand={action:'collection',collection:profileCollection,change:{operation:'inspect'}},auxWire=encodeCommand(auxCommand,17);
+const auxCommand={action:'collection',collection:profileCollection,change:{operation:'inspect'}},auxWire=encodeCommand(auxCommand,18);
 parity(auxCommand);
 const paths=[
  c=>c[5][0][9],c=>c[6][0][7],c=>c[6][0][8][0],c=>c[7][0],c=>c[9],c=>c[9][2][0],c=>c[12][0][2][0],c=>c[14][0],c=>c[14][0][3][0]
@@ -372,7 +377,7 @@ profileChange({operation:'add_map',campaign:profileCid,name:'Life layers',width:
 const lifeMap=profileCollection.campaigns.campaigns[0].maps.find(m=>m.name==='Life layers').id;
 profileChange({operation:'set_map_overlay',campaign:profileCid,map:lifeMap,x:2,y:2,obstacle:true,elevation:3});
 const lifeC=profileCollection.campaigns.campaigns[0],lifeIndex=lifeC.encounters.findIndex(e=>e.id===lifeEnc),mapIndex=lifeC.maps.findIndex(m=>m.id===lifeMap),lifeE=lifeC.encounters[lifeIndex],lifeBefore=healthSnapshot(lifeE.participants[0]);
-const lifeWire=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'inspect'}},17);
+const lifeWire=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'inspect'}},18);
 const paths13=[
  c=>c[5][lifeIndex][4][0][14],c=>c[5][lifeIndex][6][3],c=>c[5][lifeIndex][8][0],c=>c[15][mapIndex][9][0],c=>c[15][mapIndex][10],c=>c[15][mapIndex][10][1]
 ];
@@ -382,9 +387,9 @@ for(const path of paths13)for(const extra of [true,false]){
 const lifeChange={operation:'apply_group_damage',campaign:profileCid,encounter:lifeEnc,round:lifeE.round,turn:lifeE.turn,targets:[{expected:lifeBefore,amount:1,critical:false}]};
 profileChange(lifeChange);const lifeAfter=healthSnapshot(profileCollection.campaigns.campaigns[0].encounters[lifeIndex].participants[0]);
 const lifeUndo={...lifeChange,targets:[{expected:lifeAfter,amount:0,critical:false,restore:{hp:lifeBefore.hp,vitality:lifeBefore.vitality}}]};
-const undoWire13=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'campaign',change:lifeUndo}},17);
+const undoWire13=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'campaign',change:lifeUndo}},18);
 for(const path of [t=>t[0][3],t=>t[3][1]])for(const extra of [true,false]){
- const bad=structuredClone(undoWire13),tuple=path(bad.collection[1].campaign.change.apply_group_damage.targets[0]);if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
+ const bad=structuredClone(undoWire13),tuple=path(bad.collection[1].campaign.change.apply_group_damage[4][0]);if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
 }
 profileChange(lifeUndo);assert.deepEqual(healthSnapshot(profileCollection.campaigns.campaigns[0].encounters[lifeIndex].participants[0]),lifeBefore);
 const partial=structuredClone(profileCollection);partial.campaigns.campaigns[0].encounters[lifeIndex].participants[0].vitality={temporary_hp:2};parity({action:'collection',collection:partial,change:{operation:'inspect'}});
@@ -394,7 +399,7 @@ console.log('v13 vitality/history/map layer native parity, exact reversal and st
 const c14=JSON.parse(await readFile('../crates/rules/tests/fixtures/reedwater-campaign.json','utf8')).collection;
 let hero14=parity({action:'create',name:'Nested codec hero',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
 const direct14=(command,path)=>{
- const wire=encodeCommand(command,17);
+ const wire=encodeCommand(command,18);
  for(const extra of [false,true]){
   const bad=structuredClone(wire),record=path(bad);assert.ok(Array.isArray(record));
   if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
@@ -436,7 +441,7 @@ const data15fixtures=[
  {kind:'creature',ac:12,hp:10,initiative:0,details:{size:'Medium',creature_type:'Construct',speed:30,abilities:[12,14,13,10,11,9],actions:[{name:'Pulse',effect:'Original fixture action.',attack_bonus:4,save:{ability:1,dc:12},damage:{sides:6,count:1,bonus:2},recharge_min:5}]}}
 ];
 const malformed15=(command,path)=>{
- const wire=encodeCommand(command,17);
+ const wire=encodeCommand(command,18);
  for(const extra of [false,true]){const malformed=structuredClone(wire),r=path(malformed);assert.ok(Array.isArray(r));if(extra)r.push(0);else r.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error')}
 };
 for(const data of data15fixtures){
@@ -454,7 +459,7 @@ change15({operation:'campaign',change:{operation:'add_campaign',name:'Typed fixt
 change15({operation:'campaign',change:{operation:'add_encounter',campaign:1,name:'Typed encounter'}});
 const e15=lib15.campaigns.campaigns[0].encounters[0].id;
 const add15={operation:'campaign',change:{operation:'add_participant',campaign:1,encounter:e15,name:'Typed guardian',ac:12,max_hp:10,hp:10,initiative:1,source:'Homebrew snapshot',homebrew_snapshot:{name:'Fixture creature',description:'Original typed data',details:data15fixtures[2].details}}};
-malformed15({action:'collection',collection:lib15,change:add15},w=>w.collection[1].campaign.change.add_participant.homebrew_snapshot);
+malformed15({action:'collection',collection:lib15,change:add15},w=>w.collection[1].campaign.change.add_participant[10]);
 change15(add15);
 const inspect15={action:'collection',collection:lib15,change:{operation:'inspect'}};
 malformed15(inspect15,w=>w.collection[0][5][1][0][5][0][4][0][10][2][4][0][4]);
@@ -476,7 +481,7 @@ for(const [command,record,path] of [
  const before=structuredClone(command);
  const result=parity(command);assert.notEqual(result.kind,'error');
  assert.deepEqual(command,before);
- const wire=encodeCommand(command,17);
+ const wire=encodeCommand(command,18);
  assert.ok(Array.isArray(path(wire)));
  for(const extra of [true,false]){
   const wrong=structuredClone(wire),tuple=path(wrong);
@@ -532,7 +537,7 @@ const rootFixtures17=[
 assert.deepEqual(rootFixtures17.map(c=>c.action).sort(),Object.keys(ROOT_FIELDS17).sort());
 for(const command of rootFixtures17){
  parity(command);
- const w=encodeCommand(command,17),key=command.action;
+ const w=encodeCommand(command,18),key=command.action;
  assert.equal(w[key].length,ROOT_FIELDS17[key].length,key);
  for(const extra of [false,true]){
   const wrong=structuredClone(w);if(extra)wrong[key].push(null);else wrong[key].pop();
@@ -543,3 +548,25 @@ for(const command of rootFixtures17){
  assert.equal(native({...command,extra:true}).kind,'error',key);
 }
 console.log('All 31 named root tuples match exact native results; missing/extra root fields, old wire payloads and unknown keys rejected.');
+// Campaign tuple order is checked against all 79 source variants above.
+// Existing valid native campaign fixtures exercise the actual domain with
+// both transports; keep every earlier nested corruption assertion.
+assert.ok(campaignCases18.size>=30,campaignCases18.size);
+for(const [operation,command] of campaignCases18){
+ const wrapper=command.change.operation,wire=encodeCommand(command,18);
+ const payload=w=>w.collection[1][wrapper].change[operation];
+ assert.equal(payload(wire).length,CAMPAIGN_FIELDS18[operation].length,operation);
+ for(const extra of [false,true]){
+  const bad=structuredClone(wire),record=payload(bad);if(extra)record.push(null);else record.pop();
+  assert.equal(raw(JSON.stringify(bad)).kind,'error',operation);
+ }
+ assert.equal(raw(JSON.stringify(encodeCommand(command,17))).kind,'error',operation);
+ const bad=structuredClone(command);bad.change.change.extra=true;
+ assert.equal(execute(bad).kind,'error',operation);assert.equal(native(bad).kind,'error',operation);
+}
+// Quantity's one native default is distinct from an explicit zero or null.
+const defaultParticipant18={action:'collection',collection:tagged,change:{operation:'campaign',change:{operation:'add_participant',campaign:cid,encounter:encounterId,name:'Default quantity fixture',ac:10,max_hp:8,hp:8,initiative:0,source:'Manual'}}};
+const d18=parity(defaultParticipant18);
+assert.equal(d18.view.collection.campaigns.campaigns[0].encounters[0].participants.filter(p=>p.name==='Default quantity fixture').length,1);
+for(const quantity of [0,null]){const bad=structuredClone(defaultParticipant18);bad.change.change.quantity=quantity;assert.equal(execute(bad).kind,'error');assert.equal(native(bad).kind,'error')}
+console.log(campaignCases18.size+' valid campaign command tuple fixtures matched native, with strict outer malformed rejection; all 79 field orders checked.');

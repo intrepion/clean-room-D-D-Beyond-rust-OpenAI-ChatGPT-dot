@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {encodeCommand,ROOT_FIELDS17} from '../src/lib/command-transport.mjs';
+import {encodeCommand,ROOT_FIELDS17,CAMPAIGN_FIELDS18} from '../src/lib/command-transport.mjs';
 test('tags top-level and all known nested command domains without touching data',()=>{
  const character={name:'test',change:{operation:'literal'},spellbook:{entries:[]}};
  assert.deepEqual(encodeCommand({action:'inspect',character}),{inspect:{character}});
@@ -335,6 +335,26 @@ test('v17 retains named legacy root fields but encodes exact ordered root payloa
  assert.deepEqual(encodeCommand({action:'unknown',extra:1},17),{unknown:{extra:1}});
  assert.deepEqual(encodeCommand({action:'roll',extra:1},17),{roll:{extra:1}});
  assert.deepEqual(encodeCommand({action:'roll',sides:20},17),{roll:[20,undefined,undefined,undefined,undefined]});
- assert.deepEqual(encodeCommand({action:'roll',sides:20},18),{roll:{sides:20}});
+ assert.deepEqual(encodeCommand({action:'roll',sides:20},19),{roll:{sides:20}});
  assert.deepEqual(encodeCommand({action:'__proto__',extra:1},17),{['__proto__']:{extra:1}});
+});
+test('v18 all campaign operations use exact ordered transient fields, including defaults and nested tags',()=>{
+ const packet=change=>({action:'collection',collection:{version:1,next_id:1,characters:[]},change:{operation:'campaign',change}});
+ const wire=(change,version)=>encodeCommand(packet(change),version).collection[1].campaign.change[change.operation];
+ for(const [operation,keys] of Object.entries(CAMPAIGN_FIELDS18)){
+  const fields=Object.fromEntries(keys.map((key,i)=>[key,key==='change'?{operation:'damage',amount:1,critical:false}:i+1]));
+  const command={operation,...fields},before=structuredClone(command),legacy=wire(command,17);
+  assert.deepEqual(wire(command,18),keys.map(key=>legacy[key]),operation);
+  assert.deepEqual(command,before);
+  const bad=wire({...command,extra:true},18);assert.equal(bad.extra,true,operation);assert.ok(!Array.isArray(bad));
+ }
+ const participant={operation:'add_participant',campaign:1,encounter:2,name:'Original',ac:10,max_hp:8,hp:8,initiative:0,source:'Manual'};
+ const quantity=CAMPAIGN_FIELDS18.add_participant.indexOf('quantity');
+ assert.equal(wire(participant,18)[quantity],1);
+ assert.equal(wire({...participant,quantity:undefined},18)[quantity],1);
+ assert.equal(wire({...participant,quantity:0},18)[quantity],0);
+ assert.equal(wire({...participant,quantity:null},18)[quantity],null);
+ // v17 and future unknown versions do not silently change the nested wire.
+ assert.equal(wire(participant,17).quantity,undefined);
+ assert.deepEqual(wire({operation:'vitality',campaign:1,id:1,encounter:2,change:{operation:'damage',amount:1,critical:false}},18).at(-1),{damage:{amount:1,critical:false}});
 });

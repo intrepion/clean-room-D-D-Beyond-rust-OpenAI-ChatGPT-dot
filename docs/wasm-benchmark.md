@@ -602,3 +602,36 @@ Engine size decreases from 845,851 to 840,760 B (5,091 B saved);
 tagged encoding median 80.71 → 78.81 ms. This is a measured size/runtime
 trade-off, not a general speed claim: campaign benchmarks are slightly
 slower in this run. Existing payload budgets are unchanged.
+
+## Campaign command tuple transport (v0.108)
+
+Browser v18 extends the single-declaration typed input codec to all 79
+campaign operations. The native named operation API and native
+AddParticipant default quantity of one are unchanged; optional values,
+explicit zero, and missing/extra fields stay distinct. Root v17 shapes
+are unchanged. Persisted collections, backup documents and responses
+are unchanged. The source field-order check covers all 79 operations,
+with 32 valid actual campaign-operation parity fixtures including extra,
+missing, old payload and unknown-field rejection; previous root and
+nested tuple corruption tests remain in the suite.
+
+Same Omarchy ARM64, stable Rust/web-release and pinned Binaryen flags.
+Serial three-trial median comparison against the v0.107 v17 engine,
+using `--transient` and `--tagged`. All seven workload response digests
+match exactly.
+
+| Workload | Requests | v17 input bytes | v18 input bytes | v17 ms | v18 ms |
+|---|---:|---:|---:|---:|---:|
+| Roll | 50,000 | 31 | 31 | 59.13 | 59.30 |
+| Campaign edit | 1,000 | 16,620 | 16,597 | 245.32 | 244.11 |
+| Journey | 10,000 | 73 | 73 | 21.36 | 21.76 |
+| Reward | 500 | 16,836 | 16,836 | 124.71 | 125.27 |
+| Snapshot HP | 500 | 16,812 | 16,812 | 107.61 | 106.88 |
+| Tagged campaign | 1,000 | 19,916 | 19,893 | 399.97 | 406.00 |
+
+Engine size decreases 840,760 → 746,823 B (93,937 B, about 11.2%).
+Root-path offline payload, including the new creation confirmation UI,
+decreases 1,496,292 → 1,408,064 B. Tagged encoding median 80.43 → 79.28 ms.
+These are local deterministic engine measurements, not general speed
+claims; the tagged campaign workload is slightly slower. Existing
+900,000 B WASM/1,500,000 B payload caps remain unchanged.

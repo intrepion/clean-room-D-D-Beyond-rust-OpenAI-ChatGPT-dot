@@ -685,6 +685,7 @@ impl Participant {
         Ok(())
     }
 }
+#[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
 fn one_participant() -> u8 {
     1
 }
@@ -2605,12 +2606,7 @@ impl Campaigns {
         Ok(())
     }
 }
-#[derive(Debug, Deserialize)]
-#[cfg_attr(
-    not(all(target_arch = "wasm32", feature = "web-catalog-assets")),
-    serde(tag = "operation")
-)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+compact_input_enum! { "operation", CompactCampaignChange,
 pub enum Change {
     AddCampaign {
         name: String,
@@ -3049,6 +3045,7 @@ pub enum Change {
         campaign: u32,
         encounter: u32,
     },
+}
 }
 
 #[derive(Clone, Copy)]
