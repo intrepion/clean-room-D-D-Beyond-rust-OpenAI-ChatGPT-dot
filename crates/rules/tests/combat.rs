@@ -450,6 +450,9 @@ fn maximum_collection_payload_fits_protocol() {
                     round: 1,
                     turn: None,
                     undo_edit: None,
+                    redo_edit: None,
+                    history: Vec::new(),
+                    completion: None,
                     participants: (0..30)
                         .map(|_| Participant {
                             id: next_id(),

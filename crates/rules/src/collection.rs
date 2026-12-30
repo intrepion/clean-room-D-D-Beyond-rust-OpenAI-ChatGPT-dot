@@ -136,6 +136,20 @@ impl Collection {
         self.active = active.or(self.active);
         self.campaigns.import(campaign)
     }
+    fn campaign_change(
+        &mut self,
+        change: crate::campaign::Change,
+        timestamp_ms: Option<u64>,
+    ) -> Result<(), Error> {
+        if let crate::campaign::Change::AddPartyMember {
+            character_id: Some(id),
+            ..
+        } = &change
+        {
+            self.index(*id)?;
+        }
+        self.campaigns.apply_at(change, timestamp_ms)
+    }
     pub fn apply(mut self, change: Change) -> Result<CollectionView, Error> {
         self.validate()?;
         let before = serde_json::to_vec(&self)
@@ -143,16 +157,11 @@ impl Collection {
             .len();
         match change {
             Change::Inspect => return Ok(self.view()),
-            Change::Campaign { change } => {
-                if let crate::campaign::Change::AddPartyMember {
-                    character_id: Some(id),
-                    ..
-                } = &change
-                {
-                    self.index(*id)?;
-                }
-                self.campaigns.apply(change)?;
-            }
+            Change::Campaign { change } => self.campaign_change(change, None)?,
+            Change::CampaignTimed {
+                change,
+                timestamp_ms,
+            } => self.campaign_change(change, Some(timestamp_ms))?,
             Change::Library { change } => self.library.apply(change)?,
             Change::ImportCampaign { bundle } => self.import_campaign(*bundle)?,
             Change::Add { character } => self.add(character)?,
@@ -213,13 +222,35 @@ impl Collection {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
-    Campaign { change: crate::campaign::Change },
-    Library { change: crate::library::Change },
-    ImportCampaign { bundle: Box<Collection> },
+    Campaign {
+        change: crate::campaign::Change,
+    },
+    CampaignTimed {
+        change: crate::campaign::Change,
+        timestamp_ms: u64,
+    },
+    Library {
+        change: crate::library::Change,
+    },
+    ImportCampaign {
+        bundle: Box<Collection>,
+    },
     Inspect,
-    Add { character: Character },
-    Select { id: u32 },
-    Replace { id: u32, character: Character },
-    Duplicate { id: u32, name: String },
-    Delete { id: u32 },
+    Add {
+        character: Character,
+    },
+    Select {
+        id: u32,
+    },
+    Replace {
+        id: u32,
+        character: Character,
+    },
+    Duplicate {
+        id: u32,
+        name: String,
+    },
+    Delete {
+        id: u32,
+    },
 }

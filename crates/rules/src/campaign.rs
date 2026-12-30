@@ -202,6 +202,32 @@ pub struct Encounter {
     pub participants: Vec<Participant>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo_edit: Option<CombatUndo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redo_edit: Option<CombatUndo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<EncounterEvent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion: Option<EncounterCompletion>,
+}
+const HISTORY_LIMIT: usize = 256;
+const MAX_TIMESTAMP: u64 = 253_402_300_799_999;
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EncounterEvent {
+    pub round: u32,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_ms: Option<u64>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EncounterCompletion {
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_ms: Option<u64>,
+}
+fn valid_timestamp(value: Option<u64>) -> bool {
+    value.is_none_or(|ms| ms <= MAX_TIMESTAMP)
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -374,6 +400,7 @@ impl Encounter {
         apply(p)?;
         if before != CombatUndo::from(&*p) {
             self.undo_edit = Some(before);
+            self.redo_edit = None;
         }
         Ok(())
     }
@@ -383,12 +410,49 @@ impl Encounter {
             .take()
             .ok_or(Error::Invalid("No combat edit to undo"))?;
         let p = self.participant_mut(undo.id)?;
+        let redo = CombatUndo::from(&*p);
         p.hp = undo.hp;
         p.initiative = undo.initiative;
         p.vitality = undo.vitality;
         p.death_saves = undo.death_saves;
+        self.redo_edit = Some(redo);
         self.sort();
         Ok(())
+    }
+    fn redo_combat_edit(&mut self) -> Result<(), Error> {
+        let redo = self
+            .redo_edit
+            .take()
+            .ok_or(Error::Invalid("No combat edit to redo"))?;
+        let p = self.participant_mut(redo.id)?;
+        let undo = CombatUndo::from(&*p);
+        p.hp = redo.hp;
+        p.initiative = redo.initiative;
+        p.vitality = redo.vitality;
+        p.death_saves = redo.death_saves;
+        self.undo_edit = Some(undo);
+        self.sort();
+        Ok(())
+    }
+    fn valid_saved_edit(&self, edit: Option<CombatUndo>) -> bool {
+        edit.is_none_or(|undo| {
+            (-100..=100).contains(&undo.initiative)
+                && undo.vitality.validate(undo.hp as i16).is_ok()
+                && self
+                    .participants
+                    .iter()
+                    .any(|p| p.id == undo.id && undo.hp <= p.max_hp)
+        })
+    }
+    fn append_history(&mut self, text: String, timestamp_ms: Option<u64>) {
+        if self.history.len() == HISTORY_LIMIT {
+            self.history.remove(0);
+        }
+        self.history.push(EncounterEvent {
+            round: self.round,
+            text,
+            timestamp_ms,
+        });
     }
 }
 impl Campaigns {
@@ -530,6 +594,9 @@ impl Campaigns {
                     e.round != 1
                         || e.turn.is_some()
                         || e.undo_edit.is_some()
+                        || e.redo_edit.is_some()
+                        || !e.history.is_empty()
+                        || e.completion.is_some()
                         || e.participants.iter().any(|p| {
                             p.hp != p.max_hp
                                 || !p.vitality.is_default()
@@ -546,13 +613,18 @@ impl Campaigns {
                     || !crate::text_ok(&e.name, 80)
                     || e.participants.len() > 30
                     || e.round == 0
-                    || e.undo_edit.is_some_and(|undo| {
-                        !(-100..=100).contains(&undo.initiative)
-                            || undo.vitality.validate(undo.hp as i16).is_err()
-                            || !e
-                                .participants
-                                .iter()
-                                .any(|p| p.id == undo.id && undo.hp <= p.max_hp)
+                    || !e.valid_saved_edit(e.undo_edit)
+                    || !e.valid_saved_edit(e.redo_edit)
+                    || (e.undo_edit.is_some() && e.redo_edit.is_some())
+                    || e.history.len() > HISTORY_LIMIT
+                    || e.history.iter().any(|event| {
+                        event.round == 0
+                            || !crate::text_ok(&event.text, 300)
+                            || !valid_timestamp(event.timestamp_ms)
+                    })
+                    || e.completion.as_ref().is_some_and(|completion| {
+                        !crate::text_ok(&completion.notes, 240)
+                            || !valid_timestamp(completion.timestamp_ms)
                     })
                     || e.turn
                         .is_some_and(|t| !e.participants.iter().any(|p| p.id == t))
@@ -676,6 +748,9 @@ impl Campaigns {
             if let Some(undo) = &mut e.undo_edit {
                 undo.id = ids[&undo.id];
             }
+            if let Some(redo) = &mut e.redo_edit {
+                redo.id = ids[&redo.id];
+            }
         }
         for s in &mut c.sessions {
             for e in &mut s.events {
@@ -714,6 +789,32 @@ impl Campaigns {
             .ok_or(Error::Invalid("Unknown encounter"))
     }
     pub fn apply(&mut self, change: Change) -> Result<(), Error> {
+        self.apply_internal(change, None)
+    }
+    pub fn apply_at(&mut self, change: Change, timestamp_ms: Option<u64>) -> Result<(), Error> {
+        self.apply_internal(change, timestamp_ms)
+    }
+    fn apply_internal(&mut self, change: Change, timestamp_ms: Option<u64>) -> Result<(), Error> {
+        if !valid_timestamp(timestamp_ms) {
+            return Err(Error::Invalid("Invalid encounter timestamp"));
+        }
+        let info = change.history_info();
+        let before = if let Some(info) = &info {
+            let e = self
+                .campaigns
+                .iter()
+                .find(|c| c.id == info.campaign)
+                .and_then(|c| c.encounters.iter().find(|e| e.id == info.encounter))
+                .ok_or(Error::Invalid("Unknown encounter"))?;
+            if e.completion.is_some() && !info.allow_finished {
+                return Err(Error::Invalid(
+                    "Encounter is finished; reopen it to make changes",
+                ));
+            }
+            Some(e)
+        } else {
+            None
+        };
         let mut next = self.clone();
         match change {
             Change::AddCampaign { name } => {
@@ -1049,6 +1150,9 @@ impl Campaigns {
                     turn: None,
                     participants: source.participants,
                     undo_edit: None,
+                    redo_edit: None,
+                    history: Vec::new(),
+                    completion: None,
                 };
                 for p in &mut copy.participants {
                     p.id = next.allocate()?;
@@ -1082,6 +1186,8 @@ impl Campaigns {
                 e.round = 1;
                 e.turn = None;
                 e.undo_edit = None;
+                e.redo_edit = None;
+                e.completion = None;
                 for p in &mut e.participants {
                     p.hp = p.max_hp;
                     p.resources.clear();
@@ -1099,6 +1205,9 @@ impl Campaigns {
                     turn: None,
                     participants: Vec::new(),
                     undo_edit: None,
+                    redo_edit: None,
+                    history: Vec::new(),
+                    completion: None,
                 });
             }
             Change::DeleteEncounter { campaign, id } => {
@@ -1126,6 +1235,7 @@ impl Campaigns {
                 let id = next.allocate()?;
                 let e = next.encounter(campaign, encounter)?;
                 e.undo_edit = None;
+                e.redo_edit = None;
                 e.participants.push(Participant {
                     id,
                     name,
@@ -1260,6 +1370,7 @@ impl Campaigns {
                     }
                 }
                 e.undo_edit = None;
+                e.redo_edit = None;
                 e.participants.remove(i);
             }
             Change::Start {
@@ -1287,6 +1398,35 @@ impl Campaigns {
             } => {
                 next.encounter(campaign, encounter)?.undo_combat_edit()?;
             }
+            Change::RedoCombatEdit {
+                campaign,
+                encounter,
+            } => {
+                next.encounter(campaign, encounter)?.redo_combat_edit()?;
+            }
+            Change::FinishEncounter {
+                campaign,
+                encounter,
+                notes,
+            } => {
+                let e = next.encounter(campaign, encounter)?;
+                if e.completion.is_some() {
+                    return Err(Error::Invalid("Encounter is already finished"));
+                }
+                e.completion = Some(EncounterCompletion {
+                    notes,
+                    timestamp_ms,
+                });
+            }
+            Change::ReopenEncounter {
+                campaign,
+                encounter,
+            } => {
+                let e = next.encounter(campaign, encounter)?;
+                if e.completion.take().is_none() {
+                    return Err(Error::Invalid("Encounter is not finished"));
+                }
+            }
             Change::Next {
                 campaign,
                 encounter,
@@ -1296,6 +1436,13 @@ impl Campaigns {
                     return Err(Error::Invalid("Start encounter first"));
                 }
                 e.advance();
+            }
+        }
+        if let (Some(info), Some(before)) = (info, before) {
+            let e = next.encounter(info.campaign, info.encounter)?;
+            if before != e {
+                let text = info.describe(before, e);
+                e.append_history(text, timestamp_ms);
             }
         }
         next.validate()?;
@@ -1514,10 +1661,290 @@ pub enum Change {
         campaign: u32,
         encounter: u32,
     },
+    RedoCombatEdit {
+        campaign: u32,
+        encounter: u32,
+    },
+    FinishEncounter {
+        campaign: u32,
+        encounter: u32,
+        notes: String,
+    },
+    ReopenEncounter {
+        campaign: u32,
+        encounter: u32,
+    },
     Next {
         campaign: u32,
         encounter: u32,
     },
+}
+
+#[derive(Clone, Copy)]
+enum HistoryActor {
+    None,
+    Participant(u32),
+    Turn,
+    Undo,
+    Redo,
+}
+struct HistoryInfo {
+    campaign: u32,
+    encounter: u32,
+    text: String,
+    actor: HistoryActor,
+    allow_finished: bool,
+}
+impl HistoryInfo {
+    fn describe(self, before: &Encounter, after: &Encounter) -> String {
+        let id = match self.actor {
+            HistoryActor::None => None,
+            HistoryActor::Participant(id) => Some(id),
+            HistoryActor::Turn => after.turn,
+            HistoryActor::Undo => before.undo_edit.map(|u| u.id),
+            HistoryActor::Redo => before.redo_edit.map(|u| u.id),
+        };
+        if let Some(p) = id.and_then(|id| {
+            after
+                .participants
+                .iter()
+                .chain(&before.participants)
+                .find(|p| p.id == id)
+        }) {
+            format!("{}: {}", p.name, self.text)
+        } else {
+            self.text
+        }
+    }
+}
+impl Change {
+    fn history_info(&self) -> Option<HistoryInfo> {
+        use Change::*;
+        use HistoryActor::{None as NoActor, Participant as Actor, Redo, Turn, Undo};
+        let (campaign, encounter, text, actor, allow_finished) = match self {
+            AddParticipant {
+                campaign,
+                encounter,
+                name,
+                ..
+            } => (
+                *campaign,
+                *encounter,
+                format!("Added {name}"),
+                NoActor,
+                false,
+            ),
+            RemoveParticipant {
+                campaign,
+                encounter,
+                id,
+            } => (
+                *campaign,
+                *encounter,
+                "Removed participant".into(),
+                Actor(*id),
+                false,
+            ),
+            Initiative {
+                campaign,
+                encounter,
+                id,
+                initiative,
+            } => (
+                *campaign,
+                *encounter,
+                format!("Initiative set to {initiative}"),
+                Actor(*id),
+                false,
+            ),
+            Health {
+                campaign,
+                encounter,
+                id,
+                delta,
+            } => (
+                *campaign,
+                *encounter,
+                format!("HP adjustment {delta:+}"),
+                Actor(*id),
+                false,
+            ),
+            Vitality {
+                campaign,
+                encounter,
+                id,
+                change,
+            } => {
+                let label = match change {
+                    VitalityChange::Damage { amount, critical } => format!(
+                        "{} damage {amount}",
+                        if *critical { "Critical" } else { "Normal" }
+                    ),
+                    VitalityChange::Heal { amount } => format!("Healing {amount}"),
+                    VitalityChange::TemporaryHp { amount } => format!("Temporary HP {amount}"),
+                    VitalityChange::DeathSave { roll } => format!("Death save rolled {roll}"),
+                    VitalityChange::Stabilize => "Stabilized".into(),
+                    VitalityChange::OverrideHealth { hp, life } => {
+                        format!("GM override: {hp} HP, {life:?}")
+                    }
+                    VitalityChange::TrackDeathSaves { enabled } => {
+                        format!("Death saves tracking: {enabled}")
+                    }
+                };
+                (*campaign, *encounter, label, Actor(*id), false)
+            }
+            SetXp {
+                campaign,
+                encounter,
+                id,
+                xp,
+            } => (
+                *campaign,
+                *encounter,
+                format!(
+                    "Hostile XP: {}",
+                    xp.map_or("unknown".into(), |v| v.to_string())
+                ),
+                Actor(*id),
+                false,
+            ),
+            SetResource {
+                campaign,
+                encounter,
+                id,
+                name,
+                remaining,
+            } => (
+                *campaign,
+                *encounter,
+                format!(
+                    "Resource {name}: {}",
+                    remaining.map_or("reset".into(), |v| v.to_string())
+                ),
+                Actor(*id),
+                false,
+            ),
+            SetCondition {
+                campaign,
+                encounter,
+                id,
+                condition,
+                rounds,
+            } => (
+                *campaign,
+                *encounter,
+                format!(
+                    "Condition {condition:?}: {}",
+                    rounds.map_or("removed".into(), |v| format!("{v} rounds (0 indefinite)"))
+                ),
+                Actor(*id),
+                false,
+            ),
+            TickConditions {
+                campaign,
+                encounter,
+                id,
+            } => (
+                *campaign,
+                *encounter,
+                "Counted down timed conditions".into(),
+                Actor(*id),
+                false,
+            ),
+            SetConcentration {
+                campaign,
+                encounter,
+                id,
+                concentration,
+            } => (
+                *campaign,
+                *encounter,
+                format!(
+                    "Concentration: {}",
+                    concentration.as_deref().unwrap_or("none")
+                ),
+                Actor(*id),
+                false,
+            ),
+            Start {
+                campaign,
+                encounter,
+            } => (
+                *campaign,
+                *encounter,
+                "Started initiative".into(),
+                Turn,
+                false,
+            ),
+            Next {
+                campaign,
+                encounter,
+            } => (*campaign, *encounter, "Next turn".into(), Turn, false),
+            Previous {
+                campaign,
+                encounter,
+            } => (*campaign, *encounter, "Previous turn".into(), Turn, false),
+            UndoCombatEdit {
+                campaign,
+                encounter,
+            } => (
+                *campaign,
+                *encounter,
+                "Undid health/initiative edit".into(),
+                Undo,
+                false,
+            ),
+            RedoCombatEdit {
+                campaign,
+                encounter,
+            } => (
+                *campaign,
+                *encounter,
+                "Redid health/initiative edit".into(),
+                Redo,
+                false,
+            ),
+            ResetEncounter {
+                campaign,
+                encounter,
+            } => (
+                *campaign,
+                *encounter,
+                "Reset encounter".into(),
+                NoActor,
+                true,
+            ),
+            FinishEncounter {
+                campaign,
+                encounter,
+                notes,
+            } => (
+                *campaign,
+                *encounter,
+                format!("Finished: {notes}"),
+                NoActor,
+                true,
+            ),
+            ReopenEncounter {
+                campaign,
+                encounter,
+            } => (
+                *campaign,
+                *encounter,
+                "Reopened encounter".into(),
+                NoActor,
+                true,
+            ),
+            _ => return None,
+        };
+        Some(HistoryInfo {
+            campaign,
+            encounter,
+            text,
+            actor,
+            allow_finished,
+        })
+    }
 }
 
 // SRD 5.2.1, Combat Encounters, XP budget per character (level 1–20).

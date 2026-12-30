@@ -1825,3 +1825,170 @@ fn encounter_vitality_shared_rules_and_manual_monster_override() {
             .all(|p| p.vitality == Default::default() && p.hp == p.max_hp)
     );
 }
+
+#[test]
+fn encounter_history_redo_and_completion_are_durable_and_bounded() {
+    let mut c = setup();
+    let timestamp = 1798609200000;
+    let timed = |c: &mut Campaigns, value: Value, timestamp| {
+        c.apply_at(
+            serde_json::from_value::<Change>(value).unwrap(),
+            Some(timestamp),
+        )
+        .unwrap()
+    };
+    let e = |c: &Campaigns| c.campaigns[0].encounters[0].clone();
+    assert!(e(&c).history.is_empty());
+    assert!(e(&c).completion.is_none());
+    let change = |operation: &str| json!({"operation":operation,"campaign":1,"encounter":2});
+    let mut invalid = participant("A", 10);
+    let before = c.clone();
+    assert!(
+        c.apply_at(
+            serde_json::from_value(invalid.clone()).unwrap(),
+            Some(253402300800000)
+        )
+        .is_err()
+    );
+    assert_eq!(c, before);
+    timed(&mut c, invalid.clone(), timestamp);
+    assert_eq!(e(&c).history[0].timestamp_ms, Some(timestamp));
+    assert!(e(&c).history[0].text.contains("A"));
+    invalid["name"] = json!("B");
+    apply(&mut c, invalid);
+    assert_eq!(e(&c).history[1].timestamp_ms, None);
+    timed(&mut c, change("start"), timestamp + 1);
+    timed(&mut c, change("next"), timestamp + 2);
+    assert!(e(&c).history.last().unwrap().text.contains("B"));
+    let hp = |delta| json!({"operation":"health","campaign":1,"encounter":2,"id":3,"delta":delta});
+    timed(&mut c, hp(-3), timestamp + 3);
+    let damaged = e(&c);
+    assert_eq!(damaged.participants[0].hp, 5);
+    apply(&mut c, hp(0));
+    assert_eq!(e(&c), damaged);
+    apply(&mut c, change("undo_combat_edit"));
+    assert_eq!(e(&c).participants[0].hp, 8);
+    assert!(e(&c).redo_edit.is_some());
+    reject(&mut c, change("undo_combat_edit"));
+    timed(&mut c, change("redo_combat_edit"), timestamp + 4);
+    assert_eq!(e(&c).participants[0].hp, 5);
+    reject(&mut c, change("redo_combat_edit"));
+    apply(&mut c, change("undo_combat_edit"));
+    apply(&mut c, hp(-2));
+    assert!(e(&c).redo_edit.is_none());
+    reject(&mut c, change("redo_combat_edit"));
+    for action in [
+        json!({"operation":"set_xp","campaign":1,"encounter":2,"id":3,"xp":100}),
+        json!({"operation":"set_resource","campaign":1,"encounter":2,"id":3,"name":"Charge","remaining":1}),
+        json!({"operation":"set_condition","campaign":1,"encounter":2,"id":3,"condition":"prone","rounds":2}),
+        json!({"operation":"tick_conditions","campaign":1,"encounter":2,"id":3}),
+        json!({"operation":"set_concentration","campaign":1,"encounter":2,"id":3,"concentration":"Web"}),
+        json!({"operation":"initiative","campaign":1,"encounter":2,"id":3,"initiative":12}),
+        json!({"operation":"vitality","campaign":1,"encounter":2,"id":3,"change":{"operation":"temporary_hp","amount":2}}),
+        json!({"operation":"previous","campaign":1,"encounter":2}),
+        json!({"operation":"remove_participant","campaign":1,"encounter":2,"id":4}),
+    ] {
+        let len = e(&c).history.len();
+        apply(&mut c, action);
+        assert_eq!(e(&c).history.len(), len + 1);
+    }
+    reject(&mut c, change("reopen_encounter"));
+    let finish = json!({"operation":"finish_encounter","campaign":1,"encounter":2,"notes":"Won after negotiation"});
+    let mut bad = finish.clone();
+    bad["notes"] = json!("");
+    reject(&mut c, bad);
+    timed(&mut c, finish.clone(), timestamp + 50);
+    let finished = e(&c);
+    assert_eq!(
+        finished.completion.as_ref().unwrap().notes,
+        "Won after negotiation"
+    );
+    assert_eq!(
+        finished.completion.as_ref().unwrap().timestamp_ms,
+        Some(timestamp + 50)
+    );
+    assert_eq!(
+        finished.history.last().unwrap().text,
+        "Finished: Won after negotiation"
+    );
+    reject(&mut c, finish);
+    reject(&mut c, hp(-1));
+    reject(&mut c, change("next"));
+    c = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    c.validate().unwrap();
+    assert_eq!(e(&c), finished);
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Template"}),
+    );
+    let t = &c.campaigns[0].templates[0];
+    assert!(t.history.is_empty() && t.completion.is_none() && t.redo_edit.is_none());
+    for (field, value) in [
+        ("history", json!([{"round":0,"text":"Invalid"}])),
+        ("history", json!([{"round":1,"text":""}])),
+        (
+            "history",
+            json!([{"round":1,"text":"Invalid","timestamp_ms":253402300800000u64}]),
+        ),
+        (
+            "history",
+            json!(vec![json!({"round":1,"text":"Event"}); 257]),
+        ),
+        ("completion", json!({"notes":""})),
+        (
+            "completion",
+            json!({"notes":"Done","timestamp_ms":253402300800000u64}),
+        ),
+        ("redo_edit", json!({"id":999,"hp":1,"initiative":0})),
+    ] {
+        let mut bad = serde_json::to_value(&c).unwrap();
+        bad["campaigns"][0]["encounters"][0][field] = value;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    for (field, value) in [
+        ("history", json!([{"round":1,"text":"Event"}])),
+        ("completion", json!({"notes":"Done"})),
+        (
+            "redo_edit",
+            json!({"id":t.participants[0].id,"hp":1,"initiative":0}),
+        ),
+    ] {
+        let mut bad = serde_json::to_value(&c).unwrap();
+        bad["campaigns"][0]["templates"][0][field] = value;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    let pid = finished.participants[0].id;
+    let mut bad = serde_json::to_value(&c).unwrap();
+    let slot = json!({"id":pid,"hp":1,"initiative":0});
+    bad["campaigns"][0]["encounters"][0]["undo_edit"] = slot.clone();
+    bad["campaigns"][0]["encounters"][0]["redo_edit"] = slot;
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(&mut c, change("reopen_encounter"));
+    assert!(e(&c).completion.is_none());
+    apply(&mut c, change("start"));
+    for _ in 0..260 {
+        apply(&mut c, change("next"));
+    }
+    assert_eq!(e(&c).history.len(), 256);
+    assert!(e(&c).history.first().unwrap().round > 1);
+    apply(&mut c, change("reset_encounter"));
+    assert_eq!(e(&c).round, 1);
+    assert!(e(&c).completion.is_none());
+    assert_eq!(e(&c).history.len(), 256);
+    assert_eq!(e(&c).history.last().unwrap().text, "Reset encounter");
+}

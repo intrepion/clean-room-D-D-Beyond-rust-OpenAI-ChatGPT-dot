@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","encounter history retains newest entries","self.history.remove(0);","self.history.pop();"),
+ ("campaign.rs","redo restores changed HP","p.hp = redo.hp;","p.hp = undo.hp;"),
+ ("campaign.rs","finished encounter is read-only","e.completion.is_some() && !info.allow_finished","false"),
  ("combat.rs","monster life is GM-adjudicated","if track && remaining <= -max","if remaining <= -max"),
  ("campaign.rs","undo restores complete life state","p.vitality = undo.vitality;","p.vitality = Vitality::default();"),
  ("campaign.rs","death save tracking mode","self.death_saves = Some(enabled);","self.death_saves = Some(!enabled);"),

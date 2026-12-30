@@ -532,3 +532,75 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
     assert!(target.campaigns.campaigns[1].encounters[0].participants[1].tracks_death_saves());
     assert_eq!(target.campaigns.campaigns[0], source.campaigns.campaigns[0]);
 }
+
+#[test]
+fn timed_history_and_redo_survive_independent_finished_campaign_import() {
+    let mut source = command(
+        Collection::default(),
+        json!({"operation":"add_campaign","name":"Bridge"}),
+    );
+    source = command(
+        source,
+        json!({"operation":"add_encounter","campaign":1,"name":"Fight"}),
+    );
+    source = command(
+        source,
+        json!({"operation":"add_participant","campaign":1,"encounter":2,"name":"Adventurer","ac":10,"max_hp":10,"hp":10,"initiative":10,"source":"Character snapshot"}),
+    );
+    let t = 1798609200000u64;
+    let time_command = |c: Collection, change: Value| {
+        c.apply(Change::CampaignTimed {
+            change: serde_json::from_value(change).unwrap(),
+            timestamp_ms: t,
+        })
+        .unwrap()
+        .collection
+    };
+    source = time_command(
+        source,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":3,"delta":-5}),
+    );
+    source = time_command(
+        source,
+        json!({"operation":"undo_combat_edit","campaign":1,"encounter":2}),
+    );
+    source = time_command(
+        source,
+        json!({"operation":"finish_encounter","campaign":1,"encounter":2,"notes":"Victory"}),
+    );
+    let old = &source.campaigns.campaigns[0].encounters[0];
+    assert_eq!(old.redo_edit.unwrap().hp, 5);
+    assert_eq!(old.completion.as_ref().unwrap().timestamp_ms, Some(t));
+    let old_history = old.history.clone();
+    let mut target = source
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(source.clone()),
+        })
+        .unwrap()
+        .collection;
+    let c = &target.campaigns.campaigns[1];
+    let (cid, eid) = (c.id, c.encounters[0].id);
+    assert_eq!(c.encounters[0].history, old_history);
+    assert_eq!(
+        c.encounters[0].redo_edit.unwrap().id,
+        c.encounters[0].participants[0].id
+    );
+    assert_ne!(
+        c.encounters[0].redo_edit.unwrap().id,
+        old.redo_edit.unwrap().id
+    );
+    target = time_command(
+        target,
+        json!({"operation":"reopen_encounter","campaign":cid,"encounter":eid}),
+    );
+    target = time_command(
+        target,
+        json!({"operation":"redo_combat_edit","campaign":cid,"encounter":eid}),
+    );
+    assert_eq!(
+        target.campaigns.campaigns[1].encounters[0].participants[0].hp,
+        5
+    );
+    assert_eq!(target.campaigns.campaigns[0], source.campaigns.campaigns[0]);
+}

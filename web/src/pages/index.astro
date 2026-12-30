@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.24 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.25 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -74,7 +74,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <hr/><section aria-labelledby="timeline-heading"><h3 id="timeline-heading">Session timeline</h3><p class="helper">Record events in play order, with your world's date or time and optional quest/encounter links. Sessions appear by real-world date.</p><div id="timeline-list"></div><form id="timeline-form"><div class="two"><label>Timeline session<select id="timeline-session" required></select></label><label>Event title<input id="timeline-title" maxlength="80" required/></label><label>In-world date / time<input id="timeline-time" maxlength="80" placeholder="Day 12, dusk" required/></label><label>Linked quest<select id="timeline-quest"></select></label><label>Linked encounter<select id="timeline-encounter"></select></label></div><label>Event notes<textarea id="timeline-notes" maxlength="2048" rows="3"></textarea></label><button id="timeline-save" type="submit">Add event</button> <button id="timeline-cancel" type="button" hidden>Cancel event edit</button></form></section>
 <hr/><div class="two"><label>Encounter<select id="encounter-select"></select></label><form id="encounter-add-form"><label>New encounter name<input id="encounter-name" required maxlength="80"/></label><button type="submit">Create encounter</button></form></div>
 <details><summary>Reusable encounter templates</summary><p class="helper">Templates capture a roster at full HP and its initiative order. Starting a copy never alters the original fight or any character sheet.</p><div class="two"><label>Saved template<select id="enc-template-select"></select></label><label>New encounter name (optional)<input id="enc-template-name" maxlength="80"/></label></div><p id="enc-template-preview" class="helper"></p><button id="enc-template-use" type="button">Create from template</button> <button id="enc-template-delete" type="button">Delete template</button></details>
-<div id="encounter-body" hidden><div class="roster-row"><p id="encounter-round" role="status">Round 1 · not started</p><button id="encounter-start">Start / reset initiative</button><button id="encounter-previous">Previous turn</button><button id="encounter-next">Next turn</button><button id="encounter-delete">Delete encounter</button></div><p id="encounter-up-next" class="helper"></p><p class="helper">Equal initiative uses a stable order (earlier added first). Edit totals to adjudicate ties. Previous turn moves initiative only; it does not reverse damage or other effects.</p><button id="encounter-undo" type="button" disabled>Undo last combat edit</button><p id="encounter-undo-detail" class="helper"></p><details open><summary>Encounter difficulty · XP budget</summary><p class="helper">SRD 5.2.1 estimates from party levels and total hostile XP. Enter 0 XP for allies; leave unknown XP blank. Terrain, resources and tactics affect actual difficulty.</p><label>Party levels (comma-separated, 1–20)<input id="budget-levels" maxlength="39" placeholder="e.g. 1, 1, 2, 2"/></label><button id="budget-party" type="button">Use linked party levels</button><p id="budget-party-note" class="helper"></p><p id="budget-result" class="helper" role="status"></p></details><p id="monster-roll-result" class="helper" role="status"></p><div id="encounter-roster"></div><details><summary>Copy or reset this encounter</summary><label>Copy or template name (optional)<input id="enc-copy-name" maxlength="80"/></label><button id="enc-template-save" type="button">Save as template</button> <button id="enc-duplicate" type="button">Duplicate encounter</button> <button id="enc-reset" type="button">Reset encounter HP and turns</button></details>
+<div id="encounter-body" hidden><div class="roster-row"><p id="encounter-round" role="status">Round 1 · not started</p><button id="encounter-start">Start / reset initiative</button><button id="encounter-previous">Previous turn</button><button id="encounter-next">Next turn</button><button id="encounter-delete">Delete encounter</button></div><p id="encounter-up-next" class="helper"></p><p class="helper">Equal initiative uses a stable order (earlier added first). Edit totals to adjudicate ties. Previous turn moves initiative only; it does not reverse damage or other effects.</p><button id="encounter-undo" type="button" disabled>Undo last combat edit</button> <button id="encounter-redo" type="button" disabled>Redo last combat edit</button><p id="encounter-undo-detail" class="helper"></p><section><h4>Encounter result</h4><p id="encounter-completion" role="status" class="helper"></p><form id="encounter-finish-form"><label>Result or outcome notes<input id="encounter-outcome" maxlength="240" required placeholder="e.g. Negotiated a surrender"/></label><button type="submit">Finish encounter</button></form><button id="encounter-reopen" type="button" hidden>Reopen encounter</button></section><details><summary>Encounter action history</summary><p class="helper">Private chronological record of the most recent 256 changes, with device time where available. Undo/redo applies to the last health or initiative edit only. Export a private copy before sharing or clearing a campaign.</p><button id="encounter-export-history" type="button">Export private encounter history</button><p id="encounter-history-count" class="helper"></p><ol id="encounter-history"></ol></details><details open><summary>Encounter difficulty · XP budget</summary><p class="helper">SRD 5.2.1 estimates from party levels and total hostile XP. Enter 0 XP for allies; leave unknown XP blank. Terrain, resources and tactics affect actual difficulty.</p><label>Party levels (comma-separated, 1–20)<input id="budget-levels" maxlength="39" placeholder="e.g. 1, 1, 2, 2"/></label><button id="budget-party" type="button">Use linked party levels</button><p id="budget-party-note" class="helper"></p><p id="budget-result" class="helper" role="status"></p></details><p id="monster-roll-result" class="helper" role="status"></p><div id="encounter-roster"></div><details><summary>Copy or reset this encounter</summary><label>Copy or template name (optional)<input id="enc-copy-name" maxlength="80"/></label><button id="enc-template-save" type="button">Save as template</button> <button id="enc-duplicate" type="button">Duplicate encounter</button> <button id="enc-reset" type="button">Reset encounter HP and turns</button></details>
 <details open><summary>Add participants</summary><p class="helper">Use a licensed SRD creature, a saved adventurer, a homebrew creature or custom stats. Starting initiative is a manually entered total, or roll a d20 plus the source modifier.</p>
 <label>Search SRD creatures<input id="creature-search" type="search" placeholder="Name or type"/></label><div class="two"><label>Creature<select id="creature-select"></select></label><button id="creature-use" type="button">Use creature stats</button></div><p id="creature-meta" class="helper"></p><details><summary>Creature stat block (SRD)</summary><pre id="creature-stats" class="creature-stats"></pre><p class="helper">Core stats, traits, actions and special abilities from the SRD. Resolve conditional effects at the table.</p></details>
 <div class="two"><label>Saved adventurer<select id="encounter-character"></select></label><button id="character-use" type="button">Use character snapshot</button><label>Homebrew creature<select id="encounter-homebrew"></select></label><button id="homebrew-use" type="button">Use homebrew stats</button></div>
@@ -109,7 +109,9 @@ type RefEntry={key:RefKey,title:string,meta:string,body:string};
 type Vitality={temporary_hp?:number,successes?:number,failures?:number,stable?:boolean,dead?:boolean};
 type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string,xp?:number,creature?:string,resources?:[string,number][],conditions?:[string,number][],concentration?:string,vitality?:Vitality,death_saves?:boolean};
 type CombatUndo={id:number,hp:number,initiative:number,vitality?:Vitality,death_saves?:boolean};
-type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[],undo_edit?:CombatUndo};
+type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[],undo_edit?:CombatUndo,redo_edit?:CombatUndo,history?:EncounterEvent[],completion?:EncounterCompletion};
+type EncounterEvent={round:number,text:string,timestamp_ms?:number};
+type EncounterCompletion={notes:string,timestamp_ms?:number};
 type EventProfile={title:string,world_time:string,notes:string,quest:number|null,encounter:number|null};
 type TimelineEvent={id:number,profile:EventProfile};
 type JournalSession={id:number,date:string,title:string,notes:string,events?:TimelineEvent[]};
@@ -178,7 +180,7 @@ function selectRows(id:string,rows:{id:string,name:string}[],selected:string|nul
  if(rows.some(r=>r.id===old))select.value=old;select.disabled=rows.length===0;
 }
 function campaignChange(change:Record<string,unknown>){
- try{store(collectionRequest({operation:'campaign',change}),false);return true}catch(e){status(e instanceof Error?e.message:'Campaign update failed');return false}
+ try{store(collectionRequest({operation:'campaign_timed',change,timestamp_ms:Date.now()}),false);return true}catch(e){status(e instanceof Error?e.message:'Campaign update failed');return false}
 }
 function campaign(){return collection.campaigns.campaigns.find(c=>c.id===campaignId)}
 function encounter(){return campaign()?.encounters.find(e=>e.id===encounterId)}
@@ -402,15 +404,16 @@ function renderCampaigns(){
  selectRows('encounter-select',c.encounters.map(e=>({id:String(e.id),name:e.name})),String(encounterId));
  const e=encounter();$('encounter-body').hidden=!e;if(!e)return;
  if(budgetCampaign!==c.id){budgetCampaign=c.id;usePartyLevels()}else renderBudget();
- const current=e.participants.find(p=>p.id===e.turn);
- $('encounter-round').textContent='Round '+e.round+' · '+(current?'Turn: '+current.name:'Not started');
- $('encounter-start').disabled=e.participants.length===0;$('encounter-next').disabled=e.turn===null;
+ const current=e.participants.find(p=>p.id===e.turn),finished=Boolean(e.completion);
+ $('encounter-round').textContent='Round '+e.round+' · '+(finished?'Finished':current?'Turn: '+current.name:'Not started');
+ $('encounter-start').disabled=finished||e.participants.length===0;$('encounter-next').disabled=finished||e.turn===null;
  const i=e.participants.findIndex(p=>p.id===e.turn),following=e.participants[(i+1)%e.participants.length];
- $('encounter-previous').disabled=i<0||(i===0&&e.round===1);
- $('encounter-up-next').textContent=current&&following?'Up next: '+following.name+(i===e.participants.length-1?' (next round)':''):'Start initiative when the roster is ready.';
+ $('encounter-previous').disabled=finished||i<0||(i===0&&e.round===1);
+ $('encounter-up-next').textContent=finished?'Reopen the encounter to resume play.':current&&following?'Up next: '+following.name+(i===e.participants.length-1?' (next round)':''):'Start initiative when the roster is ready.';
  const undo=e.undo_edit,edited=undo&&e.participants.find(p=>p.id===undo.id);
- $('encounter-undo').disabled=!edited;
- $('encounter-undo-detail').textContent=undo&&edited?'Restore '+edited.name+' to '+undo.hp+' HP, '+(undo.vitality?.temporary_hp??0)+' temporary HP and initiative '+undo.initiative+'; prior life state and death tracking are restored too. Only this encounter changes.':'No previous health or initiative edit to undo. Roster changes or a full reset clear this one-step history.';
+ $('encounter-undo').disabled=finished||!edited;$('encounter-redo').disabled=finished||!e.redo_edit;
+ $('encounter-undo-detail').textContent=undo&&edited?'Restore '+edited.name+' to '+undo.hp+' HP, '+(undo.vitality?.temporary_hp??0)+' temporary HP and initiative '+undo.initiative+'; prior life state and death tracking are restored too. Only this encounter changes.':'No previous health or initiative edit to undo. Roster changes or a full reset clear this one-step undo/redo slot.';
+ renderEncounterHistory(e);
 
  selectRows('encounter-character',collection.characters.map(c=>({id:String(c.id),name:c.character.name})));
  selectRows('encounter-homebrew',collection.library.homebrew.filter(h=>h.data.kind==='creature').map(h=>({id:String(h.id),name:h.name})));
@@ -433,7 +436,25 @@ function renderCampaigns(){
   actions.append(initiative,amount,xpLabel,damage,heal,button('Remove',()=>encounterChange('remove_participant',{id:p.id})));
   row.append(title,detail,actions,combatHealth(p,openHealth.has(String(p.id)),()=>health(-1,true)),combatConditions(p,openConditions.has(String(p.id))));const monster=creatures.find(c=>c.name===(p.creature??(p.source==='SRD creature'?p.name:null)));if(monster)row.append(monsterActions(p,monster,open.has(String(p.id))));list.append(row);
  }
+ if(finished)list.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement>('input,button,select').forEach(el=>el.disabled=true);
+ document.querySelectorAll<HTMLInputElement|HTMLButtonElement>('#participant-form input,#participant-form button').forEach(el=>el.disabled=finished);
+
 }
+let outcomeFor:number|null=null;
+function historyTime(ms:number|undefined){return ms===undefined?'Time not recorded':new Date(ms).toLocaleString()}
+function renderEncounterHistory(e:Encounter){
+ if(outcomeFor!==e.id){outcomeFor=e.id;$('encounter-outcome').value=''}
+ const completion=e.completion;
+ $('encounter-completion').textContent=completion?'Finished · '+historyTime(completion.timestamp_ms)+' · '+completion.notes:'Open · finish when ready to record the outcome.';
+ $('encounter-finish-form').hidden=Boolean(completion);$('encounter-reopen').hidden=!completion;
+ const history=e.history??[],list=$('encounter-history');list.replaceChildren();$('encounter-history-count').textContent=history.length+' recorded changes';
+ for(const entry of [...history].reverse()){
+  const item=document.createElement('li');item.style.display='block';const title=document.createElement('strong'),meta=document.createElement('div');title.textContent=entry.text;title.style.overflowWrap='anywhere';meta.className='helper';meta.textContent='Round '+entry.round+' · '+historyTime(entry.timestamp_ms);item.append(title,meta);list.append(item)
+ }
+}
+$('encounter-finish-form').addEventListener('submit',event=>{event.preventDefault();const notes=$('encounter-outcome').value.trim();if(notes&&encounterChange('finish_encounter',{notes}))$('encounter-outcome').value=''});
+$('encounter-reopen').addEventListener('click',()=>{if(confirm('Reopen this finished encounter? Its existing result remains in history.'))encounterChange('reopen_encounter')});
+$('encounter-export-history').addEventListener('click',()=>{const e=encounter();if(!e)return;const lines=[e.name,e.completion?'Outcome: '+e.completion.notes:'Open encounter','Private GM history (most recent 256 changes)','',...(e.history??[]).map(x=>(x.timestamp_ms===undefined?'Time not recorded':new Date(x.timestamp_ms).toISOString())+' · Round '+x.round+' · '+x.text)];downloadText('wayfarer-private-encounter-history.txt',lines.join('\n'),'text/plain;charset=utf-8')});
 function combatHealth(p:Participant,open:boolean,critical:()=>void){
  const panel=document.createElement('details');panel.dataset.health=String(p.id);panel.open=open;
  const v=p.vitality??{},track=p.death_saves??p.source==='Character snapshot',hp=p.hp;
@@ -531,6 +552,7 @@ $('encounter-select').addEventListener('change',()=>{encounterId=Number($('encou
 $('encounter-start').addEventListener('click',()=>{if(encounter()?.turn==null||confirm('Restart initiative at round 1? HP is unchanged.'))encounterChange('start')});
 $('encounter-previous').addEventListener('click',()=>encounterChange('previous'));
 $('encounter-undo').addEventListener('click',()=>encounterChange('undo_combat_edit'));
+$('encounter-redo').addEventListener('click',()=>encounterChange('redo_combat_edit'));
 $('encounter-next').addEventListener('click',()=>encounterChange('next'));
 $('encounter-delete').addEventListener('click',()=>{if(campaignId!==null&&encounterId!==null&&confirm('Delete this encounter?'))campaignChange({operation:'delete_encounter',campaign:campaignId,id:encounterId})});
 function chosenCreature(){return creatures.find(c=>c.name===$('creature-select').value)}

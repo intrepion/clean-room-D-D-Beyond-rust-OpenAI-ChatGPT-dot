@@ -512,3 +512,34 @@ test('encounter vitality applies temporary HP, opt-in death saves and reversible
   await page.getByText('Copy or reset this encounter',{exact:true}).click();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reset encounter HP and turns'}).click();await expect(a).toContainText('11 / 11 HP');await expect(a.locator('details[data-health] > summary')).toContainText('Active · Temporary HP 0');
  }finally{await context.setOffline(false)}
 });
+
+test('timestamped encounter history, redo, finish and private export survive offline',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#participant-name').fill('Sentinel');await page.getByRole('button',{name:'Add participant'}).click();
+ await page.getByRole('button',{name:'Start / reset initiative'}).click();
+ await page.getByRole('spinbutton',{name:'HP adjustment for Sentinel'}).fill('4');await page.getByRole('button',{name:'Damage Sentinel',exact:true}).click();
+ await expect(page.locator('#encounter-roster')).toContainText('6 / 10 HP');
+ const undo=page.getByRole('button',{name:'Undo last combat edit'}),redo=page.getByRole('button',{name:'Redo last combat edit'});
+ await undo.click();await expect(redo).toBeEnabled();await expect(page.locator('#encounter-roster')).toContainText('10 / 10 HP');
+ await redo.click();await expect(redo).toBeDisabled();await expect(page.locator('#encounter-roster')).toContainText('6 / 10 HP');
+ await page.getByText('Encounter action history',{exact:true}).click();
+ await expect(page.locator('#encounter-history-count')).toHaveText('5 recorded changes');
+ await expect(page.locator('#encounter-history li').first()).toContainText('Sentinel: Redid health/initiative edit');
+ await expect(page.locator('#encounter-history')).not.toContainText('Time not recorded');
+ await page.locator('#encounter-outcome').fill('Sentinel surrendered.');await page.getByRole('button',{name:'Finish encounter',exact:true}).click();
+ await expect(page.locator('#encounter-completion')).toContainText('Sentinel surrendered.');
+ await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Finished');
+ await expect(page.getByRole('button',{name:'Damage Sentinel',exact:true})).toBeDisabled();
+ await expect(undo).toBeDisabled();await expect(page.getByRole('button',{name:'Next turn'})).toBeDisabled();
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export private encounter history'}).click();const stream=await (await pending).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const data=Buffer.concat(chunks).toString();
+ expect(data).toContain('Private GM history');expect(data).toContain('Outcome: Sentinel surrendered.');expect(data).toContain('Sentinel: Normal damage 4');expect(data).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Finished');await expect(page.locator('#encounter-roster')).toContainText('6 / 10 HP');await expect(page.locator('#encounter-completion')).toContainText('Sentinel surrendered.');
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reopen encounter',exact:true}).click();await expect(page.getByRole('button',{name:'Damage Sentinel',exact:true})).toBeEnabled();
+  await page.getByText('Encounter action history',{exact:true}).click();await expect(page.locator('#encounter-history-count')).toHaveText('7 recorded changes');await expect(page.locator('#encounter-history')).toContainText('Finished: Sentinel surrendered.');
+  await undo.click();await expect(redo).toBeEnabled();await page.reload();await expect(redo).toBeEnabled();await redo.click();await expect(page.locator('#encounter-roster')).toContainText('6 / 10 HP');
+ }finally{await context.setOffline(false)}
+});
