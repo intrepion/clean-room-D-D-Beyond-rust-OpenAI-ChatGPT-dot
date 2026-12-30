@@ -16,10 +16,10 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),3);
+assert.equal(ex.wl_transport_version(),4);
 assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,4))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
@@ -94,3 +94,42 @@ assert.equal(raw('{}').error,'WL:'+errorId('Invalid command or character documen
 assert.equal(decodeResponse(raw('{}'),catalog.errors).error,'Invalid command or character document');
 console.log('155 glossary keys and exact provenance; malformed external commands rejected; compact error catalog matches all literals.');
 console.log(checked+' spell/class eligibility checks and '+creatures.length+' compact creature identities passed.');
+
+function native(cmd){return JSON.parse(execFileSync('cargo',['run','--quiet','--locked','--manifest-path','../Cargo.toml','-p','wayfarer-cli'],{input:JSON.stringify(cmd),maxBuffer:4*1024*1024}))}
+function parity(cmd){
+ const ordinary=native(cmd), before=JSON.stringify(cmd),compact=execute(cmd);
+ assert.deepEqual(compact,ordinary,JSON.stringify(cmd).slice(0,300));assert.equal(JSON.stringify(cmd),before);
+ assert.notEqual(compact.kind,'error',JSON.stringify(cmd).slice(0,300));return compact;
+}
+let tagged=parity({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'inspect'}}).view.collection;
+const changeTagged=change=>{tagged=parity({action:'collection',collection:tagged,change}).view.collection};
+let h=parity({action:'create',name:'Tagged hero',class:'fighter',ancestry:'Human',background:'Sage',scores:[14,14,14,14,14,14]}).sheet.character;
+h=parity({action:'progression',character:h,progression:{level:20,experience:355000}}).sheet.character;
+for(const [level,choice] of [[4,{kind:'asi',bonuses:[2,0,0,0,0,0]}],[6,{kind:'grappler',ability:1}],[8,{kind:'alert'}],[12,{kind:'savage_attacker'}],[14,{kind:'skilled',skills:[0,1,2]}],[16,{kind:'manual',name:'GM approved choice'}]]){
+ h=parity({action:'advancement',character:h,change:{operation:'select',level,choice}}).sheet.character;
+}
+changeTagged({operation:'add',character:h});
+changeTagged({operation:'campaign',change:{operation:'add_campaign',name:'Tagged campaign'}});
+const cid=tagged.campaigns.campaigns[0].id;
+changeTagged({operation:'campaign_timed',timestamp_ms:0,change:{operation:'set_dm_pins',campaign:cid,pins:[{kind:'note',title:'Note',body:'Original words'},{kind:'rule',key:'ability-check'},{kind:'roll',title:'Check',sides:20,count:1,bonus:0,mode:'normal'}]}});
+changeTagged({operation:'campaign',change:{operation:'add_party_member',campaign:cid,name:'Tagged hero',character_id:tagged.characters[0].id}});
+for(const data of [{kind:'spell',level:1,school:'Evocation',ritual:false,concentration:false},{kind:'item',weight_quarters:4,cost_cp:1},{kind:'creature',ac:12,hp:3,initiative:0},{kind:'feat',category:'general',prerequisite:'Level 4+',repeatable:false},{kind:'rule'},{kind:'roll',sides:20,count:1,bonus:0,mode:'normal',table:false}]){
+ changeTagged({operation:'library',change:{operation:'add',name:'Example '+data.kind,description:'Original example',data}});
+}
+for(const key of [{kind:'spell',name:'Fire Bolt'},{kind:'creature',name:'Aboleth'},{kind:'weapon',index:0},{kind:'rule',key:'ability-check'},{kind:'homebrew',id:tagged.library.homebrew[0].id}]){
+ changeTagged({operation:'library',change:{operation:'bookmark',key,enabled:true}});
+}
+const hb=parity({action:'homebrew_export',collection:tagged}).bundle;
+const prior=tagged;
+changeTagged({operation:'library',change:{operation:'import',bundle:hb}});
+const bundle=structuredClone(prior);bundle.library={version:1,next_id:1,bookmarks:[],homebrew:[]};
+changeTagged({operation:'import_campaign',bundle});
+assert.equal(tagged.campaigns.campaigns.length,2);
+for(const malformed of [
+ {kind:'alert',unexpected:1},{kind:'skilled',skills:[0,0,0]}
+]){
+ const cmd={action:'advancement',character:h,change:{operation:'select',level:19,choice:malformed}};
+ const result=execute(cmd),ordinary=native(cmd);assert.equal(result.kind,'error');assert.equal(ordinary.kind,'error');if(malformed.kind==='skilled')assert.deepEqual(result,ordinary);
+}
+assert.equal(raw('{"advancement":{"character":null,"change":{"select":{"level":4,"choice":"alert"}}}}').kind,'error');
+console.log('Compact v4 tagged document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');

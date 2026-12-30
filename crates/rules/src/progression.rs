@@ -92,15 +92,15 @@ pub fn feat_slot(class: Class, level: u8) -> bool {
         || class == Class::Fighter && matches!(level, 6 | 14)
         || class == Class::Rogue && level == 10
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum FeatChoice {
+compact_data_enum! {
+pub enum FeatChoice, CompactFeatChoice, "FeatChoice" {
     Asi { bonuses: [u8; 6] },
     Grappler { ability: usize },
     Alert,
     SavageAttacker,
     Skilled { skills: [usize; 3] },
     Manual { name: String },
+}
 }
 impl FeatChoice {
     fn bonuses(&self) -> Result<[u8; 6], Error> {

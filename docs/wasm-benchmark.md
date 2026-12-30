@@ -250,3 +250,33 @@ literal message; the compact browser transport explicitly identifies version 3
 and resolves identifiers back to exact messages before UI logic sees them.
 Malformed or unknown identifiers use an explicit reload message. All offline
 artifact bytes remain counted, and the existing size caps are unchanged.
+
+## v0.65 compact data deserialization
+
+The four remaining internally tagged persisted enums (feat choices, homebrew
+records, reference keys, and private DM pins) were measured in a source-only
+v0.64 comparison. Compact externally tagged **input only** reduced the
+optimized engine from 898,817 to 849,108 B (49,709 B, 5.53%). Both original
+workload digests matched, with median 65.90/67.21 ms for 50,000 dice rolls
+and 259.60/262.34 ms for 1,000 campaign edits (delivered/candidate). The
+native/default engine and serializers retain the original kind-tagged document
+schema. A single Rust macro defines both deserializers to prevent schema drift;
+compact web transport v4 maps only explicit schema positions in transient
+commands, not localStorage, portable backups, return objects, or free text.
+Malformed and already externally-tagged data entering the browser adapter are
+rejected rather than silently normalized. An end-to-end native/compact parity
+fixture exercises all four enum families, import paths, exact original output,
+and malformed rejection. Benchmark the actual shipping candidate with
+`node scripts/benchmark-wasm.mjs --tagged old.wasm new.wasm` to compare populated
+tagged documents and separately time transport encoding. Size and coverage
+gates remain unchanged.
+
+The verified v0.65 shipping artifact includes persistent spell effects and is
+867,322 B (31,495 B below v0.64), with 1,395,828 B total offline payload.
+Populated tagged fixture (12 homebrew creatures, a feat, three DM pins and a
+bookmark), warmed serial medians v0.64 / v0.65: 320.88 / 315.71 ms for 1,000
+campaign edits, 9.86 / 20.33 ms for 1,000 encodings, and 67.13 / 67.27 ms for
+50,000 rolls. Both success digests match exactly. Encoding cost rose about
+0.010 ms per request; this is a measured tradeoff for smaller WASM and
+unchanged native/saved schema, not a claim of end-to-end speedup. All 86 browser
+tests on both paths and the exact v0.10 offline migration passed.

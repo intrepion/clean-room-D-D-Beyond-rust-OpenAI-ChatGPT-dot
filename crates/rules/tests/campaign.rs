@@ -2310,3 +2310,122 @@ fn encounter_action_economy_is_explicit_bounded_reversible_and_isolated() {
     );
     assert!(state(&c).get("economy").is_none());
 }
+
+#[test]
+fn spell_effects_track_source_targets_concentration_and_explicit_expiry() {
+    let mut c = setup();
+    apply(&mut c, participant("Caster", 20));
+    apply(&mut c, participant("Target", 10));
+    apply(&mut c, participant("Second target", 5));
+    let profile = json!({"name":"Lantern ward","source":3,"targets":[4,5],"rounds":2,"concentration":true,"active":true});
+    let set = |id, profile| json!({"operation":"set_spell_effect","campaign":1,"encounter":2,"id":id,"profile":profile});
+    let tick = json!({"operation":"tick_spell_effects","campaign":1,"encounter":2});
+    apply(&mut c, set(Value::Null, profile.clone()));
+    let id = c.campaigns[0].encounters[0].spell_effects[0].id;
+    reject(&mut c, set(Value::Null, profile.clone()));
+    for (key, value) in [
+        ("source", json!(99)),
+        ("source", Value::Null),
+        ("targets", json!([])),
+        ("targets", json!([4, 4])),
+        ("targets", json!([99])),
+        ("rounds", json!(1000)),
+        ("name", json!("")),
+    ] {
+        let mut bad = profile.clone();
+        bad[key] = value;
+        reject(&mut c, set(json!(id), bad));
+    }
+    reject(&mut c, set(json!(999), profile.clone()));
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"next","campaign":1,"encounter":2}),
+    );
+    assert_eq!(
+        c.campaigns[0].encounters[0].spell_effects[0].profile.rounds,
+        2
+    );
+    apply(&mut c, tick.clone());
+    assert_eq!(
+        c.campaigns[0].encounters[0].spell_effects[0].profile.rounds,
+        1
+    );
+    apply(&mut c, tick.clone());
+    assert!(!c.campaigns[0].encounters[0].spell_effects[0].profile.active);
+    let mut indefinite = profile.clone();
+    indefinite["rounds"] = json!(0);
+    apply(&mut c, set(Value::Null, indefinite.clone()));
+    apply(&mut c, tick.clone());
+    assert!(c.campaigns[0].encounters[0].spell_effects[1].profile.active);
+    let second = c.campaigns[0].encounters[0].spell_effects[1].id;
+    // Manual ending allows a new concentration tracker.
+    indefinite["active"] = json!(false);
+    apply(&mut c, set(json!(second), indefinite));
+    apply(&mut c, set(json!(id), profile.clone()));
+    let bytes = serde_json::to_vec(&c).unwrap();
+    assert_eq!(serde_json::from_slice::<Campaigns>(&bytes).unwrap(), c);
+    apply(
+        &mut c,
+        json!({"operation":"remove_participant","campaign":1,"encounter":2,"id":3}),
+    );
+    let p = &c.campaigns[0].encounters[0].spell_effects[0].profile;
+    assert!(!p.active);
+    assert!(!p.concentration);
+    assert!(p.source.is_none());
+    apply(
+        &mut c,
+        json!({"operation":"remove_participant","campaign":1,"encounter":2,"id":4}),
+    );
+    assert_eq!(
+        c.campaigns[0].encounters[0].spell_effects[0]
+            .profile
+            .targets,
+        [5]
+    );
+    reject(
+        &mut c,
+        json!({"operation":"delete_spell_effect","campaign":1,"encounter":2,"id":999}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_spell_effect","campaign":1,"encounter":2,"id":second}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    );
+    assert!(c.campaigns[0].templates[0].spell_effects.is_empty());
+    apply(
+        &mut c,
+        json!({"operation":"reset_encounter","campaign":1,"encounter":2}),
+    );
+    assert!(c.campaigns[0].encounters[0].spell_effects.is_empty());
+}
+
+#[test]
+fn spell_effect_capacity_and_saved_identity_are_validated() {
+    let mut c = setup();
+    apply(&mut c, participant("A", 10));
+    let effect = |name: &str| json!({"operation":"set_spell_effect","campaign":1,"encounter":2,"id":null,"profile":{"name":name,"source":null,"targets":[3],"rounds":0,"concentration":false,"active":true}});
+    for i in 0..16 {
+        apply(&mut c, effect(&format!("Effect {i}")));
+    }
+    reject(&mut c, effect("Too many"));
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["encounters"][0]["spell_effects"][0]["id"] = json!(0);
+    let bad: Campaigns = serde_json::from_value(bad).unwrap();
+    assert!(bad.validate().is_err());
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Template"}),
+    );
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["templates"][0]["spell_effects"] =
+        bad["campaigns"][0]["encounters"][0]["spell_effects"].clone();
+    let bad: Campaigns = serde_json::from_value(bad).unwrap();
+    assert!(bad.validate().is_err());
+}

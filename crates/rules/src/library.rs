@@ -20,18 +20,17 @@ pub struct Rule {
     pub related: &'static [&'static str],
 }
 pub use crate::rule_catalog::RULES;
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ReferenceKey {
+compact_data_enum! {
+pub enum ReferenceKey, CompactReferenceKey, "ReferenceKey" {
     Spell { name: String },
     Creature { name: String },
     Weapon { index: usize },
     Rule { key: String },
     Homebrew { id: u32 },
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum HomebrewData {
+}
+compact_data_enum! {
+pub enum HomebrewData, CompactHomebrewData, "HomebrewData" {
     Spell {
         level: u8,
         school: String,
@@ -67,6 +66,7 @@ pub enum HomebrewData {
         mode: crate::RollMode,
         table: bool,
     },
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

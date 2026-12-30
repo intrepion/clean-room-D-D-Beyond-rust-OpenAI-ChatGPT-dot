@@ -30,6 +30,8 @@ const groups=[['error-catalog',[
  ['critical dice multiplier',"outcome==='critical'?2:1","outcome==='critical'?1:1"],
  ['half damage rounds down','Math.floor(safe/2)','Math.ceil(safe/2)'],
 ]],['command-transport',[
+ ['v4 actually adapts data','version===4?adapt(raw,domain,name)','false?adapt(raw,domain,name)'],
+ ['v4 bookmarks are tagged',"field(fields,'key',data)","fields"],
  ['nested vitality command',"domain==='campaign'&&name==='vitality'","domain==='campaign'&&name==='wrong'",],
  ['unit command fields cannot disappear','Object.keys(fields).length?','false?'],
  ['only known actions transform nested operations',"['collection','combat','spellbook','subclass','advancement'].includes(name)","true"]

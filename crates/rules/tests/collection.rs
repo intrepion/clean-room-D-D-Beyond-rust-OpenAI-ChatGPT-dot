@@ -1816,3 +1816,56 @@ fn character_biography_portrait_is_bounded_portable_and_does_not_change_rules() 
         original.characters[0].character
     );
 }
+
+#[test]
+fn imported_spell_effects_remap_every_identity() {
+    let mut bundle = Collection::default();
+    let c = &mut bundle.campaigns;
+    for v in [
+        json!({"operation":"add_campaign","name":"Road"}),
+        json!({"operation":"add_encounter","campaign":1,"name":"Bridge"}),
+        json!({"operation":"add_participant","campaign":1,"encounter":2,"name":"Caster","ac":10,"max_hp":10,"hp":10,"initiative":10,"source":"manual"}),
+        json!({"operation":"add_participant","campaign":1,"encounter":2,"name":"Target","ac":10,"max_hp":10,"hp":10,"initiative":0,"source":"manual"}),
+        json!({"operation":"set_spell_effect","campaign":1,"encounter":2,"id":null,"profile":{"name":"Ward","source":3,"targets":[4],"rounds":0,"concentration":false,"active":true}}),
+    ] {
+        c.apply(serde_json::from_value(v).unwrap()).unwrap();
+    }
+    let mut dest = Collection::default();
+    dest.campaigns
+        .apply(
+            serde_json::from_value(json!({"operation":"add_campaign","name":"Existing"})).unwrap(),
+        )
+        .unwrap();
+    let mut dest = dest
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(bundle.clone()),
+        })
+        .unwrap()
+        .collection;
+    let e = &dest.campaigns.campaigns[1].encounters[0];
+    let effect = &e.spell_effects[0];
+    assert_ne!(effect.id, 5);
+    assert_eq!(effect.profile.source, Some(e.participants[0].id));
+    assert_eq!(effect.profile.targets, [e.participants[1].id]);
+    let (campaign, encounter, source, target) = (
+        dest.campaigns.campaigns[1].id,
+        e.id,
+        e.participants[0].id,
+        e.participants[1].id,
+    );
+    dest.campaigns.apply(serde_json::from_value(json!({"operation":"remove_participant","campaign":campaign,"encounter":encounter,"id":source})).unwrap()).unwrap();
+    let effect = &dest.campaigns.campaigns[1].encounters[0].spell_effects[0];
+    assert!(effect.profile.active);
+    assert!(effect.profile.source.is_none());
+    dest.campaigns.apply(serde_json::from_value(json!({"operation":"remove_participant","campaign":campaign,"encounter":encounter,"id":target})).unwrap()).unwrap();
+    assert!(
+        dest.campaigns.campaigns[1].encounters[0]
+            .spell_effects
+            .is_empty()
+    );
+    assert!(
+        bundle.campaigns.campaigns[0].encounters[0].spell_effects[0]
+            .profile
+            .active
+    );
+}

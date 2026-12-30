@@ -4,11 +4,12 @@ import {encodeCommand} from '../web/src/lib/command-transport.mjs';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 const enc=new TextEncoder(),dec=new TextDecoder();
-if(process.argv.length<3)throw Error('Usage: node scripts/benchmark-wasm.mjs engine.wasm [other.wasm ...]');
+const tagged=process.argv.includes('--tagged'),paths=process.argv.slice(2).filter(x=>x!=='--tagged');
+if(!paths.length)throw Error('Usage: node scripts/benchmark-wasm.mjs [--tagged] engine.wasm [other.wasm ...]');
 async function load(path){
  const bytes=await readFile(path);const {instance:{exports:e}}=await WebAssembly.instantiate(bytes);
  function run(input){const p=e.wl_input(input.length);if(!p)throw Error('Oversized input');new Uint8Array(e.memory.buffer,p,input.length).set(input);const out=e.wl_execute();return new Uint8Array(e.memory.buffer,out,e.wl_output_len());}
- const wire=x=>enc.encode(JSON.stringify([2,3].includes(e.wl_transport_version?.())?encodeCommand(x):x));
+ const wire=x=>enc.encode(JSON.stringify([2,3,4].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
  function command(x){const result=JSON.parse(dec.decode(run(wire(x))));if(result.kind==='error')throw Error(result.error);return result;}
  const hero=command({action:'create',name:'Mira Thorn',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
  let c=command({action:'collection',collection:{version:1,active:null,next_id:1,characters:[]},change:{operation:'inspect'}}).view.collection;
@@ -20,12 +21,26 @@ async function load(path){
  for(let i=0;i<16;i++)campaign({operation:'add_session',campaign:1,date:'2026-12-'+String(i+1).padStart(2,'0'),title:'Session '+i,notes:'The party explored a forest. '.repeat(30)});
  campaign({operation:'set_prep',campaign:1,agenda:'Secret door',brief:'Meet at the inn'});
  campaign({operation:'add_prep_task',campaign:1,title:'Draw map'});
+ if(tagged){
+  let ch=command({action:'progression',character:c.characters[0].character,progression:{level:4,experience:0}}).sheet.character;
+  ch=command({action:'advancement',character:ch,change:{operation:'select',level:4,choice:{kind:'alert'}}}).sheet.character;
+  change({operation:'replace',id:c.characters[0].id,character:ch});
+  campaign({operation:'set_dm_pins',campaign:1,pins:[{kind:'note',title:'Route',body:'Meet at dawn'},{kind:'rule',key:'ability-check'},{kind:'roll',title:'Watch',sides:20,count:1,bonus:0,mode:'normal'}]});
+  for(let i=0;i<12;i++)change({operation:'library',change:{operation:'add',name:'Example '+i,description:'Original table notes',data:{kind:'creature',ac:12,hp:10,initiative:1}}});
+  change({operation:'library',change:{operation:'bookmark',key:{kind:'spell',name:'Fire Bolt'},enabled:true}});
+ }
  const id=c.campaigns.campaigns[0].prep.tasks[0].id;
  const inputs=[
   ['roll',wire({action:'roll',sides:20,count:1,bonus:3,mode:'normal',entropy:[19]}),50000],
   ['campaign',wire({action:'collection',collection:c,change:{operation:'campaign',change:{operation:'toggle_prep_task',campaign:1,id,done:true}}}),1000],
  ];
  const out={path,bytes:bytes.length,workloads:{}};
+ if(tagged){
+  const request={action:'collection',collection:c,change:{operation:'campaign',change:{operation:'toggle_prep_task',campaign:1,id,done:true}}};
+  const ms=[];for(let trial=0;trial<3;trial++){const start=performance.now();let n=0;for(let i=0;i<1000;i++)n+=wire(request).length;ms.push(+(performance.now()-start).toFixed(2));if(!n)throw Error('Empty input');}
+  out.encoding={count:1000,ms};
+ }
+
  for(const [name,input,count] of inputs){
   const digest=createHash('sha256').update(run(input)).digest('hex');
   for(let i=0;i<100;i++)run(input);
@@ -35,4 +50,4 @@ async function load(path){
  console.log(JSON.stringify(out));return out;
 }
 let prior;
-for(const path of process.argv.slice(2)){const cur=await load(path);if(prior)for(const key of Object.keys(prior.workloads))if(cur.workloads[key].digest!==prior.workloads[key].digest)throw Error('Result mismatch: '+key);prior=cur;}
+for(const path of paths){const cur=await load(path);if(prior)for(const key of Object.keys(prior.workloads))if(cur.workloads[key].digest!==prior.workloads[key].digest)throw Error('Result mismatch: '+key);prior=cur;}

@@ -2,6 +2,10 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","spell effects capacity","e.spell_effects.len() > 16","e.spell_effects.len() > 17"),
+ ("campaign.rs","spell effects countdown expiry","if profile.rounds == 0 {","if profile.rounds == 999 {"),
+ ("campaign.rs","spell effects duplicate concentration","!concentrating.insert(profile.source)","{concentrating.insert(profile.source); false}"),
+
  ("combat.rs","typed damage resistance rounds down","if resistant { amount / 2 }","if resistant { amount.div_ceil(2) }"),
  ("combat.rs","typed damage vulnerability doubles","if vulnerable { half * 2 }","if vulnerable { half }"),
  ("combat.rs","typed damage immunity zeroes damage","let amount = if immune {","let amount = if false {"),

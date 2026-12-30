@@ -51,10 +51,9 @@ pub struct Campaign {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<crate::maps::TacticalMap>,
 }
+compact_data_enum! {
 /// Private, ordered campaign screen shortcuts. A roll never modifies state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum DmPin {
+pub enum DmPin, CompactDmPin, "DmPin" {
     Note {
         title: String,
         body: String,
@@ -69,6 +68,7 @@ pub enum DmPin {
         bonus: i16,
         mode: crate::RollMode,
     },
+}
 }
 fn validate_dm_pins(pins: &[DmPin]) -> Result<(), Error> {
     if pins.len() > 12 {
@@ -417,6 +417,8 @@ pub struct Encounter {
     pub round: u32,
     pub turn: Option<u32>,
     pub participants: Vec<Participant>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spell_effects: Vec<SpellEffect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo_edit: Option<CombatUndo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -425,6 +427,24 @@ pub struct Encounter {
     pub history: Vec<EncounterEvent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion: Option<EncounterCompletion>,
+}
+/// Encounter-local bookkeeping; no automatic spell effects or slot spending.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpellEffectProfile {
+    pub name: String,
+    pub source: Option<u32>,
+    pub targets: Vec<u32>,
+    /// Zero = indefinite, or expired when active is false.
+    pub rounds: u16,
+    pub concentration: bool,
+    pub active: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpellEffect {
+    pub id: u32,
+    pub profile: SpellEffectProfile,
 }
 const HISTORY_LIMIT: usize = 256;
 const MAX_TIMESTAMP: u64 = 253_402_300_799_999;
@@ -907,6 +927,7 @@ impl Campaigns {
                         || e.undo_edit.is_some()
                         || e.redo_edit.is_some()
                         || !e.history.is_empty()
+                        || !e.spell_effects.is_empty()
                         || e.completion.is_some()
                         || e.participants.iter().any(|p| {
                             p.hp != p.max_hp
@@ -945,6 +966,33 @@ impl Campaigns {
                         .any(|p| order(&p[0]) > order(&p[1]))
                 {
                     return Err(invalid!("Invalid encounter"));
+                }
+                if e.spell_effects.len() > 16 {
+                    return Err(invalid!("Spell effect capacity exceeded"));
+                }
+                let mut concentrating = BTreeSet::new();
+                for effect in &e.spell_effects {
+                    let profile = &effect.profile;
+                    let member = |id| e.participants.iter().any(|p| p.id == id);
+                    let mut targets = BTreeSet::new();
+                    if !id(effect.id)
+                        || !crate::text_ok(&profile.name, 80)
+                        || profile.rounds > 999
+                        || profile.targets.is_empty()
+                        || profile
+                            .targets
+                            .iter()
+                            .any(|&target| !member(target) || !targets.insert(target))
+                        || profile.source.is_some_and(|source| !member(source))
+                        || (profile.concentration && profile.source.is_none())
+                        || (profile.active
+                            && profile.concentration
+                            && !concentrating.insert(profile.source))
+                    {
+                        return Err(invalid!(
+                            "Invalid spell effect or duplicate active concentration"
+                        ));
+                    }
                 }
                 for p in &e.participants {
                     if !id(p.id)
@@ -1044,6 +1092,9 @@ impl Campaigns {
             for p in &mut e.participants {
                 assign(&mut p.id)?;
             }
+            for effect in &mut e.spell_effects {
+                assign(&mut effect.id)?;
+            }
             e.sort();
         }
         for s in &mut c.sessions {
@@ -1077,6 +1128,12 @@ impl Campaigns {
         }
         for e in &mut c.encounters {
             remap(&mut e.turn);
+            for effect in &mut e.spell_effects {
+                remap(&mut effect.profile.source);
+                for target in &mut effect.profile.targets {
+                    *target = ids[target];
+                }
+            }
             if let Some(undo) = &mut e.undo_edit {
                 undo.id = ids[&undo.id];
             }
@@ -1753,6 +1810,7 @@ impl Campaigns {
                     round: 1,
                     turn: None,
                     participants: source.participants,
+                    spell_effects: Vec::new(),
                     undo_edit: None,
                     redo_edit: None,
                     history: Vec::new(),
@@ -1793,6 +1851,7 @@ impl Campaigns {
                 e.undo_edit = None;
                 e.redo_edit = None;
                 e.completion = None;
+                e.spell_effects.clear();
                 for p in &mut e.participants {
                     p.hp = p.max_hp;
                     p.resources.clear();
@@ -1810,6 +1869,7 @@ impl Campaigns {
                     round: 1,
                     turn: None,
                     participants: Vec::new(),
+                    spell_effects: Vec::new(),
                     undo_edit: None,
                     redo_edit: None,
                     history: Vec::new(),
@@ -1870,6 +1930,53 @@ impl Campaigns {
                     economy: None,
                 });
                 e.sort();
+            }
+            Change::SetSpellEffect {
+                campaign,
+                encounter,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    let effect = next
+                        .encounter(campaign, encounter)?
+                        .spell_effects
+                        .iter_mut()
+                        .find(|e| e.id == id)
+                        .ok_or(invalid!("Unknown spell effect"))?;
+                    effect.profile = profile;
+                } else {
+                    let id = next.allocate()?;
+                    next.encounter(campaign, encounter)?
+                        .spell_effects
+                        .push(SpellEffect { id, profile });
+                }
+            }
+            Change::DeleteSpellEffect {
+                campaign,
+                encounter,
+                id,
+            } => {
+                let effects = &mut next.encounter(campaign, encounter)?.spell_effects;
+                let index = effects
+                    .iter()
+                    .position(|effect| effect.id == id)
+                    .ok_or(invalid!("Unknown spell effect"))?;
+                effects.remove(index);
+            }
+            Change::TickSpellEffects {
+                campaign,
+                encounter,
+            } => {
+                for effect in &mut next.encounter(campaign, encounter)?.spell_effects {
+                    let profile = &mut effect.profile;
+                    if profile.active && profile.rounds > 0 {
+                        profile.rounds -= 1;
+                        if profile.rounds == 0 {
+                            profile.active = false;
+                        }
+                    }
+                }
             }
             Change::SetActionEconomy {
                 campaign,
@@ -2001,6 +2108,19 @@ impl Campaigns {
                 e.undo_edit = None;
                 e.redo_edit = None;
                 e.participants.remove(i);
+                for effect in &mut e.spell_effects {
+                    let profile = &mut effect.profile;
+                    if profile.source == Some(id) {
+                        profile.source = None;
+                        if profile.concentration {
+                            profile.active = false;
+                            profile.concentration = false;
+                        }
+                    }
+                    profile.targets.retain(|&target| target != id);
+                }
+                e.spell_effects
+                    .retain(|effect| !effect.profile.targets.is_empty());
                 for map in &mut next.campaign(campaign)?.maps {
                     if map.encounter == Some(encounter) {
                         for token in &mut map.tokens {
@@ -2365,6 +2485,21 @@ pub enum Change {
         #[serde(default)]
         creature: Option<String>,
     },
+    SetSpellEffect {
+        campaign: u32,
+        encounter: u32,
+        id: Option<u32>,
+        profile: SpellEffectProfile,
+    },
+    DeleteSpellEffect {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+    },
+    TickSpellEffects {
+        campaign: u32,
+        encounter: u32,
+    },
     SetActionEconomy {
         campaign: u32,
         encounter: u32,
@@ -2582,6 +2717,39 @@ impl Change {
                     xp.map_or("unknown".into(), |v| v.to_string())
                 ),
                 Actor(*id),
+                false,
+            ),
+            SetSpellEffect {
+                campaign,
+                encounter,
+                profile,
+                ..
+            } => (
+                *campaign,
+                *encounter,
+                format!("Spell effect updated: {}", profile.name),
+                NoActor,
+                false,
+            ),
+            DeleteSpellEffect {
+                campaign,
+                encounter,
+                ..
+            } => (
+                *campaign,
+                *encounter,
+                "Spell effect removed".into(),
+                NoActor,
+                false,
+            ),
+            TickSpellEffects {
+                campaign,
+                encounter,
+            } => (
+                *campaign,
+                *encounter,
+                "Spell effects advanced one round".into(),
+                NoActor,
                 false,
             ),
             SetActionEconomy {

@@ -463,6 +463,7 @@ fn maximum_collection_payload_fits_protocol() {
                     redo_edit: None,
                     history: Vec::new(),
                     completion: None,
+                    spell_effects: Vec::new(),
                     participants: (0..30)
                         .map(|_| Participant {
                             id: next_id(),

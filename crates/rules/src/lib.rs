@@ -27,6 +27,30 @@ const fn error_id(message: &str) -> u32 {
     value
 }
 
+// One variant definition, native/persisted kind-tagged serialization, and
+// direct externally-tagged deserialization only for transport v4 in the web
+// build. The browser adapter transforms transient command data, not backups.
+macro_rules! compact_data_enum {
+    ($(#[$meta:meta])* pub enum $name:ident, $remote:ident, $remote_name:literal $body:tt) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+        #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), derive(Deserialize))]
+        #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+        pub enum $name $body
+
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        #[derive(Deserialize)]
+        #[serde(remote = $remote_name, rename_all = "snake_case", deny_unknown_fields)]
+        enum $remote $body
+
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                $remote::deserialize(deserializer)
+            }
+        }
+    };
+}
 pub mod campaign;
 pub mod collection;
 pub mod combat;

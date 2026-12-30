@@ -1577,3 +1577,18 @@ test('scaled spell rays remain independent and expanded saving throws work offli
  await page.locator('#resolution-spell').selectOption('Eldritch Blast');await expect(page.locator('#resolution-expression')).toContainText('3 total; resolve each separately');
  await page.locator('#resolution-outcome').selectOption('critical');await expect(page.locator('#resolution-expression')).toContainText('2d10');await expect(page.locator('#slot-5')).toHaveText('3 / 3');
 });
+
+test('spell effects track caster and targets, explicit expiry, concentration and offline edits',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const name of ['Mira','Rowan','Priya']){await page.locator('#participant-name').fill(name);await page.getByRole('button',{name:'Add participant'}).click();}
+ await page.locator('#spell-effects-panel summary').click();const effects=page.locator('#spell-effects');
+ await effects.getByRole('textbox',{name:'Effect name'}).fill('Lantern ward');await effects.getByRole('combobox',{name:'Effect source'}).selectOption({label:'Mira'});await effects.getByRole('spinbutton',{name:'Effect remaining rounds'}).fill('2');
+ await effects.getByRole('checkbox',{name:'Concentration effect'}).check();await effects.getByRole('checkbox',{name:'Effect target Rowan'}).check();await effects.getByRole('checkbox',{name:'Effect target Priya'}).check();await effects.getByRole('button',{name:'Save spell effect'}).click();
+ await expect(effects).toContainText('Lantern ward · Active · 2 rounds · Concentration');await expect(effects).toContainText('Source: Mira · Targets: Rowan, Priya');
+ await page.getByRole('button',{name:'Start / reset initiative'}).click();await page.getByRole('button',{name:'Next turn'}).click();await expect(effects).toContainText('2 rounds');
+ await effects.getByRole('button',{name:'Advance spell effects one round'}).click();await expect(effects).toContainText('1 round');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.locator('#spell-effects-panel summary').click();await expect(effects).toContainText('1 round');await effects.getByRole('button',{name:'Advance spell effects one round'}).click();await expect(effects).toContainText('Lantern ward · Ended');await expect(effects.getByRole('button',{name:'Resume effect Lantern ward'})).toBeDisabled();await effects.getByRole('button',{name:'Edit effect Lantern ward'}).click();await effects.getByRole('spinbutton',{name:'Effect remaining rounds'}).fill('5');await effects.getByRole('checkbox',{name:'Effect active'}).check();await effects.getByRole('button',{name:'Save spell effect'}).click();await expect(effects).toContainText('Active · 5 rounds');await effects.getByRole('button',{name:'End effect Lantern ward'}).click();await expect(effects).toContainText('Ended');}finally{await context.setOffline(false)}
+});
