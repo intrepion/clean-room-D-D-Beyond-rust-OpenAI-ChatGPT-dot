@@ -2,6 +2,11 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","DM pin capacity","pins.len() > 12","pins.len() > 13"),
+ ("campaign.rs","DM pin known rule","!crate::library::RULES.iter().any(|r| r.key == key)","false"),
+ ("campaign.rs","DM pin duplicate rule","!rules.insert(key)","!rules.insert(key) && false"),
+ ("campaign.rs","DM pin dice validation","crate::dice_samples(*sides, *count, *bonus, mode)?;","let _ = (sides, count, bonus, mode);"),
+ ("campaign.rs","DM pin board mutation","next.campaign(campaign)?.dm_pins = pins;","let _ = (next.campaign(campaign)?, pins);"),
  ("campaign.rs","editing a handout clears share state","h.shared = false;","h.shared = true;"),
  ("campaign.rs","private imports remap handout IDs","assign(&mut handout.id)?;","let _ = handout.id;"),
  ("collection.rs","player cannot see an unshared handout","preview || h.shared","true || h.shared"),

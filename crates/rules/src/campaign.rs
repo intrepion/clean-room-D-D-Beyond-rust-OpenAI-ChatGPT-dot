@@ -26,6 +26,8 @@ pub struct Campaign {
     pub id: u32,
     #[serde(default, skip_serializing_if = "crate::false_value")]
     pub archived: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dm_pins: Vec<DmPin>,
     pub name: String,
     pub notes: String,
     pub encounters: Vec<Encounter>,
@@ -47,6 +49,58 @@ pub struct Campaign {
     pub rewards: Vec<Reward>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<crate::maps::TacticalMap>,
+}
+/// Private, ordered campaign screen shortcuts. A roll never modifies state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum DmPin {
+    Note {
+        title: String,
+        body: String,
+    },
+    Rule {
+        key: String,
+    },
+    Roll {
+        title: String,
+        sides: u32,
+        count: u8,
+        bonus: i16,
+        mode: crate::RollMode,
+    },
+}
+fn validate_dm_pins(pins: &[DmPin]) -> Result<(), Error> {
+    if pins.len() > 12 {
+        return Err(Error::Invalid("DM screen limit exceeded"));
+    }
+    let mut rules = BTreeSet::new();
+    for pin in pins {
+        match pin {
+            DmPin::Note { title, body } => {
+                if !crate::text_ok(title, 80) || body.trim().is_empty() || !notes_ok(body, 1200) {
+                    return Err(Error::Invalid("Invalid DM screen note"));
+                }
+            }
+            DmPin::Rule { key } => {
+                if !crate::library::RULES.iter().any(|r| r.key == key) || !rules.insert(key) {
+                    return Err(Error::Invalid("Unknown or duplicate pinned rule"));
+                }
+            }
+            DmPin::Roll {
+                title,
+                sides,
+                count,
+                bonus,
+                mode,
+            } => {
+                if !crate::text_ok(title, 80) {
+                    return Err(Error::Invalid("Invalid DM roll name"));
+                }
+                crate::dice_samples(*sides, *count, *bonus, mode)?;
+            }
+        }
+    }
+    Ok(())
 }
 /// Exact awards, not balance snapshots. Reversal subtracts only recorded deltas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -572,6 +626,7 @@ impl Campaigns {
         let mut ids = BTreeSet::new();
         let mut id = |n| n > 0 && n < self.next_id && ids.insert(n);
         for c in &self.campaigns {
+            validate_dm_pins(&c.dm_pins)?;
             if !id(c.id)
                 || !crate::text_ok(&c.name, 80)
                 || c.notes.chars().count() > 1000
@@ -1007,6 +1062,7 @@ impl Campaigns {
                 next.campaigns.push(Campaign {
                     id,
                     archived: false,
+                    dm_pins: Vec::new(),
                     name,
                     notes: String::new(),
                     encounters: Vec::new(),
@@ -1025,6 +1081,9 @@ impl Campaigns {
                 let c = next.campaign(id)?;
                 c.name = name;
                 c.notes = notes;
+            }
+            Change::SetDmPins { campaign, pins } => {
+                next.campaign(campaign)?.dm_pins = pins;
             }
             Change::SetCampaignArchived { id, archived } => {
                 next.campaign(id)?.archived = archived;
@@ -1878,6 +1937,10 @@ pub enum Change {
         id: u32,
         name: String,
         notes: String,
+    },
+    SetDmPins {
+        campaign: u32,
+        pins: Vec<DmPin>,
     },
     SetCampaignArchived {
         id: u32,

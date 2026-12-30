@@ -1326,3 +1326,42 @@ test('private session handouts normalize local PNG, preview and explicitly share
   await page.locator('#handout-body').fill('A revised mark.');await page.locator('#handout-save').click();await expect(page.locator('#handout-list')).toContainText('Draft');await page.getByRole('button',{name:'Player tools',exact:true}).click();await expect(page.getByRole('button',{name:'Show shared handout Lantern sketch',exact:true})).toHaveCount(0);
  }finally{await context.setOffline(false)}
 });
+
+test('private DM screen pins notes licensed rules and dice shortcuts without exposing roll or note content',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
+ await expect(page.locator('#dm-screen')).toBeVisible();
+ await page.locator('#dm-screen details summary').first().click();
+ await context.setOffline(true);try{
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  await page.locator('#dm-note-title').fill('Hidden door');await page.locator('#dm-note-body').fill('DM-only: the door is under the bridge.');await page.getByRole('button',{name:'Pin private note',exact:true}).click();
+  await page.locator('#dm-rule-key').selectOption('ability-check');await page.getByRole('button',{name:'Pin rule',exact:true}).click();
+  await page.locator('#dm-roll-title').fill('Secret trap check');await page.locator('#dm-roll-sides').selectOption('20');await page.locator('#dm-roll-count').fill('1');await page.locator('#dm-roll-bonus').fill('2');await page.getByRole('button',{name:'Pin dice shortcut',exact:true}).click();
+  await expect(page.locator('#dm-pin-count')).toHaveText('3 / 12 pinned');
+  await page.getByRole('button',{name:'Move Secret trap check earlier',exact:true}).click();
+  await page.getByRole('button',{name:'Move Secret trap check earlier',exact:true}).click();
+  await expect(page.locator('#dm-pin-list article').first()).toContainText('Secret trap check');
+  await expect(page.getByRole('button',{name:'Move Secret trap check earlier',exact:true})).toBeDisabled();
+  const before=await read();
+  await page.evaluate(()=>{crypto.getRandomValues=array=>{array.fill(4);return array}});
+  await page.getByRole('button',{name:'Roll private Secret trap check',exact:true}).click();
+  await expect(page.locator('#dm-pin-roll-result')).toHaveText('Secret trap check: 5 → 7');await expect(page.locator('#history')).not.toContainText('Secret trap check');
+  expect(await read()).toEqual(before);
+  await page.getByRole('button',{name:'Player tools',exact:true}).click();await expect(page.locator('#dm-screen')).toBeHidden();await expect(page.locator('#player-preview')).not.toContainText('DM-only');
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();await expect(page.locator('#dm-pin-count')).toHaveText('3 / 12 pinned');
+  await expect(page.locator('#dm-pin-list article').first()).toContainText('Secret trap check');
+  await expect(page.locator('#dm-pin-roll-result')).not.toContainText('5 → 7');
+  await page.getByText('Ability Check · SRD 5.2.1 p. 176',{exact:true}).click();await expect(page.locator('#dm-pin-list')).toContainText('An ability check is a D20 Test');
+  const d=page.waitForEvent('download');await page.locator('#export-campaign').click();const stream=await(await d).createReadStream(),parts=[];for await(const chunk of stream)parts.push(chunk);
+  page.once('dialog',dialog=>dialog.accept());await page.locator('#import-campaign').setInputFiles({name:'screen.json',mimeType:'application/json',buffer:Buffer.concat(parts)});
+  await expect(page.locator('#dm-pin-count')).toHaveText('3 / 12 pinned');
+  await page.getByRole('button',{name:'Unpin Hidden door',exact:true}).click();await expect(page.locator('#dm-pin-count')).toHaveText('2 / 12 pinned');
+  await page.locator('#reference-kind').selectOption('rule');await page.locator('#reference-search').fill('Dash');await page.getByRole('button',{name:'Open reference Dash',exact:true}).click();
+  await page.getByRole('button',{name:'Pin to DM screen',exact:true}).click();await expect(page.locator('#dm-pin-count')).toHaveText('3 / 12 pinned');
+  await expect(page.getByRole('button',{name:'Pin to DM screen',exact:true})).toBeDisabled();
+  await expect(page.locator('#dm-pin-list')).toContainText('Dash');
+
+  expect((await read()).campaigns.campaigns[0]).toEqual(before.campaigns.campaigns[0]);
+ }finally{await context.setOffline(false)}
+});

@@ -423,6 +423,7 @@ fn maximum_collection_payload_fits_protocol() {
         .map(|_| Campaign {
             id: next_id(),
             archived: false,
+            dm_pins: Vec::new(),
             name: "🧭".repeat(80),
             notes: "🧭".repeat(1000),
             prep: None,

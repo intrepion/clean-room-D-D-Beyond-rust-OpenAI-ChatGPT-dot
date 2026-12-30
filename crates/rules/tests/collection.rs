@@ -1491,3 +1491,74 @@ fn private_handouts_share_exact_player_projection_and_copy_without_leaking_dm_fi
         original.campaigns.campaigns[0].encounters
     );
 }
+
+#[test]
+fn dm_screen_pins_are_bounded_private_ordered_and_portable() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let note = json!({"kind":"note","title":"Secret door","body":"Tell only the DM"});
+    let rule = json!({"kind":"rule","key":"ability-check"});
+    let roll = json!({"kind":"roll","title":"Secret check","sides":20,"count":1,"bonus":4,"mode":"advantage"});
+    let pins = json!([note, rule, roll]);
+    let set = |c: &Collection, campaign, pins: Value| {
+        try_change(
+            c,
+            json!({"operation":"campaign","change":{"operation":"set_dm_pins","campaign":campaign,"pins":pins}}),
+        )
+    };
+    let pinned = set(&original, 1, pins.clone()).unwrap();
+    let saved = serde_json::to_value(&pinned).unwrap();
+    assert_eq!(saved["campaigns"]["campaigns"][0]["dm_pins"], pins);
+    assert_eq!(pinned.characters, original.characters);
+    assert_eq!(
+        pinned.player_snapshot(1, 1).unwrap(),
+        original.player_snapshot(1, 1).unwrap()
+    );
+    assert_eq!(set(&pinned, 1, json!([])).unwrap(), original);
+    let reordered = set(&pinned, 1, json!([roll, note, rule])).unwrap();
+    assert_eq!(
+        serde_json::to_value(&reordered).unwrap()["campaigns"]["campaigns"][0]["dm_pins"][0],
+        roll
+    );
+    let restored: Collection = serde_json::from_value(saved).unwrap();
+    restored.validate().unwrap();
+    assert_eq!(restored, pinned);
+    let copied = original
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(restored),
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(
+        serde_json::to_value(&copied.campaigns.campaigns[1]).unwrap()["dm_pins"],
+        pins
+    );
+    assert!(
+        serde_json::to_value(&copied.campaigns.campaigns[0])
+            .unwrap()
+            .get("dm_pins")
+            .is_none()
+    );
+    let dozen = json!(vec![note.clone(); 12]);
+    assert!(set(&pinned, 1, dozen).is_ok());
+    assert!(set(&pinned, 1, json!(vec![note.clone(); 13])).is_err());
+    assert!(set(&pinned, 0, pins).is_err());
+    for invalid in [
+        json!({"kind":"note","title":"","body":"x"}),
+        json!({"kind":"note","title":"X","body":" "}),
+        json!({"kind":"note","title":"X","body":"x".repeat(1201)}),
+        json!({"kind":"rule","key":"not-a-real-rule"}),
+        json!({"kind":"roll","title":"","sides":20,"count":1,"bonus":4,"mode":"normal"}),
+        json!({"kind":"roll","title":"X","sides":3,"count":1,"bonus":0,"mode":"normal"}),
+        json!({"kind":"roll","title":"X","sides":6,"count":2,"bonus":0,"mode":"advantage"}),
+    ] {
+        assert!(set(&pinned, 1, json!([invalid])).is_err());
+    }
+    assert!(set(&pinned, 1, json!([rule, rule])).is_err());
+    assert_eq!(
+        serde_json::to_value(&pinned.campaigns.campaigns[0]).unwrap()["dm_pins"],
+        json!([note, rule, roll])
+    );
+}
