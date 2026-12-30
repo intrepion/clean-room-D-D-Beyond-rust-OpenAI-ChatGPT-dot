@@ -55,3 +55,44 @@ test('v4 rejects already-transformed or missing data tags, preserves invalid ext
  assert.deepEqual(encodeCommand({action:'advancement',change:{operation:'select',choice:{kind:'alert',extra:1}}},4),{advancement:{change:{select:{choice:{alert:{extra:1}}}}}});
  assert.deepEqual(encodeCommand({action:'unknown',change:{operation:'literal'}},4),{unknown:{change:{operation:'literal'}}});
 });
+
+test('v5 tuple records preserve exact schema order and all native defaults without mutating backups',()=>{
+ const token={id:5,name:'Guard',x:0,y:0,size:1,color:'enemy'},map={id:4,name:'Road map',width:4,height:4,feet:5,terrain:Array(16).fill(0),tokens:[token]};
+ const participant={id:3,name:'Guard',ac:12,max_hp:10,hp:10,initiative:5,source:'Manual'},encounter={id:2,name:'Road watch',round:1,participants:[participant]};
+ const campaign={id:1,name:'Road',notes:'',encounters:[encounter],maps:[map]},collection={version:1,next_id:1,active:null,characters:[],campaigns:{next_id:6,campaigns:[campaign]}};
+ const original=JSON.stringify(collection);
+ const wire=encodeCommand({action:'collection',collection,change:{operation:'inspect'}},5).collection.collection;
+ const p=[3,'Guard',12,10,10,5,'Manual',null,null,null,null,[],[],null,{temporary_hp:0,successes:0,failures:0,stable:false,dead:false},null,null];
+ const e=[2,'Road watch',1,null,[p],[],null,null,[],null];
+ const m=[4,'Road map',4,4,5,Array(16).fill(0),[[5,'Guard',0,0,1,'enemy',null,false]],null,[],[],null];
+ assert.deepEqual(wire.campaigns.campaigns,[[1,false,[],'Road','',[e],[],[],[],null,[],[],[],[],[],[m]]]);
+ assert.equal(JSON.stringify(collection),original);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:collection}},5).collection.change.import_campaign.bundle,wire);
+ assert.deepEqual(encodeCommand({action:'collection',collection,change:{operation:'inspect'}},4).collection.collection,collection);
+});
+test('v5 explicitly rejects positional input and preserves unknown field rejection',()=>{
+ const toWire=c=>encodeCommand({action:'collection',collection:{campaigns:{campaigns:[c]}},change:{operation:'inspect'}},5).collection.collection.campaigns.campaigns[0];
+ for(const value of [null,[],false,'x'])assert.equal(toWire(value),null);
+ const extra={id:1,unexpected:true};assert.deepEqual(toWire(extra),extra);
+ const missing=JSON.parse(JSON.stringify(toWire({id:1})));
+ assert.equal(missing[3],null);assert.equal(missing[4],null);
+ assert.deepEqual(encodeCommand({action:'collection',collection:{campaigns:{campaigns:null}},change:{operation:'inspect'}},5).collection.collection.campaigns.campaigns,null);
+ assert.deepEqual(encodeCommand({action:'inspect',character:{feat_decisions:[{level:4,choice:{kind:'alert'}}]}},5),{inspect:{character:{feat_decisions:[{level:4,choice:'alert'}]}}});
+});
+
+test('v6 collection wrapper and entries are positional without dropping native defaults',()=>{
+ const collection={version:1,next_id:1,active:null,characters:[]},cmd={action:'collection',collection,change:{operation:'inspect'}};
+ const defaultLibrary={version:1,next_id:1,bookmarks:[],homebrew:[]};
+ assert.deepEqual(encodeCommand(cmd,6),{collection:{collection:[1,1,null,[],defaultLibrary,[1,[]]],change:'inspect'}});
+ assert.deepEqual(encodeCommand(cmd,5),{collection:{collection,change:'inspect'}});
+ const hero={name:'Hero',feat_decisions:[{level:4,choice:{kind:'alert'}}]},campaign={id:1,name:'Road',notes:'',encounters:[]};
+ const populated={version:1,next_id:2,active:1,characters:[{id:1,character:hero}],campaigns:{next_id:2,campaigns:[campaign]}};
+ const before=JSON.stringify(populated),wire=encodeCommand({action:'collection',collection:populated,change:{operation:'inspect'}},6).collection.collection;
+ assert.deepEqual(wire[3],[[1,{name:'Hero',feat_decisions:[{level:4,choice:'alert'}]}]]);
+ assert.deepEqual(wire[5],[2,[[1,false,[],'Road','',[],[],[],[],null,[],[],[],[],[],[]]]]);
+ assert.equal(JSON.stringify(populated),before);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:populated}},6).collection.change.import_campaign.bundle,wire);
+ const invalid={...collection,unknown:true};assert.deepEqual(encodeCommand({action:'collection',collection:invalid,change:{operation:'inspect'}},6).collection.collection,invalid);
+ assert.equal(encodeCommand({action:'collection',collection:[],change:{operation:'inspect'}},6).collection.collection,null);
+ assert.equal(encodeCommand({action:'collection',collection:{...collection,campaigns:null},change:{operation:'inspect'}},6).collection.collection[5],null);
+});

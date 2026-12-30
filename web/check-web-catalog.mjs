@@ -9,6 +9,22 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
+// Prevent accidental wire-field reorder when adding to a native record.
+const transportSource=await readFile('src/lib/command-transport.mjs','utf8');
+for(const [file,record,converter] of [
+ ['campaign.rs','Campaign','campaign5'],['campaign.rs','Encounter','encounter5'],['campaign.rs','Participant','participant5'],
+ ['maps.rs','TacticalMap','map5'],['maps.rs','Token','token5'],['campaign.rs','Campaigns','campaigns6'],
+ ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6']
+]){
+ const source=await readFile('../crates/rules/src/'+file,'utf8');
+ const start=source.indexOf('pub struct '+record+' {');assert.notEqual(start,-1,record);
+ const body=source.slice(start,source.indexOf('\n}',start)+2);
+ const nativeFields=[...body.matchAll(/\bpub (\w+):/g)].map(m=>m[1]);
+ const startJs=transportSource.indexOf('function '+converter+'(');assert.notEqual(startJs,-1,converter);
+ const endJs=transportSource.indexOf('\nfunction ',startJs+1);
+ const wireFields=[...transportSource.slice(startJs,endJs).matchAll(/\['(\w+)'(?:,|\])/g)].map(m=>m[1]);
+ assert.deepEqual(wireFields,nativeFields,'Compact record field order: '+record);
+}
 const names=await readdir('dist/generated');
 const catalogNames=names.filter(x=>/^catalog-[a-f0-9]{20}\.json\.gz$/.test(x));
 assert.equal(catalogNames.length,1);
@@ -17,10 +33,10 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),4);
+assert.equal(ex.wl_transport_version(),6);
 assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,4))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,6))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
@@ -135,6 +151,17 @@ assert.deepEqual(tagged.campaigns.campaigns[0].encounters[0].participants.filter
 for(const key of [{kind:'spell',name:'Fire Bolt'},{kind:'creature',name:'Aboleth'},{kind:'weapon',index:0},{kind:'rule',key:'ability-check'},{kind:'homebrew',id:tagged.library.homebrew[0].id}]){
  changeTagged({operation:'library',change:{operation:'bookmark',key,enabled:true}});
 }
+changeTagged({operation:'campaign',change:{operation:'add_map',campaign:cid,name:'Layered',width:4,height:4,feet:5,layout:''}});
+const layeredId=tagged.campaigns.campaigns[0].maps[0].id;
+changeTagged({operation:'campaign',change:{operation:'set_map_overlay',campaign:cid,map:layeredId,x:1,y:2,obstacle:true,elevation:-15}});
+assert.deepEqual(parity({action:'player_map',collection:tagged,campaign:cid,map:layeredId}).map.overlays,[{cell:9,obstacle:true,elevation:-15}]);
+changeTagged({operation:'campaign',change:{operation:'set_map_fog',campaign:cid,map:layeredId,cell:[1,2],hidden:true}});
+assert.equal(parity({action:'player_map',collection:tagged,campaign:cid,map:layeredId}).map.overlays,undefined);
+// Objects with unknown fields must not be silently shortened into valid tuples.
+const badRecord=structuredClone(tagged);badRecord.campaigns.campaigns[0].unexpected=true;
+assert.equal(execute({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');assert.equal(native({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');
+const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},6);
+for(const extra of [true,false]){const malformed=structuredClone(positional);const record=malformed.collection.collection[5][1][0];if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error')}
 const hb=parity({action:'homebrew_export',collection:tagged}).bundle;
 const prior=tagged;
 changeTagged({operation:'library',change:{operation:'import',bundle:hb}});
@@ -148,4 +175,4 @@ for(const malformed of [
  const result=execute(cmd),ordinary=native(cmd);assert.equal(result.kind,'error');assert.equal(ordinary.kind,'error');if(malformed.kind==='skilled')assert.deepEqual(result,ordinary);
 }
 assert.equal(raw('{"advancement":{"character":null,"change":{"select":{"level":4,"choice":"alert"}}}}').kind,'error');
-console.log('Compact v4 tagged document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
+console.log('Compact v6 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');

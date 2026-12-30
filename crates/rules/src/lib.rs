@@ -51,6 +51,36 @@ macro_rules! compact_data_enum {
         }
     };
 }
+// Browser wire tuples are transient; the native/saved object schema is unchanged.
+macro_rules! compact_record {
+    (pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+        #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), derive(Deserialize))]
+        #[serde(deny_unknown_fields)]
+        pub struct $name { $($(#[$attr])* pub $field: $ty,)* }
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                struct RecordVisitor;
+                impl<'de> serde::de::Visitor<'de> for RecordVisitor {
+                    type Value = $name;
+                    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        f.write_str("complete compact record")
+                    }
+                    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                        use serde::de::Error as _;
+                        let result = $name { $($field: seq.next_element::<$ty>()?.ok_or_else(|| A::Error::custom("Missing compact field"))?,)* };
+                        if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                            return Err(A::Error::custom("Extra compact field"));
+                        }
+                        Ok(result)
+                    }
+                }
+                deserializer.deserialize_tuple([$(stringify!($field)),*].len(), RecordVisitor)
+            }
+        }
+    };
+}
 pub mod campaign;
 pub mod collection;
 pub mod combat;

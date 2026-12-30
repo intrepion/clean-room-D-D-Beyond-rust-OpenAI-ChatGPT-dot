@@ -1845,3 +1845,23 @@ test('map area overlays are private and reviewed target subsets transfer to mons
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-area-panel > summary').click();await expect(page.locator('#map-area-status')).toHaveText('Pin an origin to preview.');await expect(page.locator('#map-area-confirmed')).toBeEmpty();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('dynamic map overlays have independent display, cell undo and fog-safe player view offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Map lab');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('Layered map');await page.locator('#map-width').fill('4');await page.locator('#map-height').fill('4');await page.locator('#map-create').click();
+ await page.locator('#map-layer-panel > summary').click();await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');
+ await page.locator('#map-overlay-obstacle').check();await page.locator('#map-overlay-elevation').fill('-15');await page.locator('#map-overlay-apply').click();
+ await expect(page.locator('#map-layer-result')).toContainText('Obstacle · Elevation -15 ft');await expect(page.locator('#map-cell-undo')).toBeEnabled();
+ const pixel=selector=>page.locator(selector).evaluate(c=>Array.from(c.getContext('2d').getImageData(48,48,1,1).data));
+ expect(await pixel('#map-canvas')).toEqual([146,59,41,255]);
+ await page.locator('#map-player-preview summary').click();await expect(page.locator('#map-player-summary')).toContainText('(2, 2) Obstacle · Elevation -15 ft');expect(await pixel('#map-player-canvas')).toEqual([146,59,41,255]);
+ const before=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await page.locator('#map-show-obstacles').uncheck();await page.locator('#map-show-elevation').uncheck();expect(await pixel('#map-canvas')).toEqual([222,217,192,255]);expect(await pixel('#map-player-canvas')).toEqual([146,59,41,255]);expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+ await page.locator('#map-show-obstacles').check();await page.locator('#map-show-elevation').check();await page.locator('#map-tile').selectOption('2');await page.locator('#map-paint').click();await expect(page.locator('#map-cursor')).toContainText('Water');await page.locator('#map-cell-undo').click();await expect(page.locator('#map-cursor')).toContainText('Floor');await expect(page.locator('#map-layer-result')).toContainText('Obstacle · Elevation -15 ft');
+ await page.locator('#map-overlay-clear').click();await expect(page.locator('#map-layer-result')).toContainText('No obstacle · Elevation 0 ft');await page.locator('#map-cell-undo').click();await expect(page.locator('#map-layer-result')).toContainText('Obstacle · Elevation -15 ft');
+ await page.locator('#map-fog-hide').click();await expect(page.locator('#map-player-summary')).not.toContainText('Elevation');expect(await pixel('#map-player-canvas')).toEqual([35,42,38,255]);
+ const downloaded=page.waitForEvent('download');await page.locator('#map-player-download').click();const stream=await(await downloaded).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const snapshot=JSON.parse(Buffer.concat(chunks));expect(snapshot.overlays).toBeUndefined();expect(snapshot.undo_cell).toBeUndefined();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-layer-panel > summary').click();await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await expect(page.locator('#map-layer-result')).toContainText('Obstacle · Elevation -15 ft');
+ await page.locator('#map-player-preview summary').click();await expect(page.locator('#map-player-summary')).not.toContainText('Elevation');await page.locator('#map-fog-reveal').click();await expect(page.locator('#map-player-summary')).toContainText('(2, 2) Obstacle · Elevation -15 ft');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

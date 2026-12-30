@@ -298,3 +298,42 @@ with 1,417,843 B total offline payload. Both baseline response digests are still
 identical; warm serial medians were 63.44 ms for rolls and 246.95 ms for
 campaign edits. All 89 web tests on both paths, compact/native catalog parity,
 malformed input checks, and actual v0.10 offline migration passed.
+
+### v0.75 compact positional records experiment
+
+Exact v0.74 baseline 897,902 B. An isolated browser-only no-inline experiment
+on repeated lookup/validation accessors saved just 443 B (897,459 B), with
+matching deterministic digests and campaign medians 246.09 / 246.14 ms; not
+adopted.
+
+A separate isolated candidate uses v5 transient positional decoding for
+Campaign, Encounter, Participant, TacticalMap and Token only. Native and
+persisted kind/object JSON serialization stays unchanged. The browser maps
+only these exact schema paths, preserving defaults and rejecting unknown
+record shapes; the engine reads typed tuples and rejects missing/extra fields.
+It yielded 888,046 B (9,856 B smaller) with identical benchmark digests.
+Warm serial populated/typed medians baseline / candidate: 64.03 / 65.02 ms
+for 50,000 rolls; 295.56 / 292.93 ms for 1,000 campaign edits; browser
+encoding alone 20.48 / 20.96 ms for 1,000 encodings. This is a measured size
+optimization, not a general speed claim. Existing 900,000 B engine and
+1,500,000 B offline budgets unchanged. The full v0.75 artifact and
+native/compact validation will be recorded after its final verification.
+
+A second isolated candidate expands positional encoding to Collection,
+Campaigns and Entry (v6), retaining all v5 field order and old compatibility
+paths in the benchmark adapter. On the completed v0.75 layer/undo code, the
+v5 engine was 900,723 B (over the gate); v6 measured 897,637 B, a further
+3,086 B saved. Populated deterministic roll and campaign output digests
+match. Medians v5/v6: 65.14 / 65.57 ms for 50,000 rolls; 299.45 / 299.34 ms
+for 1,000 campaign edits; encode alone 21.66 / 21.38 ms per 1,000. Typed
+tuple field order is checked against the actual Rust structs in CI, and
+the web input adapter retains explicit native defaults and rejects unknown
+or malformed record shapes. No gate change.
+
+Final v0.75: 897,637 B WASM and 1,462,226 B offline payload, including
+the new map layers and reversible cell edits. Standard benchmark medians:
+62.03 ms for 50,000 rolls and 242.08 ms for 1,000 campaign edits. Tagged
+baseline/current medians 63.39/63.29 ms and 291.78/290.67 ms respectively;
+identical tagged result digests, encoder medians 20.16/22.13 ms. Both
+97-test browser suites passed; native and positional validation passed
+with full coverage and the actual deployed v0.10 offline upgrade passed.

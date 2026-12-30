@@ -1,5 +1,6 @@
 // Compact v2/v3 WASM tags commands; v4 additionally tags four data enums
-// at their exact schema locations. Never change backup/response shapes or
+// at their exact schema locations; v5/v6 additionally use typed positional records.
+// Never change backup/response shapes or
 // mutate the caller's object. Unknown or malformed fields reach validation.
 function field(value,key,map){
  if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(value,key))return value;
@@ -19,12 +20,42 @@ function collection(value){
  value=field(value,'campaigns',v=>field(v,'campaigns',cs=>many(cs,campaign)));
  return field(value,'library',library);
 }
-function adapt(fields,domain,name){
+// V5 positional records are transient. Reject non-object records/unknown
+// fields rather than silently dropping them; missing required fields become
+// null and are rejected by the typed engine. Preserve native defaults.
+function tuple(value,fields){
+ if(!value||typeof value!=='object'||Array.isArray(value))return null;
+ if(Object.keys(value).some(key=>!fields.some(f=>f[0]===key)))return value;
+ return fields.map(([k,d])=>Object.hasOwn(value,k)?value[k]:d);
+}
+function token5(v){return tuple(v,[['id'],['name'],['x'],['y'],['size'],['color'],['participant',null],['shared',false]])}
+function map5(v){return tuple(field(v,'tokens',ts=>many(ts,token5)),[['id'],['name'],['width'],['height'],['feet'],['terrain'],['tokens'],['encounter',null],['fog',[]],['overlays',[]],['undo_cell',null]])}
+function participant5(v){return tuple(v,[['id'],['name'],['ac'],['max_hp'],['hp'],['initiative'],['source'],['xp',null],['creature',null],['companion',null],['homebrew_snapshot',null],['resources',[]],['conditions',[]],['concentration',null],['vitality',{temporary_hp:0,successes:0,failures:0,stable:false,dead:false}],['death_saves',null],['economy',null]])}
+function encounter5(v){return tuple(field(v,'participants',ps=>many(ps,participant5)),[['id'],['name'],['round'],['turn',null],['participants'],['spell_effects',[]],['undo_edit',null],['redo_edit',null],['history',[]],['completion',null]])}
+function campaign5(v){
+ v=field(field(field(campaign(v),'encounters',es=>many(es,encounter5)),'templates',es=>many(es,encounter5)),'maps',ms=>many(ms,map5));
+ return tuple(v,[['id'],['archived',false],['dm_pins',[]],['name'],['notes'],['encounters'],['sessions',[]],['party',[]],['companions',[]],['prep',null],['npcs',[]],['world',[]],['quests',[]],['templates',[]],['rewards',[]],['maps',[]]]);
+}
+function collection5(v){
+ v=field(v,'characters',cs=>many(cs,c=>field(c,'character',character)));
+ v=field(v,'campaigns',c=>field(c,'campaigns',cs=>many(cs,campaign5)));
+ return field(v,'library',library);
+}
+function entry6(v){return tuple(field(v,'character',character),[['id'],['character']])}
+function campaigns6(v){return tuple(field(v,'campaigns',cs=>many(cs,campaign5)),[['next_id'],['campaigns']])}
+function collection6(v){
+ v=field(v,'characters',cs=>many(cs,entry6));
+ v=field(v,'campaigns',campaigns6);
+ v=field(v,'library',library);
+ return tuple(v,[['version'],['next_id'],['active',null],['characters'],['library',{version:1,next_id:1,bookmarks:[],homebrew:[]}],['campaigns',[1,[]]]]);
+}
+function adapt(fields,domain,name,version){
+ const collectionWire=version===6?collection6:version===5?collection5:collection;
  if(domain==='root'){
-  return field(field(fields,'character',character),'collection',collection);
+  return field(field(fields,'character',character),'collection',collectionWire);
  }
  if(domain==='collection'){
-  if(name==='import_campaign')return field(fields,'bundle',collection);
+  if(name==='import_campaign')return field(fields,'bundle',collectionWire);
   if(name==='add'||name==='replace')return field(fields,'character',character);
  }else if(domain==='library'){
   if(name==='bookmark')return field(fields,'key',data);
@@ -40,7 +71,7 @@ function adapt(fields,domain,name){
 function tag(value,key,domain,version){
  if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(value,key)||typeof value[key]!=='string')throw Error('Invalid '+domain+' command');
  const {[key]:name,...raw}=value;
- const fields=version===4?adapt(raw,domain,name):raw;
+ const fields=version===4||version===5||version===6?adapt(raw,domain,name,version):raw;
  // Transform only actual nested command fields, never arbitrary user data.
  if(domain==='root'&&['collection','combat','spellbook','subclass','advancement'].includes(name)&&Object.hasOwn(fields,'change')){
   fields.change=tag(fields.change,'operation',name,version);

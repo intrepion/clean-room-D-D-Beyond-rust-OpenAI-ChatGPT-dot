@@ -8,14 +8,13 @@ pub const MAX_CHARACTERS: usize = 20;
 // and permit changes that do not grow them past the limit.
 pub const MAX_SAVED_BYTES: usize = crate::MAX_DOCUMENT - 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Entry {
     pub id: u32,
     pub character: Character,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct Collection {
     pub version: u8,
     pub next_id: u32,
@@ -25,6 +24,7 @@ pub struct Collection {
     pub library: crate::library::Library,
     #[serde(default)]
     pub campaigns: crate::campaign::Campaigns,
+}
 }
 impl Default for Collection {
     fn default() -> Self {

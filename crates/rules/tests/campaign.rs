@@ -2803,3 +2803,147 @@ fn mob_creation_and_group_initiative_are_atomic_and_preserve_individual_turns() 
     let encoded = serde_json::to_string(&c).unwrap();
     assert_eq!(serde_json::from_str::<Campaigns>(&encoded).unwrap(), c);
 }
+
+#[test]
+fn dynamic_map_layers_undo_and_visible_projection_remain_independent() {
+    let mut c = setup();
+    apply(
+        &mut c,
+        json!({"operation":"add_map","campaign":1,"name":"Layered","width":4,"height":4,"feet":5,"layout":""}),
+    );
+    let map_id = c.campaigns[0].maps[0].id;
+    let overlay = |x, y, obstacle, elevation| json!({"operation":"set_map_overlay","campaign":1,"map":map_id,"x":x,"y":y,"obstacle":obstacle,"elevation":elevation});
+    let paint = |x, y, tile| json!({"operation":"paint_map","campaign":1,"map":map_id,"x":x,"y":y,"tile":tile});
+    let undo = json!({"operation":"undo_map_cell","campaign":1,"map":map_id});
+    let data = |c: &Campaigns| serde_json::to_value(&c.campaigns[0].maps[0]).unwrap();
+    let project = |c: &Campaigns| {
+        let collection = Collection {
+            campaigns: c.clone(),
+            ..Collection::default()
+        };
+        let cmd = json!({"action":"player_map","collection":collection,"campaign":1,"map":map_id});
+        let r: Value = serde_json::from_slice(&wayfarer_rules::execute_json(
+            &serde_json::to_vec(&cmd).unwrap(),
+        ))
+        .unwrap();
+        assert_eq!(r["kind"], "player_map");
+        r["map"].clone()
+    };
+    assert!(data(&c).get("overlays").is_none());
+    assert!(data(&c).get("undo_cell").is_none());
+    reject(&mut c, undo.clone());
+    for (x, y, z) in [(4, 0, 0), (0, 4, 0), (0, 0, 1001), (0, 0, -1001)] {
+        reject(&mut c, overlay(x, y, true, z))
+    }
+    apply(&mut c, overlay(1, 2, true, -15));
+    assert_eq!(
+        data(&c)["overlays"],
+        json!([{"cell":9,"obstacle":true,"elevation":-15}])
+    );
+    apply(&mut c, overlay(0, 0, false, 20));
+    assert_eq!(
+        data(&c)["overlays"],
+        json!([{"cell":0,"obstacle":false,"elevation":20},{"cell":9,"obstacle":true,"elevation":-15}])
+    );
+    let before = data(&c)["undo_cell"].clone();
+    apply(&mut c, overlay(0, 0, false, 20));
+    assert_eq!(data(&c)["undo_cell"], before);
+    apply(&mut c, undo.clone());
+    assert_eq!(data(&c)["overlays"].as_array().unwrap().len(), 1);
+    reject(&mut c, undo.clone());
+    apply(&mut c, paint(1, 2, 2));
+    assert_eq!(data(&c)["terrain"][9], 2);
+    assert_eq!(data(&c)["overlays"][0]["elevation"], -15);
+    let before = data(&c)["undo_cell"].clone();
+    apply(&mut c, paint(1, 2, 2));
+    assert_eq!(data(&c)["undo_cell"], before);
+    apply(&mut c, undo.clone());
+    assert_eq!(data(&c)["terrain"][9], 0);
+    assert_eq!(data(&c)["overlays"][0]["obstacle"], true);
+    apply(&mut c, overlay(1, 2, false, 0));
+    assert!(data(&c).get("overlays").is_none());
+    apply(&mut c, undo.clone());
+    assert_eq!(data(&c)["overlays"][0]["elevation"], -15);
+    apply(&mut c, overlay(0, 0, false, 1000));
+    assert_eq!(project(&c)["overlays"].as_array().unwrap().len(), 2);
+    apply(
+        &mut c,
+        json!({"operation":"set_map_fog","campaign":1,"map":map_id,"cell":[1,2],"hidden":true}),
+    );
+    let p = project(&c);
+    assert_eq!(
+        p["overlays"],
+        json!([{"cell":0,"obstacle":false,"elevation":1000}])
+    );
+    assert_eq!(p["terrain"][9], 4);
+    assert!(p.get("undo_cell").is_none());
+    let before = data(&c);
+    apply(&mut c, undo.clone());
+    assert_eq!(data(&c)["fog"], before["fog"]);
+    assert!(project(&c).get("overlays").is_none());
+    // Invalid stored layers/undo cannot enter the private collection.
+    let original = serde_json::to_value(&c).unwrap();
+    let mut oversized = original.clone();
+    oversized["campaigns"][0]["maps"][0]["overlays"] =
+        json!(vec![json!({"cell":0,"obstacle":true,"elevation":0}); 17]);
+    assert!(
+        serde_json::from_value::<Campaigns>(oversized)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    for bad in [
+        json!([{"cell":9,"obstacle":true,"elevation":0},{"cell":9,"obstacle":true,"elevation":0}]),
+        json!([{"cell":9,"obstacle":true,"elevation":0},{"cell":2,"obstacle":true,"elevation":0}]),
+        json!([{"cell":16,"obstacle":true,"elevation":0}]),
+        json!([{"cell":9,"obstacle":false,"elevation":0}]),
+        json!([{"cell":9,"obstacle":true,"elevation":1001}]),
+    ] {
+        let mut invalid = original.clone();
+        invalid["campaigns"][0]["maps"][0]["overlays"] = bad;
+        assert!(
+            serde_json::from_value::<Campaigns>(invalid)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    for bad in [
+        json!({"terrain":4,"layer":{"cell":9,"obstacle":false,"elevation":0}}),
+        json!({"terrain":1,"layer":{"cell":16,"obstacle":false,"elevation":0}}),
+        json!({"terrain":1,"layer":{"cell":9,"obstacle":true,"elevation":-1001}}),
+    ] {
+        let mut invalid = original.clone();
+        invalid["campaigns"][0]["maps"][0]["undo_cell"] = bad;
+        assert!(
+            serde_json::from_value::<Campaigns>(invalid)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    let mut broken = c.clone();
+    broken.campaigns[0].maps[0].terrain.clear();
+    reject(&mut broken, overlay(0, 0, true, 0));
+    let mut invalid = original.clone();
+    invalid["campaigns"][0]["maps"][0]["undo_cell"] =
+        json!({"terrain":1,"layer":{"cell":16,"obstacle":false,"elevation":0}});
+    let mut invalid: Campaigns = serde_json::from_value(invalid).unwrap();
+    reject(&mut invalid, undo.clone());
+    let c2: Campaigns = serde_json::from_value(original).unwrap();
+    assert_eq!(c2, c);
+    let bundle = Collection {
+        campaigns: c2,
+        ..Collection::default()
+    };
+    let imported = Collection::default()
+        .apply(CollectionChange::ImportCampaign {
+            bundle: Box::new(bundle),
+        })
+        .unwrap()
+        .collection;
+    assert_eq!(
+        serde_json::to_value(&imported.campaigns.campaigns[0].maps[0]).unwrap()["overlays"],
+        data(&c)["overlays"]
+    );
+}

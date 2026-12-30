@@ -7,11 +7,11 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Campaigns {
     pub next_id: u32,
     pub campaigns: Vec<Campaign>,
+}
 }
 impl Default for Campaigns {
     fn default() -> Self {
@@ -21,8 +21,7 @@ impl Default for Campaigns {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Campaign {
     pub id: u32,
     #[serde(default, skip_serializing_if = "crate::false_value")]
@@ -52,6 +51,7 @@ pub struct Campaign {
     pub rewards: Vec<Reward>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<crate::maps::TacticalMap>,
+}
 }
 compact_data_enum! {
 /// Private, ordered campaign screen shortcuts. A roll never modifies state.
@@ -430,8 +430,7 @@ fn valid_date(date: &str) -> bool {
 fn session_order(s: &Session) -> (&str, u32) {
     (&s.date, s.id)
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Encounter {
     pub id: u32,
     pub name: String,
@@ -448,6 +447,7 @@ pub struct Encounter {
     pub history: Vec<EncounterEvent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion: Option<EncounterCompletion>,
+}
 }
 /// Encounter-local bookkeeping; no automatic spell effects or slot spending.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -527,8 +527,7 @@ impl From<&Participant> for CombatUndo {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Participant {
     pub id: u32,
     pub name: String,
@@ -558,6 +557,7 @@ pub struct Participant {
     pub death_saves: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub economy: Option<ActionEconomy>,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1387,6 +1387,17 @@ impl Campaigns {
                 y,
                 tile,
             } => next.map(campaign, map)?.paint(x, y, tile)?,
+            Change::SetMapOverlay {
+                campaign,
+                map,
+                x,
+                y,
+                obstacle,
+                elevation,
+            } => next
+                .map(campaign, map)?
+                .set_overlay(x, y, obstacle, elevation)?,
+            Change::UndoMapCell { campaign, map } => next.map(campaign, map)?.undo_cell()?,
             Change::AddMapToken {
                 campaign,
                 map,
@@ -2490,6 +2501,18 @@ pub enum Change {
         x: u8,
         y: u8,
         tile: u8,
+    },
+    SetMapOverlay {
+        campaign: u32,
+        map: u32,
+        x: u8,
+        y: u8,
+        obstacle: bool,
+        elevation: i16,
+    },
+    UndoMapCell {
+        campaign: u32,
+        map: u32,
     },
     AddMapToken {
         campaign: u32,

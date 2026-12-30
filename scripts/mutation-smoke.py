@@ -67,12 +67,16 @@ mutations=[
  ("campaign.rs","private imports remap scene encounter","remap(&mut scene.profile.encounter);","let _ = scene.profile.encounter;"),
  ("campaign.rs","removed encounter unlinks planned scene","scene.profile.encounter = None;","scene.profile.encounter = Some(id);"),
  ("campaign.rs","campaign archive follows the explicit requested state","next.campaign(id)?.archived = archived;","next.campaign(id)?.archived = !archived;"),
+ ("maps.rs","map layers exclude hidden cells","!self.hidden(usize::from(o.cell))","true"),
+ ("maps.rs","map layers no-op keeps prior undo","if before != state {","if true {"),
+ ("maps.rs","map layers reject duplicate or unordered cells","pair[0].cell >= pair[1].cell","pair[0].cell > pair[1].cell"),
+ ("maps.rs","map layers erase default overlay","Ok(i) => {\n                self.overlays.remove(i);","Ok(i) => {\n                self.overlays[i] = state.layer;"),
  ("maps.rs","fog projection never exposes concealed terrain","if self.hidden(i) { 4 } else { tile }","if self.hidden(i) { tile } else { tile }"),
  ("maps.rs","player tokens require explicit sharing","t.shared\n                    &&","!t.shared\n                    &&"),
  ("maps.rs","all footprint squares must be visible","(t.x..t.x + t.size).all(|x|","(t.x..t.x + t.size).any(|x|"),
 
  ("maps.rs","map footprints cannot overlap","if !occupied.insert((x, y))","if occupied.insert((x, y)) && !occupied.contains(&(x, y))"),
- ("maps.rs","terrain uses row-major coordinates","usize::from(y) * usize::from(self.width) + usize::from(x);\n        *self\n            .terrain","usize::from(x) * usize::from(self.width) + usize::from(y);\n        *self\n            .terrain"),
+ ("maps.rs","terrain uses row-major coordinates","u16::from(y) * u16::from(self.width) + u16::from(x)","u16::from(x) * u16::from(self.width) + u16::from(y)"),
  ("campaign.rs","private imports remap map token IDs","assign(&mut token.id)?;","let _ = token.id;"),
 
  ("collection.rs","player snapshot rejects unlinked characters","member.character_id == Some(character_id)","member.character_id.is_some()"),

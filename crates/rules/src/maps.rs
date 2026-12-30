@@ -12,8 +12,7 @@ pub enum TokenColor {
     Object,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct Token {
     pub id: u32,
     pub name: String,
@@ -26,9 +25,9 @@ pub struct Token {
     #[serde(default, skip_serializing_if = "crate::false_value")]
     pub shared: bool,
 }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct TacticalMap {
     pub id: u32,
     pub name: String,
@@ -43,6 +42,32 @@ pub struct TacticalMap {
     /// Empty = all squares revealed; true = concealed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fog: Vec<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overlays: Vec<MapOverlay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo_cell: Option<MapCellUndo>,
+}
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapOverlay {
+    pub cell: u16,
+    pub obstacle: bool,
+    pub elevation: i16,
+}
+impl MapOverlay {
+    fn valid(self, len: usize) -> bool {
+        usize::from(self.cell) < len && (-1000..=1000).contains(&self.elevation)
+    }
+    fn present(self) -> bool {
+        self.obstacle || self.elevation != 0
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapCellUndo {
+    pub terrain: u8,
+    pub layer: MapOverlay,
 }
 fn dimensions(width: u8, height: u8, feet: u8) -> Result<(), Error> {
     if !(4..=40).contains(&width) || !(4..=40).contains(&height) || !(1..=100).contains(&feet) {
@@ -97,6 +122,8 @@ impl TacticalMap {
             tokens: Vec::new(),
             encounter: None,
             fog: Vec::new(),
+            overlays: Vec::new(),
+            undo_cell: None,
         })
     }
     pub(crate) fn validate(&self, mut valid_id: impl FnMut(u32) -> bool) -> Result<(), Error> {
@@ -108,6 +135,21 @@ impl TacticalMap {
             || (!self.fog.is_empty() && self.fog.len() != self.terrain.len())
         {
             return Err(invalid!("Invalid map or terrain"));
+        }
+        if self.overlays.len() > self.terrain.len()
+            || self
+                .overlays
+                .iter()
+                .any(|o| !o.valid(self.terrain.len()) || !o.present())
+            || self
+                .overlays
+                .windows(2)
+                .any(|pair| pair[0].cell >= pair[1].cell)
+            || self
+                .undo_cell
+                .is_some_and(|u| u.terrain > 3 || !u.layer.valid(self.terrain.len()))
+        {
+            return Err(invalid!("Invalid map overlay or cell undo"));
         }
         let mut occupied = BTreeSet::new();
         for token in &self.tokens {
@@ -218,17 +260,89 @@ impl TacticalMap {
             feet: self.feet,
             terrain,
             tokens,
+            overlays: self
+                .overlays
+                .iter()
+                .copied()
+                .filter(|o| !self.hidden(usize::from(o.cell)))
+                .collect(),
+        }
+    }
+    fn cell_index(&self, x: u8, y: u8) -> u16 {
+        u16::from(y) * u16::from(self.width) + u16::from(x)
+    }
+    fn cell_state(&self, cell: u16) -> Result<MapCellUndo, Error> {
+        Ok(MapCellUndo {
+            terrain: *self
+                .terrain
+                .get(usize::from(cell))
+                .ok_or(invalid!("Malformed map terrain"))?,
+            layer: self
+                .overlays
+                .iter()
+                .find(|o| o.cell == cell)
+                .copied()
+                .unwrap_or(MapOverlay {
+                    cell,
+                    obstacle: false,
+                    elevation: 0,
+                }),
+        })
+    }
+    fn write_cell(&mut self, state: MapCellUndo) {
+        self.terrain[usize::from(state.layer.cell)] = state.terrain;
+        match self
+            .overlays
+            .binary_search_by_key(&state.layer.cell, |o| o.cell)
+        {
+            Ok(i) if state.layer.present() => self.overlays[i] = state.layer,
+            Ok(i) => {
+                self.overlays.remove(i);
+            }
+            Err(i) if state.layer.present() => self.overlays.insert(i, state.layer),
+            Err(_) => {}
+        }
+    }
+    fn change_cell(&mut self, before: MapCellUndo, state: MapCellUndo) {
+        if before != state {
+            self.write_cell(state);
+            self.undo_cell = Some(before);
         }
     }
     pub(crate) fn paint(&mut self, x: u8, y: u8, tile: u8) -> Result<(), Error> {
         if x >= self.width || y >= self.height || tile > 3 {
             return Err(invalid!("Invalid map tile or coordinate"));
         }
-        let index = usize::from(y) * usize::from(self.width) + usize::from(x);
-        *self
-            .terrain
-            .get_mut(index)
-            .ok_or(invalid!("Malformed map terrain"))? = tile;
+        let before = self.cell_state(self.cell_index(x, y))?;
+        let mut state = before;
+        state.terrain = tile;
+        self.change_cell(before, state);
+        Ok(())
+    }
+    pub(crate) fn set_overlay(
+        &mut self,
+        x: u8,
+        y: u8,
+        obstacle: bool,
+        elevation: i16,
+    ) -> Result<(), Error> {
+        if x >= self.width || y >= self.height || !(-1000..=1000).contains(&elevation) {
+            return Err(invalid!("Invalid map overlay coordinate or elevation"));
+        }
+        let before = self.cell_state(self.cell_index(x, y))?;
+        let mut state = before;
+        state.layer.obstacle = obstacle;
+        state.layer.elevation = elevation;
+        self.change_cell(before, state);
+        Ok(())
+    }
+    pub(crate) fn undo_cell(&mut self) -> Result<(), Error> {
+        let previous = self
+            .undo_cell
+            .take()
+            .ok_or(invalid!("No map cell edit to undo"))?;
+        self.cell_state(previous.layer.cell)?;
+        self.write_cell(previous);
         Ok(())
     }
     pub(crate) fn token(&mut self, id: u32) -> Result<&mut Token, Error> {
@@ -250,6 +364,8 @@ pub struct PlayerMap {
     feet: u8,
     terrain: Vec<u8>,
     tokens: Vec<PlayerToken>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    overlays: Vec<MapOverlay>,
 }
 #[derive(Debug, Serialize)]
 struct PlayerToken {
