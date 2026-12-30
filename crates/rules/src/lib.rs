@@ -9,6 +9,7 @@ pub mod library;
 pub mod origin;
 pub mod progression;
 pub mod spellcasting;
+pub mod subclasses;
 pub const MAX_DOCUMENT: usize = 4 * 1024 * 1024;
 pub const ABILITIES: [&str; 6] = [
     "Strength",
@@ -119,6 +120,8 @@ pub struct Character {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secondary_classes: Vec<progression::ClassLevel>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subclasses: Vec<subclasses::Subclass>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub feat_decisions: Vec<progression::FeatDecision>,
     #[serde(default)]
     pub origin: Option<origin::Origin>,
@@ -204,6 +207,7 @@ impl Character {
             version: 1,
             progression: progression::Progression::default(),
             secondary_classes: Vec::new(),
+            subclasses: Vec::new(),
             feat_decisions: Vec::new(),
             origin: None,
             class_training: Vec::new(),
@@ -230,6 +234,16 @@ impl Character {
                 .iter()
                 .fold(0u8, |sum, a| sum.saturating_add(a.level)),
         )
+    }
+    pub fn class_level(&self, class: Class) -> u8 {
+        if class == self.class {
+            self.primary_level()
+        } else {
+            self.secondary_classes
+                .iter()
+                .find(|a| a.class == class)
+                .map_or(0, |a| a.level)
+        }
     }
     pub fn mixed_hit_dice(&self) -> bool {
         self.secondary_classes
@@ -331,6 +345,7 @@ impl Character {
     pub fn validate(&self) -> Result<(), Error> {
         self.progression.validate()?;
         progression::validate_allocation(self)?;
+        subclasses::validate(self)?;
         progression::validate_decisions(self.class, self.primary_level(), &self.feat_decisions)?;
         self.combat.validate(self)?;
         spellcasting::validate(self)?;
@@ -404,6 +419,16 @@ impl Character {
             .level
             .saturating_sub(self.progression.level - self.primary_level());
         progression::validate_decisions(self.class, primary, &self.feat_decisions)?;
+        if primary < 3
+            && self
+                .subclasses
+                .iter()
+                .any(|s| s.definition().class == self.class)
+        {
+            return Err(Error::Invalid(
+                "Remove subclass before lowering its class below level 3",
+            ));
+        }
         self.progression = progression;
         spellcasting::reconcile(self, self.class);
         self.combat.hit_dice_spent = self.combat.hit_dice_spent.min(progression.level);
@@ -540,6 +565,11 @@ pub enum Command {
         character: Character,
         progression: progression::Progression,
     },
+    SubclassCatalog,
+    Subclass {
+        character: Character,
+        change: subclasses::Change,
+    },
     Multiclass {
         character: Character,
         progression: progression::Progression,
@@ -612,6 +642,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    SubclassCatalog {
+        subclasses: &'static [subclasses::Definition],
+    },
     RuleCatalog {
         rules: &'static [library::Rule],
     },
@@ -645,6 +678,16 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::SubclassCatalog => Ok(Response::SubclassCatalog {
+            subclasses: subclasses::CATALOG,
+        }),
+        Command::Subclass {
+            mut character,
+            change,
+        } => {
+            subclasses::apply(&mut character, change)?;
+            sheet(character)
+        }
         Command::RuleCatalog => Ok(Response::RuleCatalog {
             rules: library::RULES,
         }),

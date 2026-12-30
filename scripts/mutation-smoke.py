@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("subclasses.rs","subclass requires class level three","c.class_level(class) < 3","c.class_level(class) < 2"),
+ ("subclasses.rs","one subclass per class","old.definition().class == class","old.definition().class != class"),
+ ("lib.rs","lowering class level preserves chosen subclass","if primary < 3","if primary < 2"),
  ("progression.rs","multiclass cannot bypass starting-class prerequisite","!qualifies(next.class, next.scores)","false"),
  ("spellcasting/mod.rs","primary caster slot level","let level = c.primary_level();","let level = c.progression.level;"),
  ("lib.rs","multiclass secondary HP uses average rather than maximum","a.class.hit_die() / 2 + 1 + con","a.class.hit_die() + con"),

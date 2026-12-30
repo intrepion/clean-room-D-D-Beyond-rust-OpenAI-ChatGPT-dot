@@ -643,3 +643,28 @@ test('multiclass spellbook uses starting class level and disables mixed casting 
  await expect(page.locator('#casting-summary')).toContainText('Secondary spellcasting: resolve spells and combined slots manually');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeDisabled();await expect(page.locator('#slot-1')).toHaveText('3 / 4');
  await page.reload();await expect(page.locator('#spell-entries')).toContainText('Magic Missile');await expect(page.getByRole('button',{name:'Cast Magic Missile',exact:true})).toBeDisabled();
 });
+
+test('all twelve subclass references and class-level unlocks persist without automatic stats',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#subclass-panel summary').click();await expect(page.locator('#subclass-reference option')).toHaveCount(12);
+ await expect(page.getByRole('button',{name:'Choose Champion'})).toBeDisabled();
+ await page.getByRole('button',{name:'Read Champion features'}).click();await expect(page.locator('#subclass-features')).toContainText('Level 3 · Improved Critical');await expect(page.locator('#subclass-features')).toContainText('Not yet reached · SRD 5.2.1 p. 49');
+ await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();
+ const hp=await page.locator('#hp').textContent(),prof=await page.locator('#proficiency').textContent();
+ await page.getByRole('button',{name:'Choose Champion'}).click();await expect(page.locator('#subclass-choices')).toContainText('Champion · Selected');
+ await expect(page.locator('#subclass-features .encounter-row').first()).toContainText('Unlocked · manual effect');await expect(page.locator('#subclass-features .encounter-row').last()).toContainText('Not yet reached');
+ await expect(page.locator('#hp')).toHaveText(hp);await expect(page.locator('#proficiency')).toHaveText(prof);
+ await page.locator('#level').fill('2');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#status')).toContainText('Remove subclass before lowering');
+ // Reference all choices independent of the currently selected class.
+ await page.locator('#subclass-reference').selectOption('evoker');await expect(page.locator('#subclass-features')).toContainText('Level 14 · Overchannel');await expect(page.locator('#subclass-ref-summary')).toContainText('Wizard class level 0');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await page.locator('#subclass-panel summary').click();await expect(page.locator('#subclass-choices')).toContainText('Champion · Selected');await page.getByRole('button',{name:'Read Champion features'}).click();await expect(page.locator('#subclass-features')).toContainText('Unlocked · manual effect');
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Remove Champion'}).click();await expect(page.getByRole('button',{name:'Choose Champion'})).toBeEnabled();
+  await page.locator('#level').fill('2');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.getByRole('button',{name:'Choose Champion'})).toBeDisabled();
+  await page.locator('#level').fill('6');await page.locator('#multiclass-panel summary').click();await page.locator('.additional-class[data-class="rogue"]').fill('3');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Preview class allocation'}).click();
+  await page.getByRole('button',{name:'Choose Champion'}).click();await page.getByRole('button',{name:'Choose Thief'}).click();await expect(page.locator('#subclass-choices')).toContainText('Fighter 3 · Champion · Selected');await expect(page.locator('#subclass-choices')).toContainText('Rogue 3 · Thief · Selected');await expect(page.locator('#subclass-features')).toContainText('Level 3 · Fast Hands');
+
+ }finally{await context.setOffline(false)}
+});
