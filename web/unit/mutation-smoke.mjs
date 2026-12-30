@@ -4,7 +4,16 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['player-packet-export',[
+const groups=[['session-handoff',[
+ ['handoff exact campaign','c.id===campaignId','true'],
+ ['handoff exact session','s.id===sessionId','true'],
+ ['handoff exact encounter','e.id===id','true'],
+ ['handoff unique scene links','[...ids].map(id=>','[...ids, ...ids].map(id=>'],
+ ['handoff selected encounter','if(encounterId!=null)ids.add(encounterId);','if(false)ids.add(encounterId);'],
+ ['handoff only pending tasks','tasks.filter(t=>!t.done)','tasks'],
+ ['handoff actual active effects','filter(x=>x.profile.active)','filter(x=>true)'],
+ ['handoff active reward tally','rewards.filter(r=>!r.reversed)','rewards'],
+]],['player-packet-export',[
  ['packet export requires exact review','reviewedPlayerPacket(review,collection,selection)','review?.packet'],
  ['packet export escapes text','String(value).replace(/[&<>', 'String(value).replace(/[XYZ'],
  ['packet export no-network CSP',"default-src ","connect-src "],

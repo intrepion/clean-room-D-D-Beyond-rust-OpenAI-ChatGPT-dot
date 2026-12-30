@@ -2809,3 +2809,23 @@ test('reviewed player packet exports current printable HTML offline and invalida
  const url=new URL('packet-test.html',page.url()).href;await exported.route('**/*',route=>route.request().url()===url?route.fulfill({body:html,contentType:'text/html; charset=utf-8'}):route.abort());await exported.goto(url);
  await expect(exported.getByRole('heading',{name:'North & South'})).toBeVisible();await expect(exported.getByText('Public <b>clue</b>',{exact:true})).toBeVisible();await expect(exported.locator('main b,main marker,script')).toHaveCount(0);await expect(exported.getByRole('heading',{name:'Visible map'})).toBeVisible();await expect(exported.getByText(/Public marker ·/)).toBeVisible();await expect(exported.locator('footer')).toContainText('Creative Commons Attribution 4.0');await expect.poll(()=>exported.locator('img').evaluate(img=>img.naturalWidth)).toBe(1);expect(external).toEqual([]);await independent.close();
 });
+test('private end-of-session handoff reflects exact session and encounter and navigates recovery without writes',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await page.locator('#campaign-name').fill('Handoff fixture');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ for(const date of ['2027-01-03','2027-01-10']){await page.locator('#session-date').fill(date);await page.locator('#session-title').fill('Twin session');await page.getByRole('button',{name:'Add session',exact:true}).click()}
+ for(const title of ['Twin encounter','Twin encounter','Unrelated encounter']){await page.locator('#encounter-name').fill(title);await page.getByRole('button',{name:'Create encounter'}).click()}
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),c=(await read()).campaigns.campaigns[0],[first,second]=c.sessions,[firstEncounter,secondEncounter,unrelated]=c.encounters;
+ await page.locator('#planner-session').selectOption(String(first.id));
+ await page.locator('#scene-title').fill('Link first encounter');await page.locator('#scene-minutes').fill('15');await page.locator('#scene-encounter').selectOption(String(firstEncounter.id));await page.locator('#scene-save').click();
+ await page.locator('#encounter-select').selectOption(String(firstEncounter.id));await page.locator('#participant-name').fill('Original guard');await page.getByRole('button',{name:'Add participant'}).click();
+ await page.locator('#encounter-select').selectOption(String(secondEncounter.id));
+ await page.locator('#prep-task-title').fill('Check lamp');await page.getByRole('button',{name:'Add preparation task'}).click();
+ const panel=page.locator('#session-handoff-panel');await panel.locator('summary').click();const row=id=>page.locator('[data-handoff-encounter="'+id+'"]');
+ await expect(page.locator('#session-handoff-scope')).toContainText('Twin session (#'+first.id+')');await expect(row(firstEncounter.id)).toContainText('Session scene link');await expect(row(firstEncounter.id)).toContainText('1 participants');await expect(row(secondEncounter.id)).toContainText('not session-linked');await expect(row(unrelated.id)).toHaveCount(0);await expect(panel).toContainText('1 unfinished / 1 planned');await expect(panel).toContainText('1 open / 1 tasks; campaign-wide');
+ const before=await read();
+ for(const [button,control] of [['handoff-rewards','reward-title'],['handoff-campaign-backup','export-campaign'],['handoff-ledger-backup','export-collection'],['handoff-ledger-recovery','import-collection']]){await page.locator('#'+button).click();await expect(page.locator('#'+control)).toBeFocused()}
+ expect(await read()).toEqual(before);
+ await page.locator('#planner-session').selectOption(String(second.id));await expect(page.locator('#session-handoff-scope')).toContainText('Twin session (#'+second.id+')');await expect(row(firstEncounter.id)).toHaveCount(0);await expect(panel).toContainText('0 unfinished / 0 planned');expect(await read()).toEqual(before);
+ await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await panel.locator('summary').click();await expect(panel).toContainText('1 unfinished / 1 planned');await page.locator('#handoff-ledger-backup').click();await expect(page.locator('#export-collection')).toBeFocused();expect(await read()).toEqual(before);}finally{await context.setOffline(false)}
+});
