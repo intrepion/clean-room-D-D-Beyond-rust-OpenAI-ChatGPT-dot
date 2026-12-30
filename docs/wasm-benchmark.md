@@ -205,3 +205,20 @@ serial warmed benchmark, Omarchy ARM64 / Node 26: medians 64.65 ms for
 digests match v0.39 and v0.38. All 63 browser tests pass at both deployment
 bases; the exact live v0.10 artifact was upgraded to v0.40 offline with
 character/campaign/homebrew identities and bookmarks retained.
+
+## v0.56 convergence experiment
+
+The exact v0.56 raw artifact was optimized independently with the already pinned
+Binaryen 134.0.0, using the same target feature flags and `-Oz --converge` instead
+of `-Oz`. Serial Node benchmark digests remained identical to the delivered
+artifact for both workloads.
+
+| Artifact | WASM bytes | 50,000 dice rolls | 1,000 campaign edits |
+|---|---:|---:|---:|
+| Delivered -Oz | 878,789 | 65.85 ms | 260.47 ms |
+| -Oz --converge | 878,232 | 65.53 ms | 257.26 ms |
+
+Only 557 bytes (0.063%) saved, with essentially unchanged runtime. Do not add an
+extra optimizer convergence cycle to every build for this negligible gain.
+The existing size gate remains intact. Continue measuring larger structural
+reductions before the budget is exhausted.

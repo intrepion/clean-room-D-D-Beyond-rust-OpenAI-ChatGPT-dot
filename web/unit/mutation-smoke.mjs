@@ -4,7 +4,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['handout-image',[
+const groups=[['sheet-layout',[
+ ['reconcile omitted panels','if(!order.includes(key))order.push(key)','if(false)order.push(key)'],
+ ['bound panel movement','other>=layout.order.length','other>layout.order.length'],
+ ['respect explicit collapsed state','if(collapsed)values.add(key);else values.delete(key)','if(!collapsed)values.add(key);else values.delete(key)'],
+]],['handout-image',[
  ['bound PNG width','width>1024','width>1025'],
  ['reject incomplete image data','!hasData||size!==0','size!==0'],
  ['reject trailing bytes','||end!==bytes.length',''],

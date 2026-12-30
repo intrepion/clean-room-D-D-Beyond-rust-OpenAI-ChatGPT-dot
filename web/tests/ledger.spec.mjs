@@ -1409,3 +1409,42 @@ test('player journals keep character notes separate and acknowledge only the cur
   await expect(page.locator('#player-recap-status')).toHaveText('Revision 2 · acknowledged');
  }finally{await context.setOffline(false)}
 });
+
+test('player sheet layout reorders and collapses cards accessibly and restores preferences offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ const before=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ const originalParent=await page.locator('#sheet-panel').evaluate(el=>el.parentElement.parentElement.id);
+ await page.getByRole('button',{name:'Player tools',exact:true}).click();
+ const custom=page.locator('#player-custom-sheet');await expect(custom).toBeVisible();
+ const order=()=>custom.locator('article').evaluateAll(cards=>cards.map(c=>c.id));
+ await expect.poll(order).toEqual(['sheet-panel','equipment-panel','attacks-panel','spells-panel','coins-panel','dice-panel']);
+ await page.locator('#sheet-layout-settings summary').click();
+ const settings=page.locator('#sheet-layout-list');
+ const earlier=settings.getByRole('button',{name:'Move Spellbook earlier',exact:true});await earlier.focus();await page.keyboard.press('Enter');
+ await expect(earlier).toBeFocused();await expect.poll(order).toEqual(['sheet-panel','equipment-panel','spells-panel','attacks-panel','coins-panel','dice-panel']);
+ await settings.getByRole('button',{name:'Collapse Character sheet',exact:true}).click();
+ await expect(page.locator('#sheet-panel #sheet-name')).toBeHidden();await expect(custom.getByRole('button',{name:'Expand Character sheet',exact:true})).toHaveAttribute('aria-expanded','false');
+ await expect(page.locator('#player-health')).toBeVisible();await expect(page.locator('#offline-status')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});await context.setOffline(true);try{
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');
+  await expect.poll(order).toEqual(['sheet-panel','equipment-panel','spells-panel','attacks-panel','coins-panel','dice-panel']);
+  await expect(page.locator('#sheet-panel #sheet-name')).toBeHidden();await custom.getByRole('button',{name:'Expand Character sheet',exact:true}).click();await expect(page.locator('#sheet-panel #sheet-name')).toBeVisible();
+  await page.getByRole('button',{name:'All tools',exact:true}).click();await expect(custom).toBeHidden();
+  expect(await page.locator('#sheet-panel').evaluate(el=>el.parentElement.parentElement.id)).toBe(originalParent);
+  await page.getByRole('button',{name:'Player tools',exact:true}).click();await expect.poll(order).toEqual(['sheet-panel','equipment-panel','spells-panel','attacks-panel','coins-panel','dice-panel']);
+  if(!(await page.locator('#sheet-layout-settings').evaluate(d=>d.open)))await page.locator('#sheet-layout-settings summary').click();
+  await page.getByRole('button',{name:'Reset sheet layout',exact:true}).click();
+  await expect.poll(order).toEqual(['sheet-panel','equipment-panel','attacks-panel','spells-panel','coins-panel','dice-panel']);
+  expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+  // An unavailable preference store must not damage the ledger or hide cards.
+  await page.evaluate(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='wayfarer:sheet-layout:v1')throw new DOMException('Full','QuotaExceededError');return original.call(this,key,value)}});
+  await settings.getByRole('button',{name:'Move Spellbook earlier',exact:true}).click();await expect(page.locator('#sheet-layout-status')).toContainText('storage is unavailable');
+  await expect.poll(order).toEqual(['sheet-panel','equipment-panel','spells-panel','attacks-panel','coins-panel','dice-panel']);
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect.poll(order).toEqual(['sheet-panel','equipment-panel','attacks-panel','spells-panel','coins-panel','dice-panel']);
+  await page.evaluate(()=>localStorage.setItem('wayfarer:sheet-layout:v1','invalid JSON'));await page.reload();
+  await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect.poll(order).toEqual(['sheet-panel','equipment-panel','attacks-panel','spells-panel','coins-panel','dice-panel']);
+  expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(before);
+
+ }finally{await context.setOffline(false)}
+});
