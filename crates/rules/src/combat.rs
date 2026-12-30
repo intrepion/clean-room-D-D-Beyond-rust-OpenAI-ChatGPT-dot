@@ -1,0 +1,832 @@
+//! Tabletop-only combat tracking and SRD 5.2.1 equipment data.
+//! Attack rolls are previews; the GM adjudicates targets, situational modifiers,
+//! mastery, resistance, movement, ammunition, and condition effects not automated here.
+use crate::{Character, Class, Error, Roll, RollMode, modifier, roll};
+use serde::{Deserialize, Serialize};
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Condition {
+    Blinded,
+    Charmed,
+    Deafened,
+    Frightened,
+    Grappled,
+    Incapacitated,
+    Invisible,
+    Paralyzed,
+    Petrified,
+    Poisoned,
+    Prone,
+    Restrained,
+    Stunned,
+    Unconscious,
+}
+pub const CONDITIONS: [Condition; 14] = [
+    Condition::Blinded,
+    Condition::Charmed,
+    Condition::Deafened,
+    Condition::Frightened,
+    Condition::Grappled,
+    Condition::Incapacitated,
+    Condition::Invisible,
+    Condition::Paralyzed,
+    Condition::Petrified,
+    Condition::Poisoned,
+    Condition::Prone,
+    Condition::Restrained,
+    Condition::Stunned,
+    Condition::Unconscious,
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WeaponDef {
+    pub name: &'static str,
+    pub count: u8,
+    pub sides: u8,
+    pub damage_type: &'static str,
+    pub martial: bool,
+    pub ranged: bool,
+    pub finesse: bool,
+    pub light: bool,
+    pub versatile: u8,
+    pub weight_quarters: u16,
+    pub cost_cp: u32,
+    pub range: Option<[u16; 2]>,
+    pub mastery: &'static str,
+}
+macro_rules! w {
+    ($name:literal,$count:literal,$sides:literal,$kind:literal,$martial:literal,$ranged:literal,$finesse:literal,$light:literal,$versatile:literal,$weight:literal,$cost:literal,$range:expr,$mastery:literal) => {
+        WeaponDef {
+            name: $name,
+            count: $count,
+            sides: $sides,
+            damage_type: $kind,
+            martial: $martial,
+            ranged: $ranged,
+            finesse: $finesse,
+            light: $light,
+            versatile: $versatile,
+            weight_quarters: $weight,
+            cost_cp: $cost,
+            range: $range,
+            mastery: $mastery,
+        }
+    };
+}
+pub static WEAPONS: &[WeaponDef] = &[
+    w!(
+        "Club",
+        1,
+        4,
+        "Bludgeoning",
+        false,
+        false,
+        false,
+        true,
+        0,
+        8,
+        10,
+        None,
+        "Slow"
+    ),
+    w!(
+        "Dagger",
+        1,
+        4,
+        "Piercing",
+        false,
+        false,
+        true,
+        true,
+        0,
+        4,
+        200,
+        Some([20, 60]),
+        "Nick"
+    ),
+    w!(
+        "Greatclub",
+        1,
+        8,
+        "Bludgeoning",
+        false,
+        false,
+        false,
+        false,
+        0,
+        40,
+        20,
+        None,
+        "Push"
+    ),
+    w!(
+        "Handaxe",
+        1,
+        6,
+        "Slashing",
+        false,
+        false,
+        false,
+        true,
+        0,
+        8,
+        500,
+        Some([20, 60]),
+        "Vex"
+    ),
+    w!(
+        "Javelin",
+        1,
+        6,
+        "Piercing",
+        false,
+        false,
+        false,
+        false,
+        0,
+        8,
+        50,
+        Some([30, 120]),
+        "Slow"
+    ),
+    w!(
+        "Light Hammer",
+        1,
+        4,
+        "Bludgeoning",
+        false,
+        false,
+        false,
+        true,
+        0,
+        8,
+        200,
+        Some([20, 60]),
+        "Nick"
+    ),
+    w!(
+        "Mace",
+        1,
+        6,
+        "Bludgeoning",
+        false,
+        false,
+        false,
+        false,
+        0,
+        16,
+        500,
+        None,
+        "Sap"
+    ),
+    w!(
+        "Quarterstaff",
+        1,
+        6,
+        "Bludgeoning",
+        false,
+        false,
+        false,
+        false,
+        8,
+        16,
+        20,
+        None,
+        "Topple"
+    ),
+    w!(
+        "Sickle", 1, 4, "Slashing", false, false, false, true, 0, 8, 100, None, "Nick"
+    ),
+    w!(
+        "Spear",
+        1,
+        6,
+        "Piercing",
+        false,
+        false,
+        false,
+        false,
+        8,
+        12,
+        100,
+        Some([20, 60]),
+        "Sap"
+    ),
+    w!(
+        "Dart",
+        1,
+        4,
+        "Piercing",
+        false,
+        true,
+        true,
+        false,
+        0,
+        1,
+        5,
+        Some([20, 60]),
+        "Vex"
+    ),
+    w!(
+        "Light Crossbow",
+        1,
+        8,
+        "Piercing",
+        false,
+        true,
+        false,
+        false,
+        0,
+        20,
+        2500,
+        Some([80, 320]),
+        "Slow"
+    ),
+    w!(
+        "Shortbow",
+        1,
+        6,
+        "Piercing",
+        false,
+        true,
+        false,
+        false,
+        0,
+        8,
+        2500,
+        Some([80, 320]),
+        "Vex"
+    ),
+    w!(
+        "Sling",
+        1,
+        4,
+        "Bludgeoning",
+        false,
+        true,
+        false,
+        false,
+        0,
+        0,
+        10,
+        Some([30, 120]),
+        "Slow"
+    ),
+    w!(
+        "Battleaxe",
+        1,
+        8,
+        "Slashing",
+        true,
+        false,
+        false,
+        false,
+        10,
+        16,
+        1000,
+        None,
+        "Topple"
+    ),
+    w!(
+        "Flail",
+        1,
+        8,
+        "Bludgeoning",
+        true,
+        false,
+        false,
+        false,
+        0,
+        8,
+        1000,
+        None,
+        "Sap"
+    ),
+    w!(
+        "Glaive", 1, 10, "Slashing", true, false, false, false, 0, 24, 2000, None, "Graze"
+    ),
+    w!(
+        "Greataxe", 1, 12, "Slashing", true, false, false, false, 0, 28, 3000, None, "Cleave"
+    ),
+    w!(
+        "Greatsword",
+        2,
+        6,
+        "Slashing",
+        true,
+        false,
+        false,
+        false,
+        0,
+        24,
+        5000,
+        None,
+        "Graze"
+    ),
+    w!(
+        "Halberd", 1, 10, "Slashing", true, false, false, false, 0, 24, 2000, None, "Cleave"
+    ),
+    w!(
+        "Lance", 1, 10, "Piercing", true, false, false, false, 0, 24, 1000, None, "Topple"
+    ),
+    w!(
+        "Longsword",
+        1,
+        8,
+        "Slashing",
+        true,
+        false,
+        false,
+        false,
+        10,
+        12,
+        1500,
+        None,
+        "Sap"
+    ),
+    w!(
+        "Maul",
+        2,
+        6,
+        "Bludgeoning",
+        true,
+        false,
+        false,
+        false,
+        0,
+        40,
+        1000,
+        None,
+        "Topple"
+    ),
+    w!(
+        "Morningstar",
+        1,
+        8,
+        "Piercing",
+        true,
+        false,
+        false,
+        false,
+        0,
+        16,
+        1500,
+        None,
+        "Sap"
+    ),
+    w!(
+        "Pike", 1, 10, "Piercing", true, false, false, false, 0, 72, 500, None, "Push"
+    ),
+    w!(
+        "Rapier", 1, 8, "Piercing", true, false, true, false, 0, 8, 2500, None, "Vex"
+    ),
+    w!(
+        "Scimitar", 1, 6, "Slashing", true, false, true, true, 0, 12, 2500, None, "Nick"
+    ),
+    w!(
+        "Shortsword",
+        1,
+        6,
+        "Piercing",
+        true,
+        false,
+        true,
+        true,
+        0,
+        8,
+        1000,
+        None,
+        "Vex"
+    ),
+    w!(
+        "Trident",
+        1,
+        8,
+        "Piercing",
+        true,
+        false,
+        false,
+        false,
+        10,
+        16,
+        500,
+        Some([20, 60]),
+        "Topple"
+    ),
+    w!(
+        "Warhammer",
+        1,
+        8,
+        "Bludgeoning",
+        true,
+        false,
+        false,
+        false,
+        10,
+        20,
+        1500,
+        None,
+        "Push"
+    ),
+    w!(
+        "War Pick", 1, 8, "Piercing", true, false, false, false, 10, 8, 500, None, "Sap"
+    ),
+    w!(
+        "Whip", 1, 4, "Slashing", true, false, true, false, 0, 12, 200, None, "Slow"
+    ),
+    w!(
+        "Blowgun",
+        0,
+        0,
+        "Piercing",
+        true,
+        true,
+        false,
+        false,
+        0,
+        4,
+        1000,
+        Some([25, 100]),
+        "Vex"
+    ),
+    w!(
+        "Hand Crossbow",
+        1,
+        6,
+        "Piercing",
+        true,
+        true,
+        false,
+        true,
+        0,
+        12,
+        7500,
+        Some([30, 120]),
+        "Vex"
+    ),
+    w!(
+        "Heavy Crossbow",
+        1,
+        10,
+        "Piercing",
+        true,
+        true,
+        false,
+        false,
+        0,
+        72,
+        5000,
+        Some([100, 400]),
+        "Push"
+    ),
+    w!(
+        "Longbow",
+        1,
+        8,
+        "Piercing",
+        true,
+        true,
+        false,
+        false,
+        0,
+        8,
+        5000,
+        Some([150, 600]),
+        "Slow"
+    ),
+    w!(
+        "Musket",
+        1,
+        12,
+        "Piercing",
+        true,
+        true,
+        false,
+        false,
+        0,
+        40,
+        50000,
+        Some([40, 120]),
+        "Slow"
+    ),
+    w!(
+        "Pistol",
+        1,
+        10,
+        "Piercing",
+        true,
+        true,
+        false,
+        false,
+        0,
+        12,
+        25000,
+        Some([30, 90]),
+        "Vex"
+    ),
+];
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attack {
+    pub weapon: usize,
+    pub dexterity: bool,
+    pub versatile: bool,
+    pub training_override: Option<bool>,
+    pub magic_bonus: u8,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AttackView {
+    pub weapon: usize,
+    pub name: &'static str,
+    pub attack_bonus: i16,
+    pub count: u8,
+    pub sides: u8,
+    pub flat: i16,
+    pub damage_bonus: i16,
+    pub damage_type: &'static str,
+    pub trained: bool,
+}
+impl Attack {
+    pub fn view(&self, c: &Character) -> Result<AttackView, Error> {
+        let w = WEAPONS
+            .get(self.weapon)
+            .ok_or(Error::Invalid("Unknown weapon"))?;
+        if self.magic_bonus > 3
+            || self.versatile && w.versatile == 0
+            || !w.finesse && self.dexterity != w.ranged
+        {
+            return Err(Error::Invalid(
+                "Invalid weapon ability, grip or magic bonus",
+            ));
+        }
+        let base = modifier(c.scores[usize::from(self.dexterity)]);
+        let trained = self.training_override.unwrap_or(
+            !w.martial
+                || match c.class {
+                    Class::Barbarian | Class::Fighter | Class::Paladin | Class::Ranger => true,
+                    Class::Monk => w.light,
+                    Class::Rogue => w.light || w.finesse,
+                    _ => false,
+                },
+        );
+        let bonus = base + i16::from(self.magic_bonus);
+        Ok(AttackView {
+            weapon: self.weapon,
+            name: w.name,
+            attack_bonus: bonus
+                + if trained {
+                    c.progression.proficiency()
+                } else {
+                    0
+                },
+            count: w.count,
+            sides: if self.versatile { w.versatile } else { w.sides },
+            flat: i16::from(w.count == 0),
+            damage_bonus: bonus,
+            damage_type: w.damage_type,
+            trained,
+        })
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Combat {
+    pub temporary_hp: u16,
+    pub hit_dice_spent: u8,
+    pub successes: u8,
+    pub failures: u8,
+    pub stable: bool,
+    pub dead: bool,
+    pub exhaustion: u8,
+    pub conditions: Vec<Condition>,
+    pub coins: [u32; 5],
+    pub attacks: Vec<Attack>,
+}
+impl Combat {
+    pub fn validate(&self, c: &Character) -> Result<(), Error> {
+        if self.temporary_hp > 10000
+            || self.hit_dice_spent > c.progression.level
+            || self.successes > 2
+            || self.failures > 3
+            || self.exhaustion > 5
+            || self.conditions.len() > CONDITIONS.len()
+            || self.coins.iter().any(|&x| x > 999999)
+            || self.attacks.len() > 30
+        {
+            return Err(Error::Invalid("Combat resources outside valid range"));
+        }
+        if (self.dead || self.stable || self.successes > 0 || self.failures > 0) && c.hp != 0
+            || self.stable && (self.dead || self.successes != 0 || self.failures != 0)
+            || self.dead != (self.failures == 3)
+            || self.dead && self.successes != 0
+        {
+            return Err(Error::Invalid("Inconsistent death save state"));
+        }
+        for (i, condition) in self.conditions.iter().enumerate() {
+            if self.conditions[..i].contains(condition) {
+                return Err(Error::Invalid("Duplicate condition"));
+            }
+        }
+        for a in &self.attacks {
+            a.view(c)?;
+        }
+        Ok(())
+    }
+    pub fn reset_death(&mut self) {
+        self.successes = 0;
+        self.failures = 0;
+        self.stable = false;
+        self.dead = false;
+    }
+    pub fn die(&mut self) {
+        self.successes = 0;
+        self.failures = 3;
+        self.stable = false;
+        self.dead = true;
+    }
+    fn fail(&mut self, count: u8) {
+        self.stable = false;
+        self.failures = (self.failures + count).min(3);
+        if self.failures == 3 {
+            self.die();
+        }
+    }
+}
+#[derive(Debug, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Change {
+    Damage { amount: u16, critical: bool },
+    Heal { amount: u16 },
+    TemporaryHp { amount: u16 },
+    DeathSave { roll: u8 },
+    Stabilize,
+    ShortRest { die: u8 },
+    LongRest,
+    Condition { condition: Condition, active: bool },
+    Exhaustion { level: u8 },
+    Coins { coins: [u32; 5] },
+    AddAttack { attack: Attack },
+    RemoveAttack { index: usize },
+}
+pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
+    c.validate()?;
+    let mut next = c.clone();
+    let max = next.derived().max_hp;
+    match change {
+        Change::Damage { amount, critical } => {
+            if amount > 10000 || next.combat.dead {
+                return Err(Error::Invalid("Invalid damage or character is dead"));
+            }
+            let absorbed = amount.min(next.combat.temporary_hp);
+            next.combat.temporary_hp -= absorbed;
+            let damage = (amount - absorbed) as i16;
+            if damage > 0 {
+                if next.hp == 0 {
+                    if damage >= max {
+                        next.combat.die();
+                    } else {
+                        next.combat.fail(if critical { 2 } else { 1 });
+                    }
+                } else {
+                    let remaining = next.hp - damage;
+                    next.hp = remaining.max(0);
+                    if remaining <= -max {
+                        next.combat.die();
+                    }
+                }
+            }
+        }
+        Change::Heal { amount } => {
+            if amount > 10000 || next.combat.dead {
+                return Err(Error::Invalid("Invalid healing or character is dead"));
+            }
+            next.change_hp(amount as i16);
+        }
+        Change::TemporaryHp { amount } => {
+            next.combat.temporary_hp = amount;
+        }
+        Change::DeathSave { roll } => {
+            if next.hp != 0 || next.combat.dead || next.combat.stable || !(1..=20).contains(&roll) {
+                return Err(Error::Invalid(
+                    "Death save requires a living unstable character at zero HP and a d20 result",
+                ));
+            }
+            match roll {
+                1 => next.combat.fail(2),
+                2..=9 => next.combat.fail(1),
+                10..=19 => {
+                    next.combat.successes += 1;
+                    if next.combat.successes == 3 {
+                        next.combat.reset_death();
+                        next.combat.stable = true;
+                    }
+                }
+                _ => next.change_hp(1),
+            }
+        }
+        Change::Stabilize => {
+            if next.hp != 0 || next.combat.dead {
+                return Err(Error::Invalid(
+                    "Only a living character at zero HP can be stabilized",
+                ));
+            }
+            next.combat.reset_death();
+            next.combat.stable = true;
+        }
+        Change::ShortRest { die } => {
+            if next.hp == 0
+                || next.combat.hit_dice_spent >= next.progression.level
+                || die == 0
+                || i16::from(die) > next.class.hit_die()
+            {
+                return Err(Error::Invalid(
+                    "Short rest requires HP and an available valid Hit Die",
+                ));
+            }
+            next.combat.hit_dice_spent += 1;
+            next.change_hp((i16::from(die) + modifier(next.scores[2])).max(1));
+        }
+        Change::LongRest => {
+            if next.hp == 0 {
+                return Err(Error::Invalid("Long rest requires at least 1 HP"));
+            }
+            next.hp = max;
+            next.combat.hit_dice_spent = 0;
+            next.combat.temporary_hp = 0;
+            next.combat.exhaustion = next.combat.exhaustion.saturating_sub(1);
+            next.combat.reset_death();
+        }
+        Change::Condition { condition, active } => {
+            if active {
+                if !next.combat.conditions.contains(&condition) {
+                    next.combat.conditions.push(condition);
+                }
+            } else {
+                next.combat.conditions.retain(|x| *x != condition);
+            }
+        }
+        Change::Exhaustion { level } => next.combat.exhaustion = level,
+        Change::Coins { coins } => next.combat.coins = coins,
+        Change::AddAttack { attack } => {
+            attack.view(&next)?;
+            next.combat.attacks.push(attack);
+        }
+        Change::RemoveAttack { index } => {
+            if index >= next.combat.attacks.len() {
+                return Err(Error::Invalid("Unknown attack"));
+            }
+            next.combat.attacks.remove(index);
+        }
+    }
+    next.validate()?;
+    *c = next;
+    Ok(())
+}
+pub fn attack_roll(
+    c: &Character,
+    index: usize,
+    mode: RollMode,
+    entropy: &[u32],
+) -> Result<Roll, Error> {
+    c.validate()?;
+    let view = c
+        .combat
+        .attacks
+        .get(index)
+        .ok_or(Error::Invalid("Unknown attack"))?
+        .view(c)?;
+    roll(20, 1, view.attack_bonus, mode, entropy)
+}
+pub fn damage_roll(
+    c: &Character,
+    index: usize,
+    critical: bool,
+    entropy: &[u32],
+) -> Result<Roll, Error> {
+    c.validate()?;
+    let view = c
+        .combat
+        .attacks
+        .get(index)
+        .ok_or(Error::Invalid("Unknown attack"))?
+        .view(c)?;
+    let mut result = if view.count == 0 {
+        if !entropy.is_empty() {
+            return Err(Error::Invalid("Fixed damage consumes no dice"));
+        }
+        Roll {
+            dice: Vec::new(),
+            total: i64::from(view.flat + view.damage_bonus),
+        }
+    } else {
+        roll(
+            u32::from(view.sides),
+            view.count * if critical { 2 } else { 1 },
+            view.damage_bonus,
+            RollMode::Normal,
+            entropy,
+        )?
+    };
+    result.total = result.total.max(0);
+    Ok(result)
+}

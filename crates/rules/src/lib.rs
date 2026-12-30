@@ -2,9 +2,10 @@
 use serde::{Deserialize, Serialize};
 
 pub mod collection;
+pub mod combat;
 pub mod origin;
 pub mod progression;
-pub const MAX_DOCUMENT: usize = 1024 * 1024;
+pub const MAX_DOCUMENT: usize = 2 * 1024 * 1024;
 pub const ABILITIES: [&str; 6] = [
     "Strength",
     "Dexterity",
@@ -115,6 +116,8 @@ pub struct Character {
     pub origin: Option<origin::Origin>,
     #[serde(default)]
     pub class_training: Vec<usize>,
+    #[serde(default)]
+    pub combat: combat::Combat,
     pub name: String,
     pub class: Class,
     pub ancestry: String,
@@ -145,6 +148,9 @@ pub struct Derived {
     pub automatic_proficient: [bool; 18],
     pub class_skill_count: usize,
     pub class_skill_options: Vec<usize>,
+    pub attacks: Vec<combat::AttackView>,
+    pub hit_dice_remaining: u8,
+    pub hit_die: i16,
     pub max_hp: i16,
     pub ac: i16,
     pub initiative: i16,
@@ -188,6 +194,7 @@ impl Character {
             progression: progression::Progression::default(),
             origin: None,
             class_training: Vec::new(),
+            combat: combat::Combat::default(),
             name,
             class,
             ancestry,
@@ -260,6 +267,17 @@ impl Character {
             automatic_proficient,
             class_skill_count,
             class_skill_options,
+            attacks: self
+                .combat
+                .attacks
+                .iter()
+                .filter_map(|a| a.view(self).ok())
+                .collect(),
+            hit_dice_remaining: self
+                .progression
+                .level
+                .saturating_sub(self.combat.hit_dice_spent),
+            hit_die: self.class.hit_die(),
             ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
             initiative: modifiers[1],
             passive_perception: 10 + skills[11],
@@ -267,6 +285,7 @@ impl Character {
     }
     pub fn validate(&self) -> Result<(), Error> {
         self.progression.validate()?;
+        self.combat.validate(self)?;
         origin::validate_training(self.class, self.origin.as_ref(), &self.class_training)?;
         if let Some(origin) = &self.origin {
             origin.validate()?;
@@ -328,6 +347,7 @@ impl Character {
     pub fn set_progression(&mut self, progression: progression::Progression) -> Result<(), Error> {
         progression.validate()?;
         self.progression = progression;
+        self.combat.hit_dice_spent = self.combat.hit_dice_spent.min(progression.level);
         self.hp = self.hp.min(self.derived().max_hp);
         Ok(())
     }
@@ -336,6 +356,9 @@ impl Character {
             .hp
             .saturating_add(delta)
             .clamp(0, self.derived().max_hp);
+        if self.hp > 0 {
+            self.combat.reset_death();
+        }
     }
     pub fn update(
         &mut self,
@@ -412,6 +435,23 @@ pub fn roll(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    WeaponCatalog,
+    Combat {
+        character: Character,
+        change: combat::Change,
+    },
+    AttackRoll {
+        character: Character,
+        index: usize,
+        mode: RollMode,
+        entropy: Vec<u32>,
+    },
+    DamageRoll {
+        character: Character,
+        index: usize,
+        critical: bool,
+        entropy: Vec<u32>,
+    },
     ClassTraining {
         character: Character,
         skills: Vec<usize>,
@@ -486,17 +526,56 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
-    Budget { budget: progression::Budget },
-    Collection { view: collection::CollectionView },
-    Sheet { sheet: Sheet },
-    Roll { roll: Roll },
-    Error { error: String },
+    WeaponCatalog {
+        weapons: &'static [combat::WeaponDef],
+    },
+    Budget {
+        budget: progression::Budget,
+    },
+    Collection {
+        view: collection::CollectionView,
+    },
+    Sheet {
+        sheet: Sheet,
+    },
+    Roll {
+        roll: Roll,
+    },
+    Error {
+        error: String,
+    },
 }
 fn sheet(c: Character) -> Result<Response, Error> {
     Ok(Response::Sheet { sheet: c.sheet()? })
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::WeaponCatalog => Ok(Response::WeaponCatalog {
+            weapons: combat::WEAPONS,
+        }),
+        Command::Combat {
+            mut character,
+            change,
+        } => {
+            combat::apply(&mut character, change)?;
+            sheet(character)
+        }
+        Command::AttackRoll {
+            character,
+            index,
+            mode,
+            entropy,
+        } => Ok(Response::Roll {
+            roll: combat::attack_roll(&character, index, mode, &entropy)?,
+        }),
+        Command::DamageRoll {
+            character,
+            index,
+            critical,
+            entropy,
+        } => Ok(Response::Roll {
+            roll: combat::damage_roll(&character, index, critical, &entropy)?,
+        }),
         Command::ClassTraining {
             mut character,
             skills,

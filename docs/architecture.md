@@ -1,6 +1,6 @@
 # Architecture decision record 001: portable deterministic rules
 
-Accepted: shared Cargo workspace and lockfile; deterministic core receives explicit entropy and emits calculated state. No host networking, filesystem, randomness or GUI dependency in the core. JSON command transport is bounded at 1 MiB, runtime validation is atomic. Tests cover rules, transport and UI through actual WebAssembly.
+Accepted: shared Cargo workspace and lockfile; deterministic core receives explicit entropy and emits calculated state. No host networking, filesystem, randomness or GUI dependency in the core. JSON command transport is bounded at 2 MiB, runtime validation is atomic. Tests cover rules, transport and UI through actual WebAssembly.
 
 - `crates/rules`: validated characters, calculation, commands, dice; portable across targets.
 - `crates/wasm`: small synchronous byte-buffer ABI. Browser owns the entropy source, UI, caching and local storage. The host must copy output before invoking another command.

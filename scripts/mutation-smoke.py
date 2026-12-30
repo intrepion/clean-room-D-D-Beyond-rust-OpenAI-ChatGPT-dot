@@ -15,6 +15,10 @@ mutations=[
  ("origin.rs","language uniqueness","self.languages[0] == self.languages[1]","self.languages[0] != self.languages[1]"),
  ("origin.rs","background bonus allocation",".sum::<u16>() != 3",".sum::<u16>() != 2"),
  ("origin.rs","class training count","training.len() != count","training.len() > count"),
+ ("combat.rs","temporary HP absorption","amount.min(next.combat.temporary_hp)","0"),
+ ("combat.rs","massive damage threshold","remaining <= -max","remaining < -max"),
+ ("combat.rs","critical damage dice","view.count * if critical { 2 } else { 1 }","view.count * if critical { 1 } else { 1 }"),
+ ("combat.rs","hit dice expenditure","next.combat.hit_dice_spent += 1","next.combat.hit_dice_spent += 0"),
 ]
 with tempfile.TemporaryDirectory(prefix="wayfarer-mutations-") as tmp:
     copy=pathlib.Path(tmp)

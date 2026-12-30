@@ -1,0 +1,407 @@
+use serde_json::{Value, json};
+use wayfarer_rules::{
+    Character, Class, RollMode,
+    combat::{self, Attack, CONDITIONS, Change, Combat, Condition, WEAPONS},
+};
+fn hero() -> Character {
+    Character::new(
+        "Hero".into(),
+        Class::Fighter,
+        "Human".into(),
+        "Sage".into(),
+        [15, 14, 13, 12, 10, 8],
+    )
+    .unwrap()
+}
+fn apply(c: &mut Character, change: Change) {
+    combat::apply(c, change).unwrap();
+}
+fn hit(c: &mut Character, amount: u16, critical: bool) {
+    apply(c, Change::Damage { amount, critical })
+}
+fn atk(weapon: usize, dexterity: bool, versatile: bool) -> Attack {
+    Attack {
+        weapon,
+        dexterity,
+        versatile,
+        training_override: None,
+        magic_bonus: 0,
+    }
+}
+#[test]
+fn temporary_hp_damage_death_saves_and_rest() {
+    let mut c = hero();
+    assert_eq!(c.hp, 11);
+    apply(&mut c, Change::TemporaryHp { amount: 4 });
+    apply(&mut c, Change::TemporaryHp { amount: 3 });
+    hit(&mut c, 2, false);
+    assert_eq!(c.combat.temporary_hp, 1);
+    assert_eq!(c.hp, 11);
+    hit(&mut c, 3, false);
+    assert_eq!(c.hp, 9);
+    assert_eq!(c.combat.temporary_hp, 0);
+    apply(&mut c, Change::Heal { amount: 2 });
+    assert_eq!(c.hp, 11);
+    hit(&mut c, 11, false);
+    assert_eq!(c.hp, 0);
+    apply(&mut c, Change::DeathSave { roll: 10 });
+    apply(&mut c, Change::DeathSave { roll: 9 });
+    apply(&mut c, Change::DeathSave { roll: 15 });
+    apply(&mut c, Change::DeathSave { roll: 19 });
+    assert!(c.combat.stable);
+    assert_eq!(c.combat.failures, 0);
+    hit(&mut c, 1, false);
+    assert!(!c.combat.stable);
+    assert_eq!(c.combat.failures, 1);
+    apply(&mut c, Change::DeathSave { roll: 20 });
+    assert_eq!(c.hp, 1);
+    assert_eq!(c.combat.failures, 0);
+    apply(&mut c, Change::ShortRest { die: 5 });
+    assert_eq!(c.hp, 7);
+    assert_eq!(c.combat.hit_dice_spent, 1);
+    apply(&mut c, Change::TemporaryHp { amount: 3 });
+    apply(&mut c, Change::Exhaustion { level: 2 });
+    apply(&mut c, Change::LongRest);
+    assert_eq!(c.hp, 11);
+    assert_eq!(c.combat.temporary_hp, 0);
+    assert_eq!(c.combat.hit_dice_spent, 0);
+    assert_eq!(c.combat.exhaustion, 1);
+    hit(&mut c, 11, false);
+    apply(&mut c, Change::Stabilize);
+    assert!(c.combat.stable);
+    hit(&mut c, 1, true);
+    assert_eq!(c.combat.failures, 2);
+    apply(&mut c, Change::DeathSave { roll: 1 });
+    assert!(c.combat.dead);
+    assert!(combat::apply(&mut c, Change::Heal { amount: 1 }).is_err());
+    c.change_hp(1);
+    assert!(!c.combat.dead);
+}
+#[test]
+fn massive_damage_and_failure_atomicity() {
+    let mut c = hero();
+    hit(&mut c, 22, false);
+    assert!(c.combat.dead);
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::Damage {
+                amount: 1,
+                critical: false
+            }
+        )
+        .is_err()
+    );
+    assert!(combat::apply(&mut c, Change::Stabilize).is_err());
+    let mut c = hero();
+    hit(&mut c, 11, false);
+    hit(&mut c, 11, false);
+    assert!(c.combat.dead);
+    let mut c = hero();
+    for x in [
+        Change::Damage {
+            amount: 10001,
+            critical: false,
+        },
+        Change::Heal { amount: 10001 },
+        Change::TemporaryHp { amount: 10001 },
+        Change::DeathSave { roll: 10 },
+        Change::Stabilize,
+        Change::ShortRest { die: 0 },
+        Change::ShortRest { die: 11 },
+        Change::Exhaustion { level: 6 },
+        Change::Coins {
+            coins: [1000000, 0, 0, 0, 0],
+        },
+        Change::RemoveAttack { index: 0 },
+        Change::AddAttack {
+            attack: atk(999, false, false),
+        },
+    ] {
+        let before = c.clone();
+        assert!(combat::apply(&mut c, x).is_err());
+        assert_eq!(before, c);
+    }
+    hit(&mut c, 1, false);
+    apply(&mut c, Change::ShortRest { die: 1 });
+    assert!(combat::apply(&mut c, Change::ShortRest { die: 1 }).is_err());
+    hit(&mut c, 11, false);
+    assert!(combat::apply(&mut c, Change::LongRest).is_err());
+    assert!(combat::apply(&mut c, Change::ShortRest { die: 1 }).is_err());
+    assert!(combat::apply(&mut c, Change::DeathSave { roll: 21 }).is_err());
+    apply(&mut c, Change::Stabilize);
+    assert!(combat::apply(&mut c, Change::DeathSave { roll: 10 }).is_err());
+    hit(&mut c, 1, false);
+    apply(&mut c, Change::DeathSave { roll: 1 });
+    assert!(c.combat.dead);
+    assert!(combat::apply(&mut c, Change::DeathSave { roll: 20 }).is_err());
+}
+#[test]
+fn conditions_wallet_and_validation() {
+    let mut c = hero();
+    for condition in CONDITIONS {
+        apply(
+            &mut c,
+            Change::Condition {
+                condition,
+                active: true,
+            },
+        );
+        apply(
+            &mut c,
+            Change::Condition {
+                condition,
+                active: true,
+            },
+        );
+    }
+    assert_eq!(c.combat.conditions.len(), 14);
+    apply(
+        &mut c,
+        Change::Condition {
+            condition: Condition::Prone,
+            active: false,
+        },
+    );
+    assert_eq!(c.combat.conditions.len(), 13);
+    apply(
+        &mut c,
+        Change::Coins {
+            coins: [1, 2, 3, 4, 5],
+        },
+    );
+    assert_eq!(c.combat.coins, [1, 2, 3, 4, 5]);
+    let base = c.clone();
+    let changes: [fn(&mut Combat); 11] = [
+        |x| x.temporary_hp = 10001,
+        |x| x.hit_dice_spent = 2,
+        |x| x.successes = 3,
+        |x| x.failures = 4,
+        |x| x.exhaustion = 6,
+        |x| x.conditions = vec![Condition::Prone; 15],
+        |x| x.coins[0] = 1000000,
+        |x| x.attacks = vec![atk(0, false, false); 31],
+        |x| x.stable = true,
+        |x| x.conditions = vec![Condition::Prone; 2],
+        |x| x.attacks = vec![atk(999, false, false)],
+    ];
+    for f in changes {
+        let mut invalid = base.clone();
+        f(&mut invalid.combat);
+        assert!(invalid.validate().is_err());
+    }
+    let mut z = hero();
+    z.hp = 0;
+    for f in [
+        |x: &mut Combat| x.dead = true,
+        |x: &mut Combat| x.failures = 3,
+        |x: &mut Combat| {
+            x.stable = true;
+            x.dead = true;
+        },
+        |x: &mut Combat| {
+            x.stable = true;
+            x.successes = 1;
+        },
+        |x: &mut Combat| {
+            x.stable = true;
+            x.failures = 1;
+        },
+        |x: &mut Combat| {
+            x.dead = true;
+            x.failures = 3;
+            x.successes = 1;
+        },
+    ] {
+        let mut invalid = z.clone();
+        f(&mut invalid.combat);
+        assert!(invalid.validate().is_err());
+    }
+}
+#[test]
+fn all_weapon_definitions_attack_and_damage() {
+    let mut c = hero();
+    assert_eq!(WEAPONS.len(), 38);
+    for (i, w) in WEAPONS.iter().enumerate() {
+        let v = atk(i, w.ranged, false).view(&c).unwrap();
+        assert_eq!(v.count, w.count);
+        assert_eq!(v.sides, w.sides);
+        assert_eq!(v.flat, i16::from(w.count == 0));
+        assert_eq!(v.attack_bonus, 4);
+        if w.versatile > 0 {
+            assert_eq!(atk(i, false, true).view(&c).unwrap().sides, w.versatile);
+        }
+    }
+    assert!(atk(0, true, false).view(&c).is_err());
+    assert!(atk(0, false, true).view(&c).is_err());
+    assert!(atk(999, false, false).view(&c).is_err());
+    let mut a = atk(0, false, false);
+    a.magic_bonus = 4;
+    assert!(a.view(&c).is_err());
+    for (class, weapon, trained) in [
+        (Class::Wizard, 18, false),
+        (Class::Monk, 26, true),
+        (Class::Monk, 18, false),
+        (Class::Rogue, 25, true),
+        (Class::Rogue, 26, true),
+        (Class::Rogue, 18, false),
+        (Class::Paladin, 18, true),
+    ] {
+        c.class = class;
+        assert_eq!(atk(weapon, false, false).view(&c).unwrap().trained, trained);
+    }
+    c.class = Class::Wizard;
+    c.hp = c.derived().max_hp;
+    let mut a = atk(25, true, false);
+    a.training_override = Some(true);
+    a.magic_bonus = 2;
+    assert_eq!(a.view(&c).unwrap().attack_bonus, 6);
+    a.training_override = Some(false);
+    assert_eq!(a.view(&c).unwrap().attack_bonus, 4);
+    apply(
+        &mut c,
+        Change::AddAttack {
+            attack: atk(18, false, false),
+        },
+    );
+    assert_eq!(
+        combat::attack_roll(&c, 0, RollMode::Normal, &[19])
+            .unwrap()
+            .total,
+        22
+    );
+    assert_eq!(
+        combat::damage_roll(&c, 0, true, &[5, 5, 5, 5])
+            .unwrap()
+            .total,
+        26
+    );
+    assert_eq!(combat::damage_roll(&c, 0, false, &[0, 0]).unwrap().total, 4);
+    apply(
+        &mut c,
+        Change::AddAttack {
+            attack: atk(32, true, false),
+        },
+    );
+    assert_eq!(combat::damage_roll(&c, 1, true, &[]).unwrap().total, 3);
+    assert!(combat::damage_roll(&c, 1, false, &[0]).is_err());
+    assert!(combat::attack_roll(&c, 99, RollMode::Normal, &[0]).is_err());
+    assert!(combat::damage_roll(&c, 99, false, &[]).is_err());
+    apply(&mut c, Change::RemoveAttack { index: 0 });
+    assert_eq!(c.combat.attacks.len(), 1);
+    let mut low = hero();
+    low.scores[0] = 3;
+    low.hp = 1;
+    apply(
+        &mut low,
+        Change::AddAttack {
+            attack: atk(0, false, false),
+        },
+    );
+    assert_eq!(combat::damage_roll(&low, 0, false, &[0]).unwrap().total, 0);
+}
+fn call(v: Value) -> Value {
+    serde_json::from_slice(&wayfarer_rules::execute_json(v.to_string().as_bytes())).unwrap()
+}
+#[test]
+fn api_and_migration() {
+    let c = hero();
+    assert_eq!(
+        call(json!({"action":"weapon_catalog"}))["weapons"]
+            .as_array()
+            .unwrap()
+            .len(),
+        38
+    );
+    let v = call(
+        json!({"action":"combat","character":c,"change":{"operation":"add_attack","attack":atk(0,false,false)}}),
+    );
+    let c = v["sheet"]["character"].clone();
+    assert_eq!(
+        call(
+            json!({"action":"attack_roll","character":c,"index":0,"mode":"normal","entropy":[19]})
+        )["roll"]["total"],
+        24
+    );
+    assert_eq!(
+        call(
+            json!({"action":"damage_roll","character":c,"index":0,"critical":false,"entropy":[3]})
+        )["roll"]["total"],
+        6
+    );
+    assert_eq!(
+        call(
+            json!({"action":"combat","character":c,"change":{"operation":"exhaustion","level":6}})
+        )["kind"],
+        "error"
+    );
+    let mut old = c;
+    old.as_object_mut().unwrap().remove("combat");
+    let decoded: Character = serde_json::from_value(old).unwrap();
+    assert_eq!(decoded.combat, Combat::default());
+}
+#[test]
+fn invalid_character_and_entropy_are_rejected() {
+    let mut invalid = hero();
+    invalid.hp = 999;
+    assert!(combat::apply(&mut invalid, Change::LongRest).is_err());
+    assert!(combat::attack_roll(&invalid, 0, RollMode::Normal, &[0]).is_err());
+    assert!(combat::damage_roll(&invalid, 0, false, &[]).is_err());
+    let mut c = hero();
+    apply(
+        &mut c,
+        Change::AddAttack {
+            attack: atk(0, false, false),
+        },
+    );
+    assert!(combat::damage_roll(&c, 0, false, &[]).is_err());
+}
+#[test]
+fn maximum_collection_payload_fits_protocol() {
+    use wayfarer_rules::{
+        Item, MAX_DOCUMENT,
+        collection::{Change as CollectionChange, Collection},
+        origin::{Background, Language, Origin, Size, Species},
+    };
+    let mut c = hero();
+    c.apply_origin(Origin {
+        species: Species::Human,
+        size: Size::Medium,
+        elf_lineage: None,
+        background: Background::Sage,
+        languages: [Language::Elvish, Language::Draconic],
+        base_scores: [10; 6],
+        bonuses: [0, 0, 1, 2, 0, 0],
+        feature_notes: vec!["🧭".repeat(200); 30],
+    })
+    .unwrap();
+    c.inventory = vec![
+        Item {
+            name: "🧭".repeat(80),
+            quantity: 999
+        };
+        100
+    ];
+    c.combat.attacks = vec![atk(0, false, false); 30];
+    c.validate().unwrap();
+    let mut collection = Collection::default();
+    for _ in 0..20 {
+        collection = collection
+            .apply(CollectionChange::Add {
+                character: c.clone(),
+            })
+            .unwrap()
+            .collection;
+    }
+    let cmd =
+        json!({"action":"collection","collection":collection,"change":{"operation":"inspect"}})
+            .to_string();
+    assert!(cmd.len() < MAX_DOCUMENT);
+    assert_eq!(
+        call(serde_json::from_str(&cmd).unwrap())["view"]["collection"]["characters"]
+            .as_array()
+            .unwrap()
+            .len(),
+        20
+    );
+}
