@@ -4,7 +4,16 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['advancement-undo',[
+const groups=[['table-readiness',[
+ ['table readiness exact campaign','item.id===campaignId','true'],
+ ['table readiness missing linked identity','!collection.characters.some(entry=>entry.id===p.character_id)','false'],
+ ['table readiness guests separate','party.length-linked.length','party.length'],
+ ['table readiness exact session','entry.id===sessionId','true'],
+ ['table readiness open tasks','tasks.filter(t=>!t.done)','tasks.filter(t=>t.done)'],
+ ['table readiness exact encounter','entry.id===encounterId','true'],
+ ['table readiness only shared handouts','filter(h=>h.shared)','filter(h=>true)'],
+ ['table readiness archived scope','Boolean(c.archived)','false'],
+]],['advancement-undo',[
  ['advancement undo durable save only','if(!saved)return null;','if(false)return null;'],
  ['advancement undo existing prior entry','!entry||',''],
  ['advancement undo prior identity','before.active!==plan.id','false'],

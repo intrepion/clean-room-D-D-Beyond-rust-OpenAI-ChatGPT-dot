@@ -2723,3 +2723,21 @@ test('integrated guided advancement preserves a two-character campaign and indep
  }finally{await restored.close()}
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);await page.reload();await expect(page.locator('#slot-1')).toHaveText('3 / 4');expect(await read()).toEqual(saved);await context.setOffline(false);
 });
+test('private table readiness follows exact selected campaign and session without false blockers or writes',async({page,context})=>{
+ await create(page);await page.locator('#campaign-name').fill('Table fixture');await page.getByRole('button',{name:'Create campaign'}).click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),row=step=>page.locator('[data-table-step="'+step+'"]'),panel=page.locator('#table-readiness-panel');
+ await expect(panel).toBeVisible();await expect(row('encounter')).toHaveAttribute('data-table-state','optional');await expect(row('encounter')).toContainText('noncombat');
+ await page.locator('#party-link').click();await page.locator('#party-custom-name').fill('Original guide');await page.getByRole('button',{name:'Add guest or NPC'}).click();await expect(row('party')).toContainText('1 linked sheets · 0 missing · 1 guests/NPCs');
+ await page.locator('#prep-agenda').fill('PRIVATE secret route');await page.locator('#prep-brief').fill('Public introduction');await page.getByRole('button',{name:'Save preparation'}).click();await page.locator('#prep-task-title').fill('Draw route');await page.getByRole('button',{name:'Add preparation task'}).click();await expect(row('prep')).toHaveAttribute('data-table-state','review');await expect(row('handoff')).toContainText('Public brief ready');await expect(panel).not.toContainText('PRIVATE secret');
+ await page.getByRole('checkbox',{name:'Draw route'}).check();await expect(row('prep')).toHaveAttribute('data-table-state','ready');
+ for(const date of ['2027-01-03','2027-01-10']){await page.locator('#session-date').fill(date);await page.locator('#session-title').fill('Same session');await page.getByRole('button',{name:'Add session',exact:true}).click()}
+ await page.locator('#encounter-name').fill('Original encounter');await page.getByRole('button',{name:'Create encounter'}).click();await expect(row('encounter')).toHaveAttribute('data-table-state','review');await page.locator('#participant-name').fill('Original guard');await page.getByRole('button',{name:'Add participant'}).click();await expect(row('encounter')).toHaveAttribute('data-table-state','ready');
+ const before=await read(),[first,second]=before.campaigns.campaigns[0].sessions;
+ await page.locator('#planner-session').selectOption(String(second.id));await expect(row('session')).toContainText('Same session (#'+second.id+')');expect(await read()).toEqual(before);
+ await page.locator('#planner-session').selectOption(String(first.id));await expect(row('session')).toContainText('Same session (#'+first.id+')');expect(await read()).toEqual(before);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);try{
+ await page.reload();await expect(row('party')).toContainText('1 linked sheets');await expect(row('prep')).toHaveAttribute('data-table-state','ready');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete character',exact:true}).click();await expect(row('party')).toHaveAttribute('data-table-state','review');await expect(row('party')).toContainText('0 linked sheets · 1 missing · 1 guests/NPCs');
+ await page.getByRole('button',{name:'Archive campaign',exact:true}).click();await expect(page.locator('#table-readiness-scope')).toContainText('Archived campaign');await expect(row('party')).toContainText('1 missing');
+ }finally{await context.setOffline(false)}
+});
