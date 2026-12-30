@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod collection;
+pub mod origin;
 pub mod progression;
 pub const MAX_DOCUMENT: usize = 1024 * 1024;
 pub const ABILITIES: [&str; 6] = [
@@ -110,6 +111,10 @@ pub struct Character {
     pub version: u8,
     #[serde(default)]
     pub progression: progression::Progression,
+    #[serde(default)]
+    pub origin: Option<origin::Origin>,
+    #[serde(default)]
+    pub class_training: Vec<usize>,
     pub name: String,
     pub class: Class,
     pub ancestry: String,
@@ -127,7 +132,7 @@ pub struct Item {
     pub name: String,
     pub quantity: u16,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Derived {
     pub modifiers: [i16; 6],
     pub saves: [i16; 6],
@@ -135,6 +140,11 @@ pub struct Derived {
     pub proficiency: i16,
     pub next_level_xp: Option<u32>,
     pub xp_level: u8,
+    pub origin: Option<origin::OriginSummary>,
+    pub effective_proficient: [bool; 18],
+    pub automatic_proficient: [bool; 18],
+    pub class_skill_count: usize,
+    pub class_skill_options: Vec<usize>,
     pub max_hp: i16,
     pub ac: i16,
     pub initiative: i16,
@@ -176,6 +186,8 @@ impl Character {
         let mut value = Self {
             version: 1,
             progression: progression::Progression::default(),
+            origin: None,
+            class_training: Vec::new(),
             name,
             class,
             ancestry,
@@ -198,17 +210,56 @@ impl Character {
         for index in self.class.saves() {
             saves[index] += proficiency;
         }
+        let automatic_proficient = std::array::from_fn(|i| {
+            self.class_training.contains(&i)
+                || self
+                    .origin
+                    .as_ref()
+                    .is_some_and(|o| o.background.skills().contains(&i))
+        });
+        let effective_proficient =
+            std::array::from_fn(|i| self.proficient[i] || automatic_proficient[i]);
+        let (class_skill_count, choices) = origin::class_skill_options(self.class);
+        let class_skill_options = choices
+            .iter()
+            .copied()
+            .filter(|i| {
+                !self
+                    .origin
+                    .as_ref()
+                    .is_some_and(|o| o.background.skills().contains(i))
+            })
+            .collect();
         let skills = std::array::from_fn(|i| {
-            modifiers[SKILLS[i].1] + if self.proficient[i] { proficiency } else { 0 }
+            modifiers[SKILLS[i].1]
+                + if effective_proficient[i] {
+                    proficiency
+                } else {
+                    0
+                }
         });
         Derived {
             modifiers,
             saves,
             skills,
             proficiency,
-            max_hp: self.progression.max_hp(self.class, modifiers[2]),
+            max_hp: self.progression.max_hp(self.class, modifiers[2])
+                + if self
+                    .origin
+                    .as_ref()
+                    .is_some_and(|o| o.species == origin::Species::Dwarf)
+                {
+                    i16::from(self.progression.level)
+                } else {
+                    0
+                },
             next_level_xp: self.progression.xp_next(),
             xp_level: self.progression.xp_level(),
+            origin: self.origin.as_ref().map(origin::Origin::summary),
+            effective_proficient,
+            automatic_proficient,
+            class_skill_count,
+            class_skill_options,
             ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
             initiative: modifiers[1],
             passive_perception: 10 + skills[11],
@@ -216,6 +267,17 @@ impl Character {
     }
     pub fn validate(&self) -> Result<(), Error> {
         self.progression.validate()?;
+        origin::validate_training(self.class, self.origin.as_ref(), &self.class_training)?;
+        if let Some(origin) = &self.origin {
+            origin.validate()?;
+            if self.ancestry != origin.species.label()
+                || self.background != origin.background.label()
+            {
+                return Err(Error::Invalid(
+                    "Clear or reapply the guided origin before changing its labels",
+                ));
+            }
+        }
         if self.version != 1 {
             return Err(Error::Invalid("Unsupported character version"));
         }
@@ -251,6 +313,18 @@ impl Character {
             derived,
         })
     }
+    pub fn apply_origin(&mut self, origin: origin::Origin) -> Result<(), Error> {
+        let scores = origin.validate()?;
+        let mut next = self.clone();
+        next.ancestry = origin.species.label().into();
+        next.background = origin.background.label().into();
+        next.scores = scores;
+        next.origin = Some(origin);
+        next.hp = next.hp.min(next.derived().max_hp);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
     pub fn set_progression(&mut self, progression: progression::Progression) -> Result<(), Error> {
         progression.validate()?;
         self.progression = progression;
@@ -273,6 +347,9 @@ impl Character {
     ) -> Result<(), Error> {
         let mut next = self.clone();
         next.name = name;
+        if next.class != class {
+            next.class_training.clear();
+        }
         next.class = class;
         next.ancestry = ancestry;
         next.background = background;
@@ -335,6 +412,17 @@ pub fn roll(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    ClassTraining {
+        character: Character,
+        skills: Vec<usize>,
+    },
+    Origin {
+        character: Character,
+        origin: origin::Origin,
+    },
+    ClearOrigin {
+        character: Character,
+    },
     Progression {
         character: Character,
         progression: progression::Progression,
@@ -409,6 +497,29 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::ClassTraining {
+            mut character,
+            skills,
+        } => {
+            character.validate()?;
+            origin::validate_training(character.class, character.origin.as_ref(), &skills)?;
+            character.class_training = skills;
+            sheet(character)
+        }
+        Command::Origin {
+            mut character,
+            origin,
+        } => {
+            character.validate()?;
+            character.apply_origin(origin)?;
+            sheet(character)
+        }
+        Command::ClearOrigin { mut character } => {
+            character.validate()?;
+            character.origin = None;
+            character.hp = character.hp.min(character.derived().max_hp);
+            sheet(character)
+        }
         Command::Progression {
             mut character,
             progression,
