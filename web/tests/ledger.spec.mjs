@@ -2559,3 +2559,18 @@ test('advancement spell review distinguishes capacity from actually remaining sl
   await page.reload();await expect(page.locator('#slot-1')).toHaveText('3 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');
  }finally{await context.setOffline(false)}
 });
+test('advancement combat review reports exact duplicate weapon rows and saves only after approval',async({page,context})=>{
+ await create(page);await page.locator('#weapon').selectOption({label:'Longsword'});await page.locator('#weapon-versatile').uncheck();await page.getByRole('button',{name:'Add attack'}).click();
+ await page.locator('#weapon-versatile').check();await page.locator('#weapon-magic').selectOption('1');await page.getByRole('button',{name:'Add attack'}).click();
+ const attacks=page.locator('#attack-list .attack-row'),read=()=>page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ await expect(attacks).toHaveCount(2);await expect(attacks.nth(0)).toContainText('Longsword · +4 to hit · 1d8+2');await expect(attacks.nth(1)).toContainText('Longsword · +5 to hit · 1d10+3');
+ const before=await read();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  const review=d=>{expect(d.message()).toContain('Attack 1 · Longsword attack bonus 4 → 5');expect(d.message()).toContain('Attack 2 · Longsword attack bonus 5 → 6');expect(d.message()).toContain('Strength saving throw 4 → 5');expect(d.message()).not.toContain('Longsword damage')};
+  await page.locator('#level').fill('5');page.once('dialog',async d=>{review(d);await d.dismiss()});await page.locator('#progression-preview').click();expect(await read()).toBe(before);
+  page.once('dialog',async d=>{review(d);await d.accept()});await page.locator('#progression-preview').click();await expect(attacks.nth(0)).toContainText('Longsword · +5 to hit');await expect(attacks.nth(1)).toContainText('Longsword · +6 to hit');
+  const after=JSON.parse(await read());expect(after.characters[0].character.combat.attacks).toEqual(JSON.parse(before).characters[0].character.combat.attacks);
+  await page.reload();await expect(attacks.nth(0)).toContainText('Longsword · +5 to hit');await expect(attacks.nth(1)).toContainText('Longsword · +6 to hit');
+ }finally{await context.setOffline(false)}
+});

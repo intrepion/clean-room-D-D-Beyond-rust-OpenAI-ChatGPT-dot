@@ -4,7 +4,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['spell-advancement',[
+const groups=[['combat-advancement',[
+ ['combat preview only changed fields','if(a!==b)lines.push','if(true)lines.push'],
+ ['combat preview exact attack position','const b=next.attacks[i]','const b=next.attacks[0]'],
+ ['combat preview config guard','JSON.stringify(before.character.combat.attacks)!==JSON.stringify(after.character.combat.attacks)','false'],
+ ['combat preview count guard','old.attacks.length!==next.attacks.length','false'],
+ ['combat preview actual skill totals','next.skills[i]','old.skills[i]'],
+ ['combat preview actual damage bonus','damageText(b)','damageText(a)'],
+ ['combat preview actual critical threshold','b.critical_threshold','a.critical_threshold'],
+]],['spell-advancement',[
  ['spell preview capacity vs spending','pool(old?.remaining??[]),pool(next?.remaining??[])','pool(old?.casting.slots??[]),pool(next?.casting.slots??[])'],
  ['spell preview capacity not remaining','pool(old?.casting.slots??[]),pool(next?.casting.slots??[])','pool(old?.remaining??[]),pool(next?.remaining??[])'],
  ['spell preview only changed fields','if(a!==b)lines.push','if(true)lines.push'],

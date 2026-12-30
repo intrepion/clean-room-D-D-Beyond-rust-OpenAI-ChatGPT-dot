@@ -150,6 +150,7 @@ import {prepareDraftCommit,draftCommitReceipt} from '../lib/new-character-commit
 import {DRAFT_KEY,draftDocument,parseDraftDocument,resumeDraft} from '../lib/saved-character-draft.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {spellAdvancementLines} from '../lib/spell-advancement.mjs';
+import {combatAdvancementLines} from '../lib/combat-advancement.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
 import {pngDimensions,stripCanvasMetadata,MAX_PNG_BYTES} from '../lib/handout-image.mjs';
@@ -2714,7 +2715,7 @@ function advancementPreview(command:Record<string,unknown>,title:string){
   const before=sheet,result=request({...command,character:before.character});if(result.kind!=='sheet')throw Error('Advancement preview unavailable');
   const after=result.sheet,changes=before.character.scores.flatMap((n,i)=>n===after.character.scores[i]?[]:[abilityNames[i]+' '+n+' → '+after.character.scores[i]]);if(before.derived.initiative!==after.derived.initiative)changes.push('Initiative '+sign(before.derived.initiative)+' → '+sign(after.derived.initiative));for(const [i,known] of before.derived.effective_proficient.entries())if(known!==after.derived.effective_proficient[i])changes.push((after.derived.effective_proficient[i]?'Gain proficiency: ':'Lose proficiency: ')+skillNames[i]);
   for(const r of after.character.combat.features??[]){const old=before.character.combat.features?.find(f=>f.name===r.name);if(old&&(old.maximum!==r.maximum||old.remaining!==r.remaining))changes.push(r.name+' charges '+old.remaining+'/'+old.maximum+' → '+r.remaining+'/'+r.maximum)}
-  const summary=[title,...(command.action==='multiclass'?['Classes: '+classMix(before.character)+' → '+classMix(after.character),'Mixed Hit Dice and secondary spell selection may require manual resolution.']:[]),'Level '+before.character.progression.level+' → '+after.character.progression.level,'XP '+before.character.progression.experience+' → '+after.character.progression.experience,'Max HP '+before.derived.max_hp+' → '+after.derived.max_hp,'Current HP '+before.character.hp+' → '+after.character.hp,'Proficiency '+sign(before.derived.proficiency)+' → '+sign(after.derived.proficiency),...changes,...spellAdvancementLines(before.derived,after.derived)];
+  const summary=[title,...(command.action==='multiclass'?['Classes: '+classMix(before.character)+' → '+classMix(after.character),'Mixed Hit Dice and secondary spell selection may require manual resolution.']:[]),'Level '+before.character.progression.level+' → '+after.character.progression.level,'XP '+before.character.progression.experience+' → '+after.character.progression.experience,'Max HP '+before.derived.max_hp+' → '+after.derived.max_hp,'Current HP '+before.character.hp+' → '+after.character.hp,'Proficiency '+sign(before.derived.proficiency)+' → '+sign(after.derived.proficiency),...changes,...spellAdvancementLines(before.derived,after.derived),...combatAdvancementLines(before,after,abilityNames,skillNames)];
   if(confirm(summary.join('\n')+'\nApply these changes?'))save(after,true);
  }catch(e){status(e instanceof Error?e.message:'Advancement preview failed')}
 }
