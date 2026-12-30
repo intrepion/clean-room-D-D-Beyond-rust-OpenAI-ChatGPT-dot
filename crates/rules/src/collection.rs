@@ -189,19 +189,7 @@ impl Collection {
         }
         Ok(())
     }
-    fn grant_reward(&mut self, grant: GrantReward) -> Result<(), Error> {
-        let GrantReward {
-            campaign,
-            expected_id,
-            title,
-            loot,
-            recipients,
-            xp,
-            coins,
-        } = grant;
-        if expected_id != self.campaigns.next_id {
-            return Err(Error::Invalid("Reward preview is stale or already granted"));
-        }
+    fn selected_party(&mut self, campaign: u32, recipients: &[u32]) -> Result<Vec<u32>, Error> {
         let chosen = recipients.iter().copied().collect::<BTreeSet<_>>();
         if chosen.len() != recipients.len() || chosen.is_empty() || chosen.len() > 10 {
             return Err(Error::Invalid("Select unique linked adventurers"));
@@ -215,9 +203,37 @@ impl Collection {
             .collect::<Vec<_>>();
         if ordered.len() != chosen.len() {
             return Err(Error::Invalid(
-                "Reward recipients must belong to this party",
+                "Selected adventurers must belong to this party",
             ));
         }
+        Ok(ordered)
+    }
+    fn party_rest(&mut self, campaign: u32, recipients: Vec<u32>, long: bool) -> Result<(), Error> {
+        for id in self.selected_party(campaign, &recipients)? {
+            let i = self.index(id)?;
+            let change = if long {
+                crate::combat::Change::LongRest
+            } else {
+                crate::combat::Change::ShortRestDice { dice: vec![] }
+            };
+            crate::combat::apply(&mut self.characters[i].character, change)?;
+        }
+        Ok(())
+    }
+    fn grant_reward(&mut self, grant: GrantReward) -> Result<(), Error> {
+        let GrantReward {
+            campaign,
+            expected_id,
+            title,
+            loot,
+            recipients,
+            xp,
+            coins,
+        } = grant;
+        if expected_id != self.campaigns.next_id {
+            return Err(Error::Invalid("Reward preview is stale or already granted"));
+        }
+        let ordered = self.selected_party(campaign, &recipients)?;
         let count = ordered.len() as u32;
         let mut shares = Vec::new();
         for (rank, id) in ordered.into_iter().enumerate() {
@@ -266,6 +282,11 @@ impl Collection {
             .expect("serializable collection")
             .len();
         match change {
+            Change::PartyRest {
+                campaign,
+                recipients,
+                long,
+            } => self.party_rest(campaign, recipients, long)?,
             Change::GrantReward { grant } => self.grant_reward(grant)?,
             Change::ReverseReward { campaign, id } => self.reverse_reward(campaign, id)?,
             Change::Inspect => return Ok(self.view()),
@@ -345,6 +366,11 @@ pub struct GrantReward {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    PartyRest {
+        campaign: u32,
+        recipients: Vec<u32>,
+        long: bool,
+    },
     GrantReward {
         grant: GrantReward,
     },

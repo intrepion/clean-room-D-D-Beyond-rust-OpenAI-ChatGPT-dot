@@ -811,3 +811,68 @@ test('spell effect healing and high-slot critical rolls are bounded and independ
  await page.locator('#resolution-spell').selectOption('Sacred Flame');await page.locator('#resolution-outcome').selectOption('succeeded');await page.getByRole('button',{name:'Roll spell effect'}).click();await expect(page.locator('#resolution-result')).toContainText('(succeeded): 0');
  await page.getByRole('button',{name:'Unprepare Sacred Flame',exact:true}).click();await expect(page.locator('#resolution-spell option[value="Sacred Flame"]')).toHaveCount(0);
 });
+
+test('party rest previews and downtime events are atomic across selected linked adventurers',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#class').selectOption('cleric');await page.getByRole('button',{name:'Update character'}).click();
+ await addSpell(page,'Bless');await page.getByRole('button',{name:'Cast Bless',exact:true}).click();
+ await page.getByRole('button',{name:'Take one damage'}).click();
+ await page.locator('#feature-name').fill('Focus');await page.locator('#feature-max').fill('2');await page.locator('#feature-remaining').fill('0');await page.locator('#feature-recharge').selectOption('short_rest');await page.getByRole('button',{name:'Add feature resource'}).click();
+ await page.locator('#name').fill('Ash');await page.locator('#class').selectOption('warlock');await page.getByRole('button',{name:'Save as new'}).click();
+ await addSpell(page,'Hex');await page.getByRole('button',{name:'Cast Hex',exact:true}).click();await page.getByRole('button',{name:'Take one damage'}).click();
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ for(const id of ['1','2']){await page.locator('#party-character').selectOption(id);await page.getByRole('button',{name:'Link adventurer'}).click()}
+ await page.locator('#party-custom-name').fill('Arin');await page.getByRole('button',{name:'Add guest or NPC'}).click();
+ await expect(page.locator('#party-rest-recipients input')).toHaveCount(2);
+ await page.locator('#session-date').fill('2026-12-29');await page.locator('#session-title').fill('Road camp');await page.getByRole('button',{name:'Add session'}).click();
+ await page.locator('#encounter-name').fill('Bridge watch');await page.getByRole('button',{name:'Create encounter'}).click();await page.locator('#encounter-character').selectOption('1');await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ const snapshot=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns[0].encounters[0]);
+ const rest=page.getByRole('button',{name:'Preview and complete party rest'});
+ const session=await page.locator('#party-rest-session option').nth(1).getAttribute('value');
+ await page.locator('#party-rest-session').selectOption(session);
+ await page.locator('#party-rest-time').fill('Day 2, evening');
+ page.once('dialog',async d=>{expect(d.message()).toContain('Mira Thorn');expect(d.message()).toContain('Ash');expect(d.message()).toContain('slots spent L1: 1 → none');await d.dismiss()});await rest.click();
+ await expect(page.locator('#slot-1')).toHaveText('0 / 1');await expect(page.locator('#timeline-list')).not.toContainText('Party short rest');
+ page.once('dialog',d=>d.accept());await rest.click();
+ await expect(page.locator('#slot-1')).toHaveText('1 / 1');await expect(page.locator('#timeline-list')).toContainText('Party short rest');
+ await page.locator('#roster').selectOption('1');await expect(page.locator('#slot-1')).toHaveText('1 / 2');await expect(page.locator('#feature-list')).toContainText('2 / 2');
+ const wounded=await page.locator('#hp').textContent();expect(wounded.split(' / ')[0]).not.toBe(wounded.split(' / ')[1]);
+ await page.locator('#party-rest-kind').selectOption('long');await page.getByRole('checkbox',{name:'Rest Ash',exact:true}).uncheck();
+ // A whitespace-only date passes HTML required but is rejected by the rules engine.
+ await page.locator('#party-rest-time').fill('   ');await rest.click();
+ await expect(page.locator('#status')).toContainText('Invalid timeline event');await expect(page.locator('#hp')).toHaveText(wounded);
+ await page.locator('#party-rest-time').fill('Day 3, dawn');page.once('dialog',d=>d.accept());await rest.click();
+ await expect(page.locator('#slot-1')).toHaveText('2 / 2');await expect(page.locator('#hp')).toHaveText(wounded.split(' / ')[1]+' / '+wounded.split(' / ')[1]);await expect(page.locator('#timeline-list')).toContainText('Party long rest');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns[0].encounters[0])).toEqual(snapshot);
+ await page.locator('#downtime-panel summary').click();await page.locator('#downtime-title').fill('Repair equipment');await page.locator('#downtime-time').fill('Day 3, two hours');await page.locator('#downtime-expense').fill('3 gp paid by Mira');await page.locator('#downtime-notes').fill('Repaired the cart');await page.getByRole('button',{name:'Record downtime'}).click();
+ await expect(page.locator('#timeline-list')).toContainText('Downtime: Repair equipment');await expect(page.locator('#timeline-list')).toContainText('Expense (manual): 3 gp paid by Mira');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters[0].character.combat.coins)).toEqual([0,0,0,0,0]);
+ await page.locator('#roster').selectOption('2');const ash=await page.locator('#hp').textContent();expect(ash.split(' / ')[0]).not.toBe(ash.split(' / ')[1]);
+ await page.locator('#damage-amount').fill('999');await page.getByRole('button',{name:'Damage',exact:true}).click();await expect(page.getByRole('checkbox',{name:'Rest Ash',exact:true})).toBeDisabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#timeline-list')).toContainText('Repaired the cart');await expect(page.locator('#timeline-list')).toContainText('Party long rest');await expect(page.getByRole('checkbox',{name:'Rest Ash',exact:true})).toBeDisabled();await page.locator('#roster').selectOption('1');await expect(page.locator('#slot-1')).toHaveText('2 / 2');}finally{await context.setOffline(false)}
+});
+
+test('stale party-rest preview cannot overwrite another tab’s newer sheet',async({page,context})=>{
+ await create(page);await page.getByRole('button',{name:'Take one damage'}).click();
+ await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.getByRole('button',{name:'Link adventurer'}).click();
+ const second=await context.newPage();await second.goto(page.url());await expect(second.locator('#hp')).toHaveText('10 / 11');
+ await second.getByRole('button',{name:'Take one damage'}).click();await expect(page.locator('#recovery-panel')).toBeVisible();
+ await page.locator('#party-rest-kind').selectOption('long');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Preview and complete party rest'}).click();
+ await expect(page.locator('#status')).toContainText('changed in another tab');
+ expect(await second.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters[0].character.hp)).toBe(9);
+ await second.close();
+});
+
+test('replacing a collection resets unsaved rest and downtime drafts even for reused IDs',async({page})=>{
+ await create(page);await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.getByRole('button',{name:'Link adventurer'}).click();
+ await page.locator('#session-date').fill('2026-12-29');await page.locator('#session-title').fill('Camp');await page.getByRole('button',{name:'Add session'}).click();
+ await page.locator('#party-rest-kind').selectOption('long');await page.locator('#party-rest-session').selectOption({label:'Camp · 2026-12-29'});await page.locator('#party-rest-time').fill('Day 2, evening');
+ await page.locator('#downtime-panel summary').click();await page.locator('#downtime-title').fill('Old draft');
+ const backup=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+ backup.campaigns.campaigns[0].name='Imported road';
+ page.once('dialog',d=>d.accept());await page.locator('#import-collection').setInputFiles({name:'import.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+ await expect(page.locator('#campaign-select option:checked')).toHaveText('Imported road');
+ await expect(page.locator('#party-rest-kind')).toHaveValue('short');await expect(page.locator('#party-rest-session')).toHaveValue('');await expect(page.locator('#party-rest-time')).toHaveValue('');await expect(page.locator('#downtime-title')).toHaveValue('');
+});

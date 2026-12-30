@@ -806,3 +806,143 @@ fn reward_import_copies_balances_and_remaps_historical_recipients() {
         .is_err()
     );
 }
+
+#[test]
+fn party_rests_are_atomic_and_only_affect_selected_linked_sheets() {
+    use wayfarer_rules::{combat, spellcasting};
+    let mut c = reward_party();
+    c.characters[1].character = Character::new(
+        "Ash".into(),
+        Class::Warlock,
+        "Human".into(),
+        "Sage".into(),
+        [10; 6],
+    )
+    .unwrap();
+    for entry in &mut c.characters {
+        let ch = &mut entry.character;
+        let spell = if ch.class == Class::Warlock {
+            "Hex"
+        } else {
+            "Bless"
+        };
+        ch.combat.hit_dice_spent = 1;
+        ch.combat.temporary_hp = 3;
+        ch.combat.exhaustion = 2;
+        combat::apply(
+            ch,
+            combat::Change::Damage {
+                amount: 2,
+                critical: false,
+            },
+        )
+        .unwrap();
+        combat::apply(
+            ch,
+            combat::Change::AddFeature {
+                resource: combat::FeatureResource {
+                    name: "Focus".into(),
+                    maximum: 2,
+                    remaining: 0,
+                    recharge: combat::Recharge::ShortRest,
+                },
+            },
+        )
+        .unwrap();
+        combat::apply(
+            ch,
+            combat::Change::AddFeature {
+                resource: combat::FeatureResource {
+                    name: "Daily".into(),
+                    maximum: 2,
+                    remaining: 0,
+                    recharge: combat::Recharge::LongRest,
+                },
+            },
+        )
+        .unwrap();
+        spellcasting::apply(ch, spellcasting::Change::Add { name: spell.into() }).unwrap();
+        spellcasting::apply(
+            ch,
+            spellcasting::Change::Prepare {
+                name: spell.into(),
+                prepared: true,
+            },
+        )
+        .unwrap();
+        spellcasting::apply(
+            ch,
+            spellcasting::Change::Cast {
+                name: spell.into(),
+                slot: 1,
+                ritual: false,
+                replace_concentration: false,
+            },
+        )
+        .unwrap();
+    }
+    let rest = |long, ids: Vec<u32>| json!({"operation":"party_rest","campaign":1,"recipients":ids,"long":long});
+    let short = try_change(&c, rest(false, vec![1, 2])).unwrap();
+    for i in 0..2 {
+        let before = &c.characters[i].character;
+        let after = &short.characters[i].character;
+        assert_eq!(after.hp, before.hp);
+        assert_eq!(after.combat.hit_dice_spent, before.combat.hit_dice_spent);
+        if i == 0 {
+            assert_eq!(after.spellbook, before.spellbook);
+        } else {
+            assert_eq!(after.spellbook.spent, [0; 9]);
+            assert_eq!(
+                after.spellbook.concentration,
+                before.spellbook.concentration
+            );
+        }
+        assert_eq!(after.combat.features[0].remaining, 2);
+        assert_eq!(after.combat.features[1].remaining, 0);
+    }
+    let long = try_change(&short, rest(true, vec![2])).unwrap();
+    let ch = &long.characters[1].character;
+    assert_eq!(ch.hp, ch.derived().max_hp);
+    assert_eq!(ch.combat.features[1].remaining, 2);
+    assert_eq!(ch.combat.hit_dice_spent, 0);
+    assert_eq!(ch.combat.temporary_hp, 0);
+    assert_eq!(ch.combat.exhaustion, 1);
+    let cleric = try_change(&short, rest(true, vec![1])).unwrap();
+    assert_eq!(cleric.characters[0].character.spellbook.spent, [0; 9]);
+    assert_eq!(ch.spellbook.spent, [0; 9]);
+    assert_eq!(long.characters[0], short.characters[0]);
+    assert_eq!(long.characters[2], c.characters[2]);
+    assert_eq!(long.campaigns, c.campaigns);
+    assert_eq!(long.active, c.active);
+    for ids in [vec![], vec![1, 1], vec![3], (1..=11).collect()] {
+        assert!(try_change(&c, rest(true, ids)).is_err());
+    }
+    let missing = c
+        .clone()
+        .apply(Change::Delete { id: 2 })
+        .unwrap()
+        .collection;
+    assert!(try_change(&missing, rest(true, vec![1, 2])).is_err());
+    let mut down = c.clone();
+    combat::apply(
+        &mut down.characters[1].character,
+        combat::Change::Damage {
+            amount: 100,
+            critical: false,
+        },
+    )
+    .unwrap();
+    assert!(try_change(&down, rest(true, vec![1, 2])).is_err());
+    assert!(try_change(&down, rest(false, vec![1, 2])).is_err());
+    let mut bad = rest(true, vec![1]);
+    bad["campaign"] = json!(999);
+    assert!(try_change(&c, bad).is_err());
+    // The serialized request consumes a snapshot; rejection returns only an error.
+    let raw = serde_json::to_vec(
+        &json!({"action":"collection","collection":down,"change":rest(true,vec![1,2])}),
+    )
+    .unwrap();
+    let reply: Value = serde_json::from_slice(&wayfarer_rules::execute_json(&raw)).unwrap();
+    assert_eq!(reply["kind"], "error");
+    assert!(reply.get("view").is_none());
+}

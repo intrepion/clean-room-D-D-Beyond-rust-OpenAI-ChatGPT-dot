@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("collection.rs","party rest respects selected roster membership","if ordered.len() != chosen.len()","if false"),
+ ("collection.rs","party rests distinguish long and short","let change = if long {","let change = if !long {"),
+ ("collection.rs","party rest rejects duplicate selections","chosen.len() != recipients.len() || chosen.is_empty()","chosen.is_empty()"),
  ("spellcasting/mod.rs","bulk preparation rejects duplicates or unavailable spells","next.spellbook.entries[i].prepared || !eligible(&next, lookup(&name)?)","!eligible(&next, lookup(&name)?)"),
  ("spellcasting/mod.rs","bulk preparation clears previous selection","entry.prepared = false;","entry.prepared = true;"),
  ("spellcasting/mod.rs","bulk preparation enforces separate cantrip quota","if p > pl || k > kl {\n                return Err(Error::Invalid(\"Prepared spell or cantrip limit exceeded\"));","if p > pl {\n                return Err(Error::Invalid(\"Prepared spell or cantrip limit exceeded\"));"),
