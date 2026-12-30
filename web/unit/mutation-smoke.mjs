@@ -4,7 +4,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['player-packet',[
+const groups=[['player-packet-export',[
+ ['packet export requires exact review','reviewedPlayerPacket(review,collection,selection)','review?.packet'],
+ ['packet export escapes text','String(value).replace(/[&<>', 'String(value).replace(/[XYZ'],
+ ['packet export no-network CSP',"default-src ","connect-src "],
+ ['packet export rejects invalid image',"!/^[A-Za-z0-9+/]+={0,2}$/.test(h.png)","false"],
+ ['packet export HTML bound','new TextEncoder().encode(html).length>limit','false'],
+]],['player-packet',[
  ['packet exact campaign','c.id===campaignId','true'],
  ['packet exact linked identity','!campaign.party?.some(m=>m.character_id===characterId)','false'],
  ['packet requires current character','!collection.characters.some(e=>e.id===characterId)','false'],

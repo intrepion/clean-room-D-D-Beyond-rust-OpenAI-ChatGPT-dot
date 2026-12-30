@@ -2784,3 +2784,28 @@ test('private player packet reviews only explicit native projections, no private
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await panel.locator('summary').click();await expect(preview).toBeHidden();await page.locator('#packet-review').click();await expect(preview).toBeVisible();expect(await read()).toBe(before);}finally{await context.setOffline(false)}
 });
+test('reviewed player packet exports current printable HTML offline and invalidates on edit',async({page,context,browser})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await page.locator('#campaign-name').fill('North & South');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ await page.locator('#prep-brief').fill('Public <b>clue</b>');await page.locator('#prep-agenda').fill('PRIVATE agenda');await page.getByRole('button',{name:'Save preparation'}).click();
+ await page.locator('#session-date').fill('2027-01-05');await page.locator('#session-title').fill('PRIVATE session');await page.getByRole('button',{name:'Add session',exact:true}).click();
+ await page.locator('#public-recap').fill('Public recap');await page.getByRole('button',{name:'Publish player recap',exact:true}).click();
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP436DwHwAGwAKfEDfU4gAAAABJRU5ErkJggg==','base64');
+ await page.locator('#handout-title').fill('Map "<marker>"');await page.locator('#handout-body').fill('Go <north> & west.');await page.locator('#handout-notes').fill('PRIVATE notes');
+ await page.locator('#handout-image').setInputFiles({name:'mark.png',mimeType:'image/png',buffer:png});await expect(page.locator('#handout-image-status')).toContainText('1 × 1 PNG');await page.locator('#handout-save').click();await page.getByRole('button',{name:'Share handout Map "<marker>"',exact:true}).click();
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('PRIVATE map');await page.locator('#map-width').fill('4');await page.locator('#map-height').fill('4');await page.locator('#map-create').click();
+ await page.locator('#map-token-name').fill('Public marker');await page.locator('#map-token-add').click();await page.locator('#map-share-token').click();
+ await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('4');await page.locator('#map-token-name').fill('PRIVATE marker');await page.locator('#map-token-add').click();await page.locator('#map-fog-hide').click();
+ const read=()=>page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1')),before=await read(),session=JSON.parse(before).campaigns.campaigns[0].sessions[0];
+ await page.locator('#player-packet-panel summary').click();await page.locator('#packet-session').selectOption(String(session.id));await page.locator('#packet-map').selectOption(String(JSON.parse(before).campaigns.campaigns[0].maps[0].id));const button=page.locator('#packet-export');await expect(button).toBeDisabled();
+ await page.locator('#packet-review').click();await expect(button).toBeEnabled();
+ const downloadHtml=async()=>{const pending=page.waitForEvent('download');await button.click();const dl=await pending;expect(dl.suggestedFilename()).toBe('wayfarer-player-packet.html');const parts=[];for await(const bytes of await dl.createReadStream())parts.push(bytes);return Buffer.concat(parts).toString()};
+ await context.setOffline(true);let html;
+ try{html=await downloadHtml();expect(html).toContain('North &amp; South');expect(html).toContain('Public &lt;b&gt;clue&lt;/b&gt;');expect(html).toContain('Public recap');expect(html).toContain('Go &lt;north&gt; &amp; west.');expect(html).toContain('data:image/png;base64,');expect(html).not.toContain('PRIVATE');expect(html).toContain('Public marker');expect(html).toContain('Visible map');expect(await read()).toBe(before);
+ await page.locator('#packet-handouts').uncheck();await expect(button).toBeDisabled();await page.locator('#packet-review').click();expect(await downloadHtml()).not.toContain('Map &quot;');expect(await read()).toBe(before);
+ await page.locator('#prep-brief').fill('New public brief');await page.getByRole('button',{name:'Save preparation'}).click();await expect(button).toBeDisabled();await expect(page.locator('#packet-preview')).toBeHidden();
+ }finally{await context.setOffline(false)}
+ const independent=await browser.newContext({serviceWorkers:"block"}),exported=await independent.newPage(),external=[];exported.on('request',r=>{if(!r.url().startsWith('data:')&&!r.url().endsWith('/packet-test.html'))external.push(r.url())});
+ const url=new URL('packet-test.html',page.url()).href;await exported.route('**/*',route=>route.request().url()===url?route.fulfill({body:html,contentType:'text/html; charset=utf-8'}):route.abort());await exported.goto(url);
+ await expect(exported.getByRole('heading',{name:'North & South'})).toBeVisible();await expect(exported.getByText('Public <b>clue</b>',{exact:true})).toBeVisible();await expect(exported.locator('main b,main marker,script')).toHaveCount(0);await expect(exported.getByRole('heading',{name:'Visible map'})).toBeVisible();await expect(exported.getByText(/Public marker ·/)).toBeVisible();await expect(exported.locator('footer')).toContainText('Creative Commons Attribution 4.0');await expect.poll(()=>exported.locator('img').evaluate(img=>img.naturalWidth)).toBe(1);expect(external).toEqual([]);await independent.close();
+});
