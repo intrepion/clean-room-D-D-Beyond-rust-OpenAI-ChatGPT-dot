@@ -477,3 +477,38 @@ test('encounter conditions, explicit countdown and concentration survive offline
   await page.getByText('Copy or reset this encounter',{exact:true}).click();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reset encounter HP and turns'}).click();await expect(b).toContainText('No conditions · Concentration: none');
  }finally{await context.setOffline(false)}
 });
+
+test('encounter vitality applies temporary HP, opt-in death saves and reversible GM overrides offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Fight');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill('Monster');await page.getByRole('button',{name:'Add participant'}).click();
+ const a=page.locator('#encounter-roster .encounter-row').filter({hasText:'Mira Thorn'}),b=page.locator('#encounter-roster .encounter-row').filter({hasText:'Monster'});
+ await a.locator('details[data-health] > summary').click();await b.locator('details[data-health] > summary').click();
+ const pc=page.getByRole('checkbox',{name:'Track death saves for Mira Thorn'}),monster=page.getByRole('checkbox',{name:'Track death saves for Monster'});
+ await expect(pc).toBeChecked();await expect(monster).not.toBeChecked();
+ const temp=page.getByRole('spinbutton',{name:'Temporary HP for Mira Thorn',exact:true});
+ await temp.fill('4');await page.getByRole('button',{name:'Set temporary HP Mira Thorn',exact:true}).click();
+ const hp=page.getByRole('spinbutton',{name:'HP adjustment for Mira Thorn',exact:true}),damage=page.getByRole('button',{name:'Damage Mira Thorn',exact:true});
+ await hp.fill('2');await damage.click();await expect(a).toContainText('11 / 11 HP');await expect(a).toContainText('Temporary HP 2');
+ await hp.fill('5');await damage.click();await expect(a).toContainText('8 / 11 HP');await expect(a).toContainText('Temporary HP 0');
+ await page.getByRole('button',{name:'Undo last combat edit'}).click();await expect(a).toContainText('11 / 11 HP');await expect(a).toContainText('Temporary HP 2');
+ await hp.fill('13');await damage.click();await expect(a).toContainText('Unstable at 0 HP');
+ const roll=page.getByRole('spinbutton',{name:'Death save result for Mira Thorn',exact:true}),record=page.getByRole('button',{name:'Record death save Mira Thorn',exact:true});
+ await roll.fill('1');await record.click();await expect(a).toContainText('0 successes / 2 failures');
+ await roll.fill('9');await record.click();await expect(a.locator('details[data-health] > summary')).toContainText('Dead');
+ await expect(damage).toBeDisabled();await expect(page.getByRole('button',{name:'Heal Mira Thorn',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Undo last combat edit'}).click();await expect(a).toContainText('2 failures');
+ await page.getByRole('spinbutton',{name:'HP adjustment for Monster',exact:true}).fill('999');await page.getByRole('button',{name:'Damage Monster',exact:true}).click();
+ await expect(b).toContainText('0 HP · GM adjudicates');await expect(page.getByRole('button',{name:'Roll death save Monster',exact:true})).toBeDisabled();
+ await monster.check();await expect(page.getByRole('button',{name:'Roll death save Monster',exact:true})).toBeEnabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(a).toContainText('2 failures');await expect(b).toContainText('Unstable at 0 HP');
+  await a.locator('details[data-health] > summary').click();await roll.fill('20');await record.click();await expect(a).toContainText('1 / 11 HP');
+  await a.getByText('GM health override',{exact:true}).click();await page.getByRole('spinbutton',{name:'Override HP for Mira Thorn',exact:true}).fill('0');await page.getByRole('combobox',{name:'Override life status for Mira Thorn',exact:true}).selectOption('dead');await page.getByRole('button',{name:'Apply health override Mira Thorn',exact:true}).click();await expect(a.locator('details[data-health] > summary')).toContainText('Dead');await expect(page.locator('#hp')).toHaveText('11 / 11');
+  await page.getByText('Copy or reset this encounter',{exact:true}).click();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reset encounter HP and turns'}).click();await expect(a).toContainText('11 / 11 HP');await expect(a.locator('details[data-health] > summary')).toContainText('Active · Temporary HP 0');
+ }finally{await context.setOffline(false)}
+});

@@ -464,6 +464,8 @@ fn maximum_collection_payload_fits_protocol() {
                             resources: Default::default(),
                             conditions: Vec::new(),
                             concentration: None,
+                            vitality: Default::default(),
+                            death_saves: None,
                         })
                         .collect(),
                 })
@@ -538,4 +540,19 @@ fn maximum_collection_payload_fits_protocol() {
             })
             .is_ok()
     );
+}
+
+#[test]
+fn direct_death_and_reset_preserve_temporary_hp() {
+    let mut c = hero();
+    c.hp = 0;
+    c.combat.temporary_hp = 2;
+    c.combat.die();
+    assert!(c.combat.dead);
+    assert_eq!(c.combat.failures, 3);
+    c.validate().unwrap();
+    c.combat.reset_death();
+    assert!(!c.combat.dead);
+    assert_eq!(c.combat.temporary_hp, 2);
+    c.validate().unwrap();
 }

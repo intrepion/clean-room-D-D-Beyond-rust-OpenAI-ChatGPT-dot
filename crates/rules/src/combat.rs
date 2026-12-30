@@ -588,6 +588,131 @@ impl Attack {
         })
     }
 }
+/// Shared, small life state for sheets and independent encounter snapshots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Vitality {
+    pub temporary_hp: u16,
+    pub successes: u8,
+    pub failures: u8,
+    pub stable: bool,
+    pub dead: bool,
+}
+impl Vitality {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn validate(&self, hp: i16) -> Result<(), Error> {
+        if self.temporary_hp > 10000 || self.successes > 2 || self.failures > 3 {
+            return Err(Error::Invalid("Combat resources outside valid range"));
+        }
+        if (self.dead || self.stable || self.successes > 0 || self.failures > 0) && hp != 0
+            || self.stable && (self.dead || self.successes != 0 || self.failures != 0)
+            || self.dead != (self.failures == 3)
+            || self.dead && self.successes != 0
+        {
+            return Err(Error::Invalid("Inconsistent death save state"));
+        }
+        Ok(())
+    }
+    pub fn reset_death(&mut self) {
+        self.successes = 0;
+        self.failures = 0;
+        self.stable = false;
+        self.dead = false;
+    }
+    pub fn die(&mut self) {
+        self.successes = 0;
+        self.failures = 3;
+        self.stable = false;
+        self.dead = true;
+    }
+    fn fail(&mut self, count: u8) {
+        self.stable = false;
+        self.failures = (self.failures + count).min(3);
+        if self.failures == 3 {
+            self.die();
+        }
+    }
+    pub(crate) fn damage(
+        &mut self,
+        hp: &mut i16,
+        max: i16,
+        amount: u16,
+        critical: bool,
+        track: bool,
+    ) -> Result<(), Error> {
+        if amount > 10000 || self.dead {
+            return Err(Error::Invalid("Invalid damage or character is dead"));
+        }
+        let absorbed = amount.min(self.temporary_hp);
+        self.temporary_hp -= absorbed;
+        let damage = (amount - absorbed) as i16;
+        if damage > 0 {
+            if *hp == 0 {
+                if track {
+                    if damage >= max {
+                        self.die();
+                    } else {
+                        self.fail(if critical { 2 } else { 1 });
+                    }
+                } else {
+                    self.reset_death();
+                }
+            } else {
+                let remaining = *hp - damage;
+                *hp = remaining.max(0);
+                if track && remaining <= -max {
+                    self.die();
+                }
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn heal(&mut self, hp: &mut i16, max: i16, amount: u16) -> Result<(), Error> {
+        if amount > 10000 || self.dead {
+            return Err(Error::Invalid("Invalid healing or character is dead"));
+        }
+        *hp = hp.saturating_add(amount as i16).clamp(0, max);
+        if *hp > 0 {
+            self.reset_death();
+        }
+        Ok(())
+    }
+    pub(crate) fn death_save(&mut self, hp: &mut i16, roll: u8) -> Result<(), Error> {
+        if *hp != 0 || self.dead || self.stable || !(1..=20).contains(&roll) {
+            return Err(Error::Invalid(
+                "Death save requires a living unstable character at zero HP and a d20 result",
+            ));
+        }
+        match roll {
+            1 => self.fail(2),
+            2..=9 => self.fail(1),
+            10..=19 => {
+                self.successes += 1;
+                if self.successes == 3 {
+                    self.reset_death();
+                    self.stable = true;
+                }
+            }
+            _ => {
+                *hp = 1;
+                self.reset_death();
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn stabilize(&mut self, hp: i16) -> Result<(), Error> {
+        if hp != 0 || self.dead {
+            return Err(Error::Invalid(
+                "Only a living character at zero HP can be stabilized",
+            ));
+        }
+        self.reset_death();
+        self.stable = true;
+        Ok(())
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Combat {
@@ -615,13 +740,7 @@ impl Combat {
         {
             return Err(Error::Invalid("Combat resources outside valid range"));
         }
-        if (self.dead || self.stable || self.successes > 0 || self.failures > 0) && c.hp != 0
-            || self.stable && (self.dead || self.successes != 0 || self.failures != 0)
-            || self.dead != (self.failures == 3)
-            || self.dead && self.successes != 0
-        {
-            return Err(Error::Invalid("Inconsistent death save state"));
-        }
+        self.vitality().validate(c.hp)?;
         for (i, condition) in self.conditions.iter().enumerate() {
             if self.conditions[..i].contains(condition) {
                 return Err(Error::Invalid("Duplicate condition"));
@@ -632,26 +751,34 @@ impl Combat {
         }
         Ok(())
     }
-    pub fn reset_death(&mut self) {
-        self.successes = 0;
-        self.failures = 0;
-        self.stable = false;
-        self.dead = false;
-    }
-    pub fn die(&mut self) {
-        self.successes = 0;
-        self.failures = 3;
-        self.stable = false;
-        self.dead = true;
-    }
-    fn fail(&mut self, count: u8) {
-        self.stable = false;
-        self.failures = (self.failures + count).min(3);
-        if self.failures == 3 {
-            self.die();
+    fn vitality(&self) -> Vitality {
+        Vitality {
+            temporary_hp: self.temporary_hp,
+            successes: self.successes,
+            failures: self.failures,
+            stable: self.stable,
+            dead: self.dead,
         }
     }
+    fn set_vitality(&mut self, v: Vitality) {
+        self.temporary_hp = v.temporary_hp;
+        self.successes = v.successes;
+        self.failures = v.failures;
+        self.stable = v.stable;
+        self.dead = v.dead;
+    }
+    pub fn reset_death(&mut self) {
+        let mut v = self.vitality();
+        v.reset_death();
+        self.set_vitality(v);
+    }
+    pub fn die(&mut self) {
+        let mut v = self.vitality();
+        v.die();
+        self.set_vitality(v);
+    }
 }
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
@@ -674,64 +801,27 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
     let max = next.derived().max_hp;
     match change {
         Change::Damage { amount, critical } => {
-            if amount > 10000 || next.combat.dead {
-                return Err(Error::Invalid("Invalid damage or character is dead"));
-            }
-            let absorbed = amount.min(next.combat.temporary_hp);
-            next.combat.temporary_hp -= absorbed;
-            let damage = (amount - absorbed) as i16;
-            if damage > 0 {
-                if next.hp == 0 {
-                    if damage >= max {
-                        next.combat.die();
-                    } else {
-                        next.combat.fail(if critical { 2 } else { 1 });
-                    }
-                } else {
-                    let remaining = next.hp - damage;
-                    next.hp = remaining.max(0);
-                    if remaining <= -max {
-                        next.combat.die();
-                    }
-                }
-            }
+            let mut v = next.combat.vitality();
+            v.damage(&mut next.hp, max, amount, critical, true)?;
+            next.combat.set_vitality(v);
         }
         Change::Heal { amount } => {
-            if amount > 10000 || next.combat.dead {
-                return Err(Error::Invalid("Invalid healing or character is dead"));
-            }
-            next.change_hp(amount as i16);
+            let mut v = next.combat.vitality();
+            v.heal(&mut next.hp, max, amount)?;
+            next.combat.set_vitality(v);
         }
         Change::TemporaryHp { amount } => {
             next.combat.temporary_hp = amount;
         }
         Change::DeathSave { roll } => {
-            if next.hp != 0 || next.combat.dead || next.combat.stable || !(1..=20).contains(&roll) {
-                return Err(Error::Invalid(
-                    "Death save requires a living unstable character at zero HP and a d20 result",
-                ));
-            }
-            match roll {
-                1 => next.combat.fail(2),
-                2..=9 => next.combat.fail(1),
-                10..=19 => {
-                    next.combat.successes += 1;
-                    if next.combat.successes == 3 {
-                        next.combat.reset_death();
-                        next.combat.stable = true;
-                    }
-                }
-                _ => next.change_hp(1),
-            }
+            let mut v = next.combat.vitality();
+            v.death_save(&mut next.hp, roll)?;
+            next.combat.set_vitality(v);
         }
         Change::Stabilize => {
-            if next.hp != 0 || next.combat.dead {
-                return Err(Error::Invalid(
-                    "Only a living character at zero HP can be stabilized",
-                ));
-            }
-            next.combat.reset_death();
-            next.combat.stable = true;
+            let mut v = next.combat.vitality();
+            v.stabilize(next.hp)?;
+            next.combat.set_vitality(v);
         }
         Change::ShortRest { die } => {
             if next.hp == 0

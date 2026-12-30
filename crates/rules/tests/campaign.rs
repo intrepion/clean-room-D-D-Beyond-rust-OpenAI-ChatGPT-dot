@@ -1646,3 +1646,182 @@ fn combat_conditions_and_concentration_are_isolated_and_counted_explicitly() {
             .all(|p| p.conditions.is_empty() && p.concentration.is_none())
     );
 }
+
+#[test]
+fn encounter_vitality_shared_rules_and_manual_monster_override() {
+    let mut c = setup();
+    let mut pc = participant("Adventurer", 10);
+    pc["source"] = json!("Character snapshot");
+    apply(&mut c, pc);
+    apply(&mut c, participant("Monster", 9));
+    let vitality = |id, change| json!({"operation":"vitality","campaign":1,"encounter":2,"id":id,"change":change});
+    let damage = |id, amount, critical| {
+        vitality(
+            id,
+            json!({"operation":"damage","amount":amount,"critical":critical}),
+        )
+    };
+    let heal = |id, amount| vitality(id, json!({"operation":"heal","amount":amount}));
+    let temp = |id, amount| vitality(id, json!({"operation":"temporary_hp","amount":amount}));
+    let save = |id, roll| vitality(id, json!({"operation":"death_save","roll":roll}));
+    let stabilize = |id| vitality(id, json!({"operation":"stabilize"}));
+    let manual = |id, hp, life| {
+        vitality(
+            id,
+            json!({"operation":"override_health","hp":hp,"life":life}),
+        )
+    };
+    let mode = |id, enabled| {
+        vitality(
+            id,
+            json!({"operation":"track_death_saves","enabled":enabled}),
+        )
+    };
+    let undo = json!({"operation":"undo_combat_edit","campaign":1,"encounter":2});
+    let e = |c: &Campaigns| c.campaigns[0].encounters[0].clone();
+    assert!(e(&c).participants[0].tracks_death_saves());
+    assert!(!e(&c).participants[1].tracks_death_saves());
+    reject(&mut c, damage(999, 1, false));
+    reject(&mut c, damage(3, 10001, false));
+    reject(&mut c, heal(3, 10001));
+    reject(&mut c, temp(3, 10001));
+    reject(&mut c, save(3, 10));
+    reject(&mut c, stabilize(3));
+    reject(&mut c, manual(3, 11, "active"));
+    reject(&mut c, manual(3, 0, "active"));
+    reject(&mut c, manual(3, 1, "dead"));
+    apply(&mut c, temp(3, 4));
+    apply(&mut c, damage(3, 2, false));
+    assert_eq!(e(&c).participants[0].hp, 8);
+    assert_eq!(e(&c).participants[0].vitality.temporary_hp, 2);
+    apply(&mut c, damage(3, 4, false));
+    assert_eq!(e(&c).participants[0].hp, 6);
+    assert_eq!(e(&c).participants[0].vitality.temporary_hp, 0);
+    apply(&mut c, undo.clone());
+    assert_eq!(e(&c).participants[0].hp, 8);
+    assert_eq!(e(&c).participants[0].vitality.temporary_hp, 2);
+    apply(&mut c, damage(3, 10, false));
+    assert_eq!(e(&c).participants[0].hp, 0);
+    reject(&mut c, save(3, 0));
+    reject(&mut c, save(3, 21));
+    apply(&mut c, save(3, 10));
+    apply(&mut c, save(3, 9));
+    apply(&mut c, heal(3, 0));
+    assert_eq!(e(&c).participants[0].vitality.failures, 1);
+    apply(&mut c, damage(3, 1, true));
+    assert!(e(&c).participants[0].vitality.dead);
+    reject(&mut c, heal(3, 1));
+    reject(&mut c, damage(3, 1, false));
+    reject(&mut c, save(3, 20));
+    apply(&mut c, undo.clone());
+    assert_eq!(e(&c).participants[0].vitality.successes, 1);
+    assert_eq!(e(&c).participants[0].vitality.failures, 1);
+    apply(&mut c, save(3, 10));
+    apply(&mut c, save(3, 19));
+    assert!(e(&c).participants[0].vitality.stable);
+    reject(&mut c, save(3, 20));
+    apply(&mut c, heal(3, 2));
+    assert_eq!(e(&c).participants[0].hp, 2);
+    assert!(!e(&c).participants[0].vitality.stable);
+    apply(&mut c, damage(3, 12, false));
+    assert!(e(&c).participants[0].vitality.dead);
+    apply(&mut c, manual(3, 0, "unstable"));
+    apply(&mut c, save(3, 20));
+    assert_eq!(e(&c).participants[0].hp, 1);
+    apply(&mut c, manual(3, 0, "stable"));
+    assert!(e(&c).participants[0].vitality.stable);
+    apply(&mut c, manual(3, 1, "active"));
+    assert_eq!(e(&c).participants[0].hp, 1);
+    apply(&mut c, damage(4, 999, false));
+    assert_eq!(e(&c).participants[1].hp, 0);
+    assert!(!e(&c).participants[1].vitality.dead);
+    apply(&mut c, damage(4, 1, true));
+    assert_eq!(e(&c).participants[1].vitality.failures, 0);
+    reject(&mut c, save(4, 20));
+    reject(&mut c, stabilize(4));
+    apply(&mut c, mode(4, true));
+    apply(&mut c, save(4, 1));
+    assert_eq!(e(&c).participants[1].vitality.failures, 2);
+    apply(&mut c, mode(4, false));
+    assert_eq!(e(&c).participants[1].vitality.failures, 0);
+    apply(&mut c, undo.clone());
+    assert!(e(&c).participants[1].tracks_death_saves());
+    assert_eq!(e(&c).participants[1].vitality.failures, 2);
+    apply(&mut c, stabilize(4));
+    assert!(e(&c).participants[1].vitality.stable);
+    apply(&mut c, manual(4, 0, "dead"));
+    assert!(e(&c).participants[1].vitality.dead);
+    apply(&mut c, mode(4, false));
+    assert!(e(&c).participants[1].vitality.dead);
+    apply(&mut c, manual(4, 3, "active"));
+    assert!(!e(&c).participants[1].vitality.dead);
+    apply(&mut c, temp(4, 5));
+    apply(
+        &mut c,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":4,"delta":-1}),
+    );
+    assert_eq!(e(&c).participants[1].hp, 2);
+    assert_eq!(e(&c).participants[1].vitality.temporary_hp, 5);
+    apply(&mut c, manual(3, 0, "dead"));
+    let serialized = serde_json::to_string(&c).unwrap();
+    c = serde_json::from_str(&serialized).unwrap();
+    c.validate().unwrap();
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    );
+    for p in &c.campaigns[0].templates[0].participants {
+        assert_eq!(p.vitality, Default::default());
+        assert_eq!(p.hp, p.max_hp);
+    }
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["templates"][0]["participants"][0]["vitality"] = json!({"temporary_hp":1});
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["encounters"][0]["participants"][1]["vitality"] =
+        json!({"dead":true,"failures":3});
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    for vital in [
+        json!({"successes":3}),
+        json!({"failures":4}),
+        json!({"stable":true,"successes":1}),
+        json!({"dead":true,"failures":3,"successes":1}),
+    ] {
+        let mut bad = serde_json::to_value(&c).unwrap();
+        bad["campaigns"][0]["encounters"][0]["participants"][0]["vitality"] = vital;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["encounters"][0]["undo_edit"]["vitality"] = json!({"temporary_hp":10001});
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(
+        &mut c,
+        json!({"operation":"reset_encounter","campaign":1,"encounter":2}),
+    );
+    assert!(
+        e(&c)
+            .participants
+            .iter()
+            .all(|p| p.vitality == Default::default() && p.hp == p.max_hp)
+    );
+}

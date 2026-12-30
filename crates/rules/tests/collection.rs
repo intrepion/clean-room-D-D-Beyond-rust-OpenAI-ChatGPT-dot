@@ -463,6 +463,14 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
     }
     source = command(
         source,
+        json!({"operation":"vitality","campaign":1,"encounter":2,"id":4,"change":{"operation":"temporary_hp","amount":4}}),
+    );
+    source = command(
+        source,
+        json!({"operation":"vitality","campaign":1,"encounter":2,"id":4,"change":{"operation":"track_death_saves","enabled":true}}),
+    );
+    source = command(
+        source,
         json!({"operation":"initiative","campaign":1,"encounter":2,"id":4,"initiative":20}),
     );
     source = command(
@@ -487,6 +495,9 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
     let c = &target.campaigns.campaigns[1];
     let (campaign, encounter) = (c.id, c.encounters[0].id);
     assert_eq!(c.encounters[0].participants[0].name, "Second");
+    assert_eq!(c.encounters[0].participants[0].vitality.temporary_hp, 4);
+    assert!(c.encounters[0].participants[0].tracks_death_saves());
+
     assert_eq!(
         c.encounters[0].participants[0].creature.as_deref(),
         Some("Zombie")
@@ -512,5 +523,12 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
         target.campaigns.campaigns[1].encounters[0].participants[0].name,
         "First"
     );
+    assert_eq!(
+        target.campaigns.campaigns[1].encounters[0].participants[1]
+            .vitality
+            .temporary_hp,
+        4
+    );
+    assert!(target.campaigns.campaigns[1].encounters[0].participants[1].tracks_death_saves());
     assert_eq!(target.campaigns.campaigns[0], source.campaigns.campaigns[0]);
 }

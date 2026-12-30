@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.23 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.24 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -106,8 +106,9 @@ type HomebrewData={kind:'rule'}|{kind:'spell',level:number,school:string,ritual:
 type HomebrewEntry={id:number,name:string,description:string,data:HomebrewData};
 type Library={version:number,next_id:number,bookmarks:RefKey[],homebrew:HomebrewEntry[]};
 type RefEntry={key:RefKey,title:string,meta:string,body:string};
-type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string,xp?:number,creature?:string,resources?:[string,number][],conditions?:[string,number][],concentration?:string};
-type CombatUndo={id:number,hp:number,initiative:number};
+type Vitality={temporary_hp?:number,successes?:number,failures?:number,stable?:boolean,dead?:boolean};
+type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string,xp?:number,creature?:string,resources?:[string,number][],conditions?:[string,number][],concentration?:string,vitality?:Vitality,death_saves?:boolean};
+type CombatUndo={id:number,hp:number,initiative:number,vitality?:Vitality,death_saves?:boolean};
 type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[],undo_edit?:CombatUndo};
 type EventProfile={title:string,world_time:string,notes:string,quest:number|null,encounter:number|null};
 type TimelineEvent={id:number,profile:EventProfile};
@@ -369,7 +370,7 @@ $('enc-template-use').addEventListener('click',()=>{const t=chosenTemplate();if(
 $('enc-template-delete').addEventListener('click',()=>{const t=chosenTemplate();if(t&&campaignId!==null&&confirm('Delete this reusable template? Existing encounters remain unchanged.'))campaignChange({operation:'delete_template',campaign:campaignId,id:t.id})});
 $('enc-template-save').addEventListener('click',()=>{const e=encounter();if(e&&copyEncounter(e,false,true,$('enc-copy-name').value.trim()||e.name))$('enc-copy-name').value=''});
 $('enc-duplicate').addEventListener('click',()=>{const e=encounter();if(e&&copyEncounter(e,false,false,$('enc-copy-name').value.trim()||Array.from(e.name+' copy').slice(0,80).join('')))$('enc-copy-name').value=''});
-$('enc-reset').addEventListener('click',()=>{if(confirm('Restore encounter HP and resources, clear conditions and concentration, and reset the round and turn? Character sheets are unchanged.'))encounterChange('reset_encounter')});
+$('enc-reset').addEventListener('click',()=>{if(confirm('Restore encounter HP and resources, clear temporary HP, death saves, conditions and concentration, and reset the round and turn? Character sheets are unchanged.'))encounterChange('reset_encounter')});
 let budgetCampaign:number|null=null;
 function usePartyLevels(){
  const members=campaign()?.party??[],levels=members.flatMap(m=>{const c=collection.characters.find(e=>e.id===m.character_id);return c?[c.character.progression.level]:[]});
@@ -409,12 +410,12 @@ function renderCampaigns(){
  $('encounter-up-next').textContent=current&&following?'Up next: '+following.name+(i===e.participants.length-1?' (next round)':''):'Start initiative when the roster is ready.';
  const undo=e.undo_edit,edited=undo&&e.participants.find(p=>p.id===undo.id);
  $('encounter-undo').disabled=!edited;
- $('encounter-undo-detail').textContent=undo&&edited?'Restore '+edited.name+' to '+undo.hp+' HP and initiative '+undo.initiative+'. Only this encounter changes.':'No previous HP or initiative edit to undo. Roster changes or a full reset clear this one-step history.';
+ $('encounter-undo-detail').textContent=undo&&edited?'Restore '+edited.name+' to '+undo.hp+' HP, '+(undo.vitality?.temporary_hp??0)+' temporary HP and initiative '+undo.initiative+'; prior life state and death tracking are restored too. Only this encounter changes.':'No previous health or initiative edit to undo. Roster changes or a full reset clear this one-step history.';
 
  selectRows('encounter-character',collection.characters.map(c=>({id:String(c.id),name:c.character.name})));
  selectRows('encounter-homebrew',collection.library.homebrew.filter(h=>h.data.kind==='creature').map(h=>({id:String(h.id),name:h.name})));
  $('character-use').disabled=collection.characters.length===0;$('homebrew-use').disabled=$('encounter-homebrew').disabled;
- const list=$('encounter-roster'),open=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-monster][open]')).map(d=>d.dataset.monster)),openConditions=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-conditions][open]')).map(d=>d.dataset.conditions));list.replaceChildren();
+ const list=$('encounter-roster'),open=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-monster][open]')).map(d=>d.dataset.monster)),openConditions=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-conditions][open]')).map(d=>d.dataset.conditions)),openHealth=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-health][open]')).map(d=>d.dataset.health));list.replaceChildren();
  for(const p of e.participants){
   const row=document.createElement('div');row.className='encounter-row';row.dataset.id=String(p.id);if(p.id===e.turn)row.classList.add('current-turn');
   const title=document.createElement('strong');title.textContent=(p.id===e.turn?'▶ ':'')+p.name;
@@ -424,13 +425,41 @@ function renderCampaigns(){
   initiative.addEventListener('change',()=>{if(initiative.checkValidity()&&initiative.value!=='')encounterChange('initiative',{id:p.id,initiative:Number(initiative.value)});else initiative.value=String(p.initiative)});
   const amount=document.createElement('input');amount.type='number';amount.min='0';amount.max='10000';amount.value='1';amount.setAttribute('aria-label','HP adjustment for '+p.name);
   const button=(label:string,fn:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label+' '+p.name);b.addEventListener('click',fn);return b};
-  const health=(sign:number)=>{if(amount.checkValidity()&&amount.value!=='')encounterChange('health',{id:p.id,delta:sign*Number(amount.value)})};
+  const health=(sign:number,critical=false)=>{if(amount.checkValidity()&&amount.value!=='')encounterChange('vitality',{id:p.id,change:sign<0?{operation:'damage',amount:Number(amount.value),critical}:{operation:'heal',amount:Number(amount.value)}})};
   const xp=document.createElement('input');xp.type='number';xp.min='0';xp.max='1000000';xp.value=p.xp===undefined?'':String(p.xp);xp.placeholder='XP unknown';xp.setAttribute('aria-label','Hostile XP for '+p.name);
   xp.addEventListener('change',()=>{if(xp.checkValidity())encounterChange('set_xp',{id:p.id,xp:xp.value===''?null:Number(xp.value)});else xp.value=p.xp===undefined?'':String(p.xp)});
   const xpLabel=document.createElement('label');xpLabel.textContent='Hostile XP';xpLabel.style.flex='0 0 auto';xpLabel.style.minWidth='0';xpLabel.append(xp);
-  actions.append(initiative,amount,xpLabel,button('Damage',()=>health(-1)),button('Heal',()=>health(1)),button('Remove',()=>encounterChange('remove_participant',{id:p.id})));
-  row.append(title,detail,actions,combatConditions(p,openConditions.has(String(p.id))));const monster=creatures.find(c=>c.name===(p.creature??(p.source==='SRD creature'?p.name:null)));if(monster)row.append(monsterActions(p,monster,open.has(String(p.id))));list.append(row);
+  const damage=button('Damage',()=>health(-1)),heal=button('Heal',()=>health(1));damage.disabled=heal.disabled=Boolean(p.vitality?.dead);
+  actions.append(initiative,amount,xpLabel,damage,heal,button('Remove',()=>encounterChange('remove_participant',{id:p.id})));
+  row.append(title,detail,actions,combatHealth(p,openHealth.has(String(p.id)),()=>health(-1,true)),combatConditions(p,openConditions.has(String(p.id))));const monster=creatures.find(c=>c.name===(p.creature??(p.source==='SRD creature'?p.name:null)));if(monster)row.append(monsterActions(p,monster,open.has(String(p.id))));list.append(row);
  }
+}
+function combatHealth(p:Participant,open:boolean,critical:()=>void){
+ const panel=document.createElement('details');panel.dataset.health=String(p.id);panel.open=open;
+ const v=p.vitality??{},track=p.death_saves??p.source==='Character snapshot',hp=p.hp;
+ const life=v.dead?'Dead':v.stable?'Stable at 0 HP':hp>0?'Active':track?'Unstable at 0 HP · '+(v.successes??0)+' successes / '+(v.failures??0)+' failures':'0 HP · GM adjudicates';
+ const heading=document.createElement('summary');heading.textContent='Combat health · '+p.name;const statusLine=document.createElement('span');statusLine.className='helper';statusLine.textContent=life+' · Temporary HP '+(v.temporary_hp??0);heading.append(document.createElement('br'),statusLine);panel.append(heading);
+ const change=(change:Record<string,unknown>)=>encounterChange('vitality',{id:p.id,change});
+ const btn=(label:string,fn:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label+' '+p.name);b.addEventListener('click',fn);return b};
+ const number=(label:string,min:number,max:number,value:number)=>{const i=document.createElement('input');i.type='number';i.min=String(min);i.max=String(max);i.value=String(value);i.setAttribute('aria-label',label+' '+p.name);return i};
+ const mode=document.createElement('input'),modeLabel=document.createElement('label');mode.type='checkbox';mode.checked=track;mode.setAttribute('aria-label','Track death saves for '+p.name);modeLabel.className='check';modeLabel.append(mode,'Track death saves (turning off clears live save progress)');mode.addEventListener('change',()=>change({operation:'track_death_saves',enabled:mode.checked}));panel.append(modeLabel);
+ const crit=btn('Critical damage',critical);crit.title='Use the HP adjustment amount above; a critical hit at zero HP counts two failed death saves when tracking is enabled.';crit.disabled=Boolean(v.dead);
+ const temp=number('Temporary HP for',0,10000,v.temporary_hp??0),tempLabel=document.createElement('label');tempLabel.textContent='Temporary HP (replace, not stack)';tempLabel.append(temp);
+ const tempRow=document.createElement('div');tempRow.className='roster-row';tempRow.append(tempLabel,btn('Set temporary HP',()=>{if(temp.checkValidity()&&temp.value!=='')change({operation:'temporary_hp',amount:Number(temp.value)})}),crit);panel.append(tempRow);
+ const eligible=track&&hp===0&&!v.dead&&!v.stable;
+ const manualRoll=number('Death save result for',1,20,10),rollLabel=document.createElement('label');rollLabel.textContent='Recorded d20 result';rollLabel.append(manualRoll);
+ const rollBtn=btn('Roll death save',()=>{try{const r=secureRoll({action:'roll',sides:20,count:1,bonus:0,mode:'normal'},1);showRoll(p.name+' death save',r.total,r.dice);$('monster-roll-result').textContent=$('roll').textContent;change({operation:'death_save',roll:r.total})}catch(e){status(e instanceof Error?e.message:'Death save failed')}});
+ const record=btn('Record death save',()=>{if(manualRoll.checkValidity()&&manualRoll.value!=='')change({operation:'death_save',roll:Number(manualRoll.value)})});
+ const stabilize=btn('Stabilize',()=>change({operation:'stabilize'}));rollBtn.disabled=record.disabled=stabilize.disabled=!eligible;manualRoll.disabled=!eligible;
+ const saves=document.createElement('div');saves.className='roster-row';saves.append(rollLabel,record,rollBtn,stabilize);panel.append(saves);
+ const manual=document.createElement('details'),sh=document.createElement('summary');sh.textContent='GM health override';manual.append(sh);
+ const info=document.createElement('p');info.className='helper';info.textContent='Set HP and life status directly; resets save successes/failures but leaves temporary HP and other effects untouched. Concentration and conditions are adjudicated separately.';manual.append(info);
+ const override=number('Override HP for',0,p.max_hp,hp),overrideLabel=document.createElement('label');overrideLabel.textContent='Exact HP';overrideLabel.append(override);
+ const statusSelect=document.createElement('select');statusSelect.setAttribute('aria-label','Override life status for '+p.name);
+ for(const x of ['active','unstable','stable','dead']){const opt=document.createElement('option');opt.value=x;opt.textContent=x;statusSelect.append(opt)}
+ statusSelect.value=v.dead?'dead':v.stable?'stable':hp>0?'active':'unstable';const lifeLabel=document.createElement('label');lifeLabel.textContent='Life status';lifeLabel.append(statusSelect);
+ const overrideRow=document.createElement('div');overrideRow.className='roster-row';overrideRow.append(overrideLabel,lifeLabel,btn('Apply health override',()=>{if(override.checkValidity()&&override.value!=='')change({operation:'override_health',hp:Number(override.value),life:statusSelect.value})}));manual.append(overrideRow);panel.append(manual);
+ return panel;
 }
 function combatConditions(p:Participant,open:boolean){
  const panel=document.createElement('details');panel.dataset.conditions=String(p.id);panel.open=open;

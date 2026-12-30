@@ -1,7 +1,7 @@
 //! Local campaign notes and isolated encounter snapshots.
 use crate::{
     Error,
-    combat::{CONDITIONS, Condition},
+    combat::{CONDITIONS, Condition, Vitality},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -209,6 +209,10 @@ pub struct CombatUndo {
     pub id: u32,
     pub hp: u16,
     pub initiative: i16,
+    #[serde(default, skip_serializing_if = "Vitality::is_default")]
+    pub vitality: Vitality,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub death_saves: Option<bool>,
 }
 impl From<&Participant> for CombatUndo {
     fn from(p: &Participant) -> Self {
@@ -216,6 +220,8 @@ impl From<&Participant> for CombatUndo {
             id: p.id,
             hp: p.hp,
             initiative: p.initiative,
+            vitality: p.vitality,
+            death_saves: p.death_saves,
         }
     }
 }
@@ -240,6 +246,79 @@ pub struct Participant {
     pub conditions: Vec<(Condition, u8)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concentration: Option<String>,
+    #[serde(default, skip_serializing_if = "Vitality::is_default")]
+    pub vitality: Vitality,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub death_saves: Option<bool>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LifeStatus {
+    Active,
+    Unstable,
+    Stable,
+    Dead,
+}
+#[derive(Debug, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum VitalityChange {
+    Damage { amount: u16, critical: bool },
+    Heal { amount: u16 },
+    TemporaryHp { amount: u16 },
+    DeathSave { roll: u8 },
+    Stabilize,
+    OverrideHealth { hp: u16, life: LifeStatus },
+    TrackDeathSaves { enabled: bool },
+}
+impl Participant {
+    pub fn tracks_death_saves(&self) -> bool {
+        self.death_saves
+            .unwrap_or(self.source == "Character snapshot")
+    }
+    fn apply_vitality(&mut self, change: VitalityChange) -> Result<(), Error> {
+        let mut hp = self.hp as i16;
+        let max = self.max_hp as i16;
+        let track = self.tracks_death_saves();
+        match change {
+            VitalityChange::Damage { amount, critical } => self
+                .vitality
+                .damage(&mut hp, max, amount, critical, track)?,
+            VitalityChange::Heal { amount } => self.vitality.heal(&mut hp, max, amount)?,
+            VitalityChange::TemporaryHp { amount } => self.vitality.temporary_hp = amount,
+            VitalityChange::DeathSave { roll } => {
+                if !track {
+                    return Err(Error::Invalid("Enable death save tracking first"));
+                }
+                self.vitality.death_save(&mut hp, roll)?;
+            }
+            VitalityChange::Stabilize => {
+                if !track {
+                    return Err(Error::Invalid("Enable death save tracking first"));
+                }
+                self.vitality.stabilize(hp)?;
+            }
+            VitalityChange::OverrideHealth { hp: value, life } => {
+                if value > self.max_hp || (value > 0) != (life == LifeStatus::Active) {
+                    return Err(Error::Invalid("Manual life status must match HP"));
+                }
+                hp = value as i16;
+                self.vitality.reset_death();
+                match life {
+                    LifeStatus::Stable => self.vitality.stable = true,
+                    LifeStatus::Dead => self.vitality.die(),
+                    _ => {}
+                }
+            }
+            VitalityChange::TrackDeathSaves { enabled } => {
+                self.death_saves = Some(enabled);
+                if !enabled && !self.vitality.dead {
+                    self.vitality.reset_death();
+                }
+            }
+        }
+        self.hp = hp as u16;
+        Ok(())
+    }
 }
 fn order(p: &Participant) -> (std::cmp::Reverse<i16>, u32) {
     (std::cmp::Reverse(p.initiative), p.id)
@@ -288,11 +367,11 @@ impl Encounter {
     fn edit_participant(
         &mut self,
         id: u32,
-        apply: impl FnOnce(&mut Participant),
+        apply: impl FnOnce(&mut Participant) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let p = self.participant_mut(id)?;
         let before = CombatUndo::from(&*p);
-        apply(p);
+        apply(p)?;
         if before != CombatUndo::from(&*p) {
             self.undo_edit = Some(before);
         }
@@ -306,6 +385,8 @@ impl Encounter {
         let p = self.participant_mut(undo.id)?;
         p.hp = undo.hp;
         p.initiative = undo.initiative;
+        p.vitality = undo.vitality;
+        p.death_saves = undo.death_saves;
         self.sort();
         Ok(())
     }
@@ -451,6 +532,7 @@ impl Campaigns {
                         || e.undo_edit.is_some()
                         || e.participants.iter().any(|p| {
                             p.hp != p.max_hp
+                                || !p.vitality.is_default()
                                 || !p.resources.is_empty()
                                 || !p.conditions.is_empty()
                                 || p.concentration.is_some()
@@ -466,6 +548,7 @@ impl Campaigns {
                     || e.round == 0
                     || e.undo_edit.is_some_and(|undo| {
                         !(-100..=100).contains(&undo.initiative)
+                            || undo.vitality.validate(undo.hp as i16).is_err()
                             || !e
                                 .participants
                                 .iter()
@@ -486,6 +569,7 @@ impl Campaigns {
                         || !(1..=40).contains(&p.ac)
                         || !(1..=10000).contains(&p.max_hp)
                         || p.hp > p.max_hp
+                        || p.vitality.validate(p.hp as i16).is_err()
                         || !(-100..=100).contains(&p.initiative)
                         || p.xp.is_some_and(|xp| xp > MAX_THREAT_XP)
                         || p.creature.as_ref().is_some_and(|name| {
@@ -972,6 +1056,7 @@ impl Campaigns {
                     p.resources.clear();
                     p.conditions.clear();
                     p.concentration = None;
+                    p.vitality = Vitality::default();
                 }
                 let c = next.campaign(campaign)?;
                 if to_template {
@@ -1002,6 +1087,7 @@ impl Campaigns {
                     p.resources.clear();
                     p.conditions.clear();
                     p.concentration = None;
+                    p.vitality = Vitality::default();
                 }
             }
             Change::AddEncounter { campaign, name } => {
@@ -1053,6 +1139,8 @@ impl Campaigns {
                     resources: Vec::new(),
                     conditions: Vec::new(),
                     concentration: None,
+                    vitality: Vitality::default(),
+                    death_saves: None,
                 });
                 e.sort();
             }
@@ -1122,7 +1210,10 @@ impl Campaigns {
                 initiative,
             } => {
                 let e = next.encounter(campaign, encounter)?;
-                e.edit_participant(id, |p| p.initiative = initiative)?;
+                e.edit_participant(id, |p| {
+                    p.initiative = initiative;
+                    Ok(())
+                })?;
                 e.sort();
             }
             Change::Health {
@@ -1135,7 +1226,20 @@ impl Campaigns {
                 e.edit_participant(id, |p| {
                     p.hp =
                         (i32::from(p.hp) + i32::from(delta)).clamp(0, i32::from(p.max_hp)) as u16;
+                    if p.hp > 0 {
+                        p.vitality.reset_death();
+                    }
+                    Ok(())
                 })?;
+            }
+            Change::Vitality {
+                campaign,
+                encounter,
+                id,
+                change,
+            } => {
+                next.encounter(campaign, encounter)?
+                    .edit_participant(id, |p| p.apply_vitality(change))?;
             }
             Change::RemoveParticipant {
                 campaign,
@@ -1386,6 +1490,12 @@ pub enum Change {
         encounter: u32,
         id: u32,
         delta: i16,
+    },
+    Vitality {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+        change: VitalityChange,
     },
     RemoveParticipant {
         campaign: u32,
