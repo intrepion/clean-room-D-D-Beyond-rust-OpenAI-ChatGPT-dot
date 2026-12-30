@@ -3073,3 +3073,90 @@ fn linked_map_movement_updates_exact_tracker_atomically_and_can_reverse() {
     );
     reject(&mut c, move_cmd([2, 2], [0, 0], after, 5));
 }
+
+#[test]
+fn group_conditions_are_explicit_atomic_and_keep_individual_state() {
+    let mut c = setup();
+    apply(&mut c, participant("Guard", 20));
+    apply(&mut c, participant("Guard", 10));
+    apply(&mut c, participant("Other", 5));
+    let one = |id, condition, rounds: Value| json!({"operation":"set_condition","campaign":1,"encounter":2,"id":id,"condition":condition,"rounds":rounds});
+    let group = |ids: Vec<u32>, condition, rounds: Value| json!({"operation":"set_group_condition","campaign":1,"encounter":2,"ids":ids,"condition":condition,"rounds":rounds});
+    apply(&mut c, one(3, "prone", json!(0)));
+    apply(&mut c, one(3, "poisoned", json!(2)));
+    apply(&mut c, one(5, "restrained", json!(1)));
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    let before = c.clone();
+    for ids in [vec![], vec![3, 3], vec![3, 999], (1..=31).collect()] {
+        reject(&mut c, group(ids, "poisoned", json!(3)));
+    }
+    reject(&mut c, group(vec![3, 4], "poisoned", json!(100)));
+    apply(&mut c, group(vec![4, 3], "poisoned", json!(3)));
+    let e = &c.campaigns[0].encounters[0];
+    assert_eq!(
+        serde_json::to_value(&e.participants[0].conditions).unwrap(),
+        json!([["prone", 0], ["poisoned", 3]])
+    );
+    assert_eq!(
+        serde_json::to_value(&e.participants[1].conditions).unwrap(),
+        json!([["poisoned", 3]])
+    );
+    assert_eq!(
+        e.participants[2],
+        before.campaigns[0].encounters[0].participants[2]
+    );
+    assert_eq!(e.turn, before.campaigns[0].encounters[0].turn);
+    assert_eq!(e.round, before.campaigns[0].encounters[0].round);
+    for (new, old) in e
+        .participants
+        .iter()
+        .zip(&before.campaigns[0].encounters[0].participants)
+    {
+        let mut new = new.clone();
+        new.conditions = old.conditions.clone();
+        assert_eq!(&new, old);
+    }
+    assert!(e.history.last().unwrap().text.contains("2 participants"));
+    apply(&mut c, group(vec![3, 4], "poisoned", Value::Null));
+    assert_eq!(
+        serde_json::to_value(&c.campaigns[0].encounters[0].participants[0].conditions).unwrap(),
+        json!([["prone", 0]])
+    );
+    assert!(
+        c.campaigns[0].encounters[0].participants[1]
+            .conditions
+            .is_empty()
+    );
+    let absent = c.clone();
+    apply(&mut c, group(vec![3, 4], "poisoned", Value::Null));
+    assert_eq!(c, absent);
+    apply(&mut c, group(vec![4], "blinded", json!(0)));
+    assert_eq!(
+        serde_json::to_value(&c.campaigns[0].encounters[0].participants[1].conditions).unwrap(),
+        json!([["blinded", 0]])
+    );
+    apply(
+        &mut c,
+        json!({"operation":"finish_encounter","campaign":1,"encounter":2,"notes":"Done"}),
+    );
+    reject(&mut c, group(vec![3, 4], "poisoned", json!(1)));
+    let mut mob = setup();
+    let mut many = participant("Mote", 10);
+    many["quantity"] = json!(30);
+    apply(&mut mob, many);
+    let all = mob.campaigns[0].encounters[0]
+        .participants
+        .iter()
+        .map(|p| p.id)
+        .collect();
+    apply(&mut mob, group(all, "prone", json!(99)));
+    assert!(
+        mob.campaigns[0].encounters[0]
+            .participants
+            .iter()
+            .all(|p| serde_json::to_value(&p.conditions).unwrap() == json!([["prone", 99]]))
+    );
+}

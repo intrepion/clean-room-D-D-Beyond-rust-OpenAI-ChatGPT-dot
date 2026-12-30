@@ -2018,3 +2018,30 @@ test('optional DM turn review shows exact reminders, rejects stale review and ne
  await open.click();await page.locator('#encounter-outcome').fill('Talked it through');await page.locator('#encounter-finish-form button').click();await expect(review).toBeHidden();await expect(open).toBeDisabled();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('group condition review imports explicit map targets, disambiguates duplicate names and applies only reviewed bookkeeping offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Group condition');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Crossing');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative] of [['Guard','20'],['Guard','10'],['Other','5']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.getByRole('button',{name:'Add participant'}).click()}
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns[0]);const initial=await read(),[a,b,c]=initial.encounters[0].participants.map(p=>p.id);
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('Private map');await page.locator('#map-width').fill('6');await page.locator('#map-height').fill('6');await page.locator('#map-create').click();await page.locator('#map-encounter').selectOption({label:'Crossing'});await page.locator('#map-link-encounter').click();
+ for(const [id,name,x,y] of [[a,'Near guard',2,2],[b,'Far guard',3,2],[c,'Other',6,6]]){
+  await page.locator('#map-x').fill(String(x));await page.locator('#map-y').fill(String(y));await page.locator('#map-token-name').fill(name);await page.locator('#map-token-add').click();await page.locator('#map-participant').selectOption(String(id));await page.locator('#map-link-token').click();
+ }
+ await page.locator('#map-area-panel summary').click();await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await page.locator('#map-area-length').fill('5');await page.locator('#map-area-origin').click();
+ await page.getByRole('checkbox',{name:'Area target Near guard (2, 2)',exact:true}).check();await page.getByRole('checkbox',{name:'Area target Far guard (3, 2)',exact:true}).check();await page.locator('#map-area-confirm').click();
+ await page.locator('#group-condition-panel summary').click();
+ const ca=page.getByRole('checkbox',{name:'Condition target Guard (#'+a+')',exact:true}),cb=page.getByRole('checkbox',{name:'Condition target Guard (#'+b+')',exact:true}),cc=page.getByRole('checkbox',{name:'Condition target Other (#'+c+')',exact:true});
+ const kind=page.locator('#group-condition-kind'),rounds=page.locator('#group-condition-rounds'),preview=page.locator('#group-condition-review'),confirm=page.locator('#group-condition-confirm'),changes=page.locator('#group-condition-changes');
+ await expect(preview).toBeDisabled();await page.locator('#group-condition-area').click();await expect(ca).toBeChecked();await expect(cb).toBeChecked();await expect(cc).not.toBeChecked();
+ await kind.selectOption('poisoned');await rounds.fill('100');await expect(preview).toBeDisabled();await rounds.fill('2');await preview.click();
+ await expect(changes).toContainText('Guard (#'+a+') · absent → 2 rounds');await expect(changes).toContainText('Guard (#'+b+') · absent → 2 rounds');await expect(changes).not.toContainText('Other');
+ const before=await read();await cb.uncheck();await expect(confirm).toBeDisabled();expect(await read()).toEqual(before);await cb.check();await preview.click();await confirm.click();
+ const applied=await read();expect(applied.encounters[0].participants[0].conditions).toEqual([['poisoned',2]]);expect(applied.encounters[0].participants[1].conditions).toEqual([['poisoned',2]]);expect(applied.encounters[0].participants[2]).toEqual(before.encounters[0].participants[2]);expect(applied.maps).toEqual(before.maps);
+ await ca.check();await page.locator('#group-condition-remove').check();await preview.click();await expect(changes).toContainText('2 rounds → absent');await confirm.click();
+ await expect.poll(async()=> (await read()).encounters[0].participants[0].conditions??[]).toEqual([]);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#group-condition-panel summary').click();await expect(ca).not.toBeChecked();await expect(cb).not.toBeChecked();
+ const saved=await read();expect(saved.encounters[0].participants[1].conditions).toEqual([['poisoned',2]]);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

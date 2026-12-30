@@ -2,6 +2,10 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","group condition rejects empty selection","!(1..=30).contains(&selected_count)","false"),
+ ("campaign.rs","group condition rejects duplicate identities","unique.len() != selected_count","false"),
+ ("campaign.rs","group condition edits every selected target","for id in unique {","for id in unique.into_iter().take(1) {"),
+ ("campaign.rs","group condition preserves requested duration","replace_participant_condition(e.participant_mut(id)?, condition, rounds);","replace_participant_condition(e.participant_mut(id)?, condition, rounds.map(|_| 0));"),
  ("campaign.rs","tracked map stale origin rejected","token.participant != Some(participant) || [token.x, token.y] != from","token.participant != Some(participant)"),
  ("campaign.rs","tracked map stale round rejected","e.round != round || e.turn != turn","e.turn != turn"),
  ("campaign.rs","tracked map stale turn rejected","e.round != round || e.turn != turn","e.round != round"),

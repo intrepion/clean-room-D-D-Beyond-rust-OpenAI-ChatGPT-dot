@@ -673,6 +673,12 @@ fn one_participant() -> u8 {
 fn order(p: &Participant) -> (std::cmp::Reverse<i16>, u32) {
     (std::cmp::Reverse(p.initiative), p.id)
 }
+fn replace_participant_condition(p: &mut Participant, condition: Condition, rounds: Option<u8>) {
+    p.conditions.retain(|(old, _)| *old != condition);
+    if let Some(value) = rounds {
+        p.conditions.push((condition, value));
+    }
+}
 impl Encounter {
     fn sort(&mut self) {
         self.participants.sort_by_key(order);
@@ -2278,9 +2284,23 @@ impl Campaigns {
                 rounds,
             } => {
                 let p = next.encounter(campaign, encounter)?.participant_mut(id)?;
-                p.conditions.retain(|(old, _)| *old != condition);
-                if let Some(value) = rounds {
-                    p.conditions.push((condition, value));
+                replace_participant_condition(p, condition, rounds);
+            }
+            Change::SetGroupCondition {
+                campaign,
+                encounter,
+                ids,
+                condition,
+                rounds,
+            } => {
+                let selected_count = ids.len();
+                let unique = ids.into_iter().collect::<BTreeSet<_>>();
+                if !(1..=30).contains(&selected_count) || unique.len() != selected_count {
+                    return Err(invalid!("Invalid group condition selection"));
+                }
+                let e = next.encounter(campaign, encounter)?;
+                for id in unique {
+                    replace_participant_condition(e.participant_mut(id)?, condition, rounds);
                 }
             }
             Change::TickConditions {
@@ -2857,6 +2877,13 @@ pub enum Change {
         condition: Condition,
         rounds: Option<u8>,
     },
+    SetGroupCondition {
+        campaign: u32,
+        encounter: u32,
+        ids: Vec<u32>,
+        condition: Condition,
+        rounds: Option<u8>,
+    },
     TickConditions {
         campaign: u32,
         encounter: u32,
@@ -3185,6 +3212,23 @@ impl Change {
                     rounds.map_or("removed".into(), |v| format!("{v} rounds (0 indefinite)"))
                 ),
                 Actor(*id),
+                false,
+            ),
+            SetGroupCondition {
+                campaign,
+                encounter,
+                ids,
+                condition,
+                rounds,
+            } => (
+                *campaign,
+                *encounter,
+                format!(
+                    "Condition {condition:?} for {} participants: {}",
+                    ids.len(),
+                    rounds.map_or("removed".into(), |v| format!("{v} rounds (0 indefinite)"))
+                ),
+                NoActor,
                 false,
             ),
             TickConditions {

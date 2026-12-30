@@ -162,6 +162,16 @@ changeTagged({operation:'campaign',change:{operation:'set_map_overlay',campaign:
 assert.deepEqual(parity({action:'player_map',collection:tagged,campaign:cid,map:layeredId}).map.overlays,[{cell:9,obstacle:true,elevation:-15}]);
 changeTagged({operation:'campaign',change:{operation:'set_map_fog',campaign:cid,map:layeredId,cell:[1,2],hidden:true}});
 assert.equal(parity({action:'player_map',collection:tagged,campaign:cid,map:layeredId}).map.overlays,undefined);
+// Multi-target condition updates are independent of initiative and HP.
+const targetWolves=wolves.slice(0,2).map(p=>p.id);
+changeTagged({operation:'campaign',change:{operation:'set_group_condition',campaign:cid,encounter:encounterId,ids:targetWolves,condition:'poisoned',rounds:3}});
+const conditionRoster=tagged.campaigns.campaigns[0].encounters[0].participants;
+for(const id of targetWolves)assert.deepEqual(conditionRoster.find(p=>p.id===id).conditions,[['poisoned',3]]);
+assert.equal(conditionRoster.find(p=>p.id===wolves[2].id).conditions,undefined);
+const badGroup={action:'collection',collection:tagged,change:{operation:'campaign',change:{operation:'set_group_condition',campaign:cid,encounter:encounterId,ids:[targetWolves[0],targetWolves[0]],condition:'poisoned',rounds:0}}};
+assert.equal(execute(badGroup).kind,'error');assert.equal(native(badGroup).kind,'error');
+changeTagged({operation:'campaign',change:{operation:'set_group_condition',campaign:cid,encounter:encounterId,ids:[targetWolves[0]],condition:'poisoned',rounds:null}});
+assert.equal(tagged.campaigns.campaigns[0].encounters[0].participants.find(p=>p.id===targetWolves[0]).conditions,undefined);
 // Linked map edits are atomic in both transports; reverse restores both fields.
 const guardian=tagged.campaigns.campaigns[0].encounters[0].participants.find(p=>p.name==='Guardian').id;
 const movementTracker={action:true,bonus:false,reaction:true,movement_limit:30,movement_used:5};

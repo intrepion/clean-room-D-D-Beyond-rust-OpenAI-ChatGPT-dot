@@ -4,7 +4,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['turn-review',[
+const groups=[['group-condition',[
+ ['condition group cannot be empty','ids.length===0||',''],
+ ['condition group rejects duplicate identities','new Set(ids).size!==ids.length','false'],
+ ['condition duration bounded','rounds>99','rounds>100'],
+ ['condition preview exact encounter state','JSON.stringify([campaign,e,ids,condition,rounds])','JSON.stringify([campaign,e.id,ids,condition,rounds])'],
+ ['condition removal is explicit','remove?null:Number(roundsText)','Number(roundsText)'],
+]],['turn-review',[
  ['finished encounter not reviewable','e.completion||',''],
  ['round wraps and saturates','wrap?Math.min(4294967295,e.round+1):e.round','e.round'],
  ['only active effects','p.active&&',''],
