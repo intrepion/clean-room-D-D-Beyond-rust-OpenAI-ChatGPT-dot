@@ -4,7 +4,16 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['advancement-subclass',[
+const groups=[['advancement-feat',[
+ ['feat draft native level availability','!candidate.derived.unclaimed_feat_levels.includes(level)','false'],
+ ['feat draft exact native response',"result.kind!=='sheet'","false"],
+ ['feat draft exact returned level','d.level===level&&',''],
+ ['feat draft exact returned choice','JSON.stringify(d.choice)===JSON.stringify(choice)','true'],
+ ['feat draft binds candidate','JSON.stringify([candidate,level,choice])','JSON.stringify([level,choice])'],
+ ['feat draft binds level','JSON.stringify([candidate,level,choice])','JSON.stringify([candidate,choice])'],
+ ['feat draft binds choice','JSON.stringify([candidate,level,choice])','JSON.stringify([candidate,level])'],
+ ['feat draft requires fresh signature','review.signature===signature(candidate,level,choice)','true'],
+]],['advancement-subclass',[
  ['subclass draft validates available native choice','!candidate.derived.available_subclasses.includes(choice)','false'],
  ['subclass draft checks native result kind',"result.kind!=='sheet'","false"],
  ['subclass draft checks native choice actually present','!result.sheet.character.subclasses?.includes(choice)','false'],

@@ -2617,3 +2617,14 @@ test('guided subclass review uses the native new class level and applies only on
  const saved=await read();expect(saved.characters).toHaveLength(1);expect(saved.characters[0].character.subclasses).toEqual(['champion']);await page.reload();await expect(page.locator('#current-level')).toHaveValue('3');expect(await read()).toEqual(saved);
  }finally{await context.setOffline(false)}
 });
+test('guided feat review starts from reviewed subclass and level without stacking ability increases',async({page,context})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),score=before.characters[0].character.scores[0];
+ await page.locator('#advancement-draft-panel summary').click();const commit=page.locator('#advancement-draft-commit'),review=page.locator('#advancement-feat-review'),result=page.locator('#advancement-feat-result');
+ await page.locator('#level').fill('4');await page.locator('#advancement-draft-review').click();await page.locator('#advancement-subclass-choice').selectOption('champion');await page.locator('#advancement-subclass-review').click();
+ await expect(page.locator('#advancement-feat-level')).toHaveValue('4');await page.locator('#advancement-feat-kind').selectOption('asi');await page.locator('#advancement-feat-ability-a').selectOption('0');await page.locator('#advancement-feat-ability-b').selectOption('0');await review.click();
+ await expect(result).toContainText('Strength '+score+' → '+(score+2));await expect(commit).toBeEnabled();const prior=await result.textContent();await review.click();await expect(result).toHaveText(prior);expect(await read()).toEqual(before);
+ await page.locator('#advancement-feat-kind').selectOption('alert');await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Alert');await expect(commit).toBeEnabled();
+ await page.locator('#advancement-feat-kind').selectOption('asi');await expect(commit).toBeDisabled();await review.click();await expect(result).toContainText('Strength '+score+' → '+(score+2));
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await commit.click();await expect(page.locator('#current-level')).toHaveValue('4');const saved=await read(),hero=saved.characters[0].character;expect(hero.scores[0]).toBe(score+2);expect(hero.subclasses).toEqual(['champion']);expect(hero.feat_decisions).toEqual([{level:4,choice:{kind:'asi',bonuses:[2,0,0,0,0,0]}}]);await page.reload();await expect(page.locator('#current-level')).toHaveValue('4');expect(await read()).toEqual(saved);}finally{await context.setOffline(false)}
+});
