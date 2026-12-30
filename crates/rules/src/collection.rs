@@ -407,6 +407,7 @@ impl Collection {
             snapshot_hp,
             sheet_hp,
             maximum,
+            restore_hp,
         } = review;
         let index = self.index(character)?;
         let c = self
@@ -440,7 +441,6 @@ impl Collection {
             || ch.hp != sheet_hp
             || p.max_hp != maximum
             || i32::from(ch.derived().max_hp) != i32::from(maximum)
-            || i32::from(snapshot_hp) == i32::from(sheet_hp)
         {
             return Err(invalid!("Health comparison is stale; review again"));
         }
@@ -449,11 +449,26 @@ impl Collection {
                 "Temporary HP and death state require manual adjudication"
             ));
         }
-        // Validated participant HP is bounded by the equal native sheet max.
+        let target = if let Some(previous) = restore_hp {
+            if i32::from(snapshot_hp) != i32::from(sheet_hp)
+                || previous <= 0
+                || i32::from(previous) > i32::from(maximum)
+                || previous == sheet_hp
+            {
+                return Err(invalid!("HP reversal is stale or outside ordinary health"));
+            }
+            previous
+        } else {
+            if i32::from(snapshot_hp) == i32::from(sheet_hp) {
+                return Err(invalid!("Health records already match"));
+            }
+            snapshot_hp as i16
+        };
+        // Validated participant/restore HP is bounded by equal native sheet max.
         // Both records are positive and have no temporary/death state.
         self.characters[index]
             .character
-            .change_hp(snapshot_hp as i16 - sheet_hp);
+            .change_hp(target - sheet_hp);
         Ok(())
     }
     pub fn apply(mut self, change: Change) -> Result<CollectionView, Error> {
@@ -546,6 +561,8 @@ pub struct SnapshotHpReview {
     pub snapshot_hp: u16,
     pub sheet_hp: i16,
     pub maximum: u16,
+    #[serde(default)]
+    pub restore_hp: Option<i16>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

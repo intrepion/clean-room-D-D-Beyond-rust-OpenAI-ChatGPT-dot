@@ -2316,3 +2316,17 @@ test('explicit reviewed positive snapshot HP correction changes only chosen live
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await panel.locator('summary').click();
  await snapshot.selectOption(String(second.id));await character.selectOption(String(memberA.id));await review.click();await expect(apply).toBeEnabled();page.once('dialog',d=>d.accept());await apply.click();const final=await read();expected.characters.find(ch=>ch.id===a).character.hp=10;expect(final).toEqual(expected);
 });
+
+test('reviewed sheet HP correction can undo exactly once and stale encounter/reload invalidates receipt',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Health undo');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ await page.locator('#encounter-name').fill('Gate');await page.getByRole('button',{name:'Create encounter'}).click();await page.locator('#encounter-character').selectOption('1');await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click();await page.locator('#encounter-start').click();await page.getByRole('button',{name:'Take one damage'}).click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),c=before.campaigns.campaigns[0],p=c.encounters[0].participants[0],m=c.party[0];
+ const panel=page.locator('#encounter-health-panel'),snapshot=page.locator('#compare-health-snapshot'),character=page.locator('#compare-health-character'),review=page.locator('#compare-health-review'),apply=page.locator('#compare-health-apply'),undo=page.locator('#compare-health-undo');
+ await panel.locator('summary').click();await snapshot.selectOption(String(p.id));await character.selectOption(String(m.id));await review.click();await expect(undo).toBeDisabled();
+ page.once('dialog',d=>d.accept());await apply.click();await expect(undo).toBeEnabled();const applied=await read(),expected=structuredClone(before);expected.characters[0].character.hp=11;expect(applied).toEqual(expected);
+ await undo.click();await expect(undo).toBeDisabled();expect(await read()).toEqual(before);
+ await review.click();page.once('dialog',d=>d.accept());await apply.click();await expect(undo).toBeEnabled();await page.locator('#encounter-next').click();await expect(undo).toBeDisabled();expect((await read()).characters[0].character.hp).toBe(11);
+ await page.getByRole('button',{name:'Take one damage'}).click();await review.click();page.once('dialog',d=>d.accept());await apply.click();await expect(undo).toBeEnabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await panel.locator('summary').click();await expect(undo).toBeDisabled();expect((await read()).characters[0].character.hp).toBe(11);
+});

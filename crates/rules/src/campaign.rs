@@ -470,13 +470,13 @@ pub struct SpellEffect {
 }
 const HISTORY_LIMIT: usize = 256;
 const MAX_TIMESTAMP: u64 = 253_402_300_799_999;
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct EncounterEvent {
     pub round: u32,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp_ms: Option<u64>,
+}
 }
 compact_record! {
 pub struct EncounterCompletion {

@@ -48,12 +48,13 @@ pub struct TacticalMap {
     pub undo_cell: Option<MapCellUndo>,
 }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
+#[derive(Copy)]
 pub struct MapOverlay {
     pub cell: u16,
     pub obstacle: bool,
     pub elevation: i16,
+}
 }
 impl MapOverlay {
     fn valid(self, len: usize) -> bool {
@@ -63,11 +64,12 @@ impl MapOverlay {
         self.obstacle || self.elevation != 0
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
+#[derive(Copy)]
 pub struct MapCellUndo {
     pub terrain: u8,
     pub layer: MapOverlay,
+}
 }
 fn dimensions(width: u8, height: u8, feet: u8) -> Result<(), Error> {
     if !(4..=40).contains(&width) || !(4..=40).contains(&height) || !(1..=100).contains(&feet) {

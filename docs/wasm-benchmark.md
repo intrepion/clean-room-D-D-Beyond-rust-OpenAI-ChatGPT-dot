@@ -481,3 +481,24 @@ using uninstrumented built artifacts; no general FPS claim.
 Final WASM 868,252 B, offline payload 1,487,306 B; 115/115 root and Pages
 tests, actual v0.10 offline upgrade and original gates pass. Standard
 roll/campaign medians 64.63/243.73 ms, identical digests.
+
+## Transient life, encounter history and map layers (v0.96)
+
+Isolated v0.95 baseline 874,098 B → 870,911 B (3,187 B saved).
+V13 positional transport extends the prior codecs to vitality (including
+legacy native defaults), encounter events, map overlays and cell undo,
+and nested direct group-damage restoration records. Persisted native
+objects and response layouts are unchanged; older adapters remain.
+The tagged workload now includes actual native temporary HP/history and
+map-layer edits. Baseline/candidate response digests match exactly.
+Warm medians: 64.04/65.84 ms (50,000 rolls), 356.12/353.40 ms
+(1,000 populated campaign edits), 56.09/58.08 ms (1,000 encodings);
+request sizes 19,243/19,007 B. Adopt for size savings, not a general speed
+claim, subject to final parity, malformed tuple, coverage and offline gates.
+
+Final v0.96: 870,960 B WASM, 1,497,934 B offline payload; 118/118
+browser tests on both paths, strict native/compact parity, all coverage
+gates and actual v0.10 offline update passed. Standard roll/campaign
+medians 64.32/240.08 ms. Tagged baseline/current medians 65.37/65.92 ms
+roll, 358.34/358.23 ms populated campaign and 57.00/62.04 ms encoding;
+identical response digests.

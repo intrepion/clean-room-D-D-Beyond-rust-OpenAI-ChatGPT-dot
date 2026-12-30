@@ -2,6 +2,11 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("collection.rs","HP reversal requires exact post correction","i32::from(snapshot_hp) != i32::from(sheet_hp)","false"),
+ ("collection.rs","HP reversal requires positive restored HP","previous <= 0","false"),
+ ("collection.rs","HP reversal bounds restored max","i32::from(previous) > i32::from(maximum)","false"),
+ ("collection.rs","HP reversal rejects no op","previous == sheet_hp","false"),
+ ("collection.rs","HP reversal restores prior HP","            previous\n        } else {","            sheet_hp\n        } else {"),
  ("collection.rs","snapshot HP exact selected sheet","let index = self.index(character)?;","let index = self.index(1)?;"),
  ("collection.rs","snapshot HP exact member","m.id == member && m.character_id == Some(character)","m.character_id == Some(character)"),
  ("collection.rs","snapshot HP exact roster character","m.id == member && m.character_id == Some(character)","m.id == member"),
@@ -17,7 +22,7 @@ mutations=[
  ("collection.rs","snapshot HP temporary participant state rejected","!p.vitality.is_default()","false"),
  ("collection.rs","snapshot HP temporary sheet state rejected","ch.combat.temporary_hp != 0","false"),
  ("collection.rs","snapshot HP no-op rejected","i32::from(snapshot_hp) == i32::from(sheet_hp)","false"),
- ("collection.rs","snapshot HP applies exact delta","change_hp(snapshot_hp as i16 - sheet_hp)","change_hp(0)"),
+ ("collection.rs","snapshot HP applies exact delta","change_hp(target - sheet_hp)","change_hp(0)"),
  ("campaign.rs","paired health reversal rejects mixed operations","target.restore.is_some() != reversing","false"),
  ("campaign.rs","paired health reversal rejects damage amounts","target.amount != 0 || target.critical","target.critical"),
  ("campaign.rs","paired health reversal rejects critical damage","target.amount != 0 || target.critical","target.amount != 0"),

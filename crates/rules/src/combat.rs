@@ -617,15 +617,17 @@ impl Attack {
         })
     }
 }
+compact_record! {
 /// Shared, small life state for sheets and independent encounter snapshots.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Copy, Default)]
+#[serde(default)]
 pub struct Vitality {
     pub temporary_hp: u16,
     pub successes: u8,
     pub failures: u8,
     pub stable: bool,
     pub dead: bool,
+}
 }
 impl Vitality {
     pub fn is_default(&self) -> bool {

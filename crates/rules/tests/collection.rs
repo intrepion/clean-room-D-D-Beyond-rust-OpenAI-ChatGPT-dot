@@ -2050,3 +2050,59 @@ fn reviewed_snapshot_hp_rejects_stale_identity_health_and_manual_only_cases() {
     temporary.characters[1].character.combat.temporary_hp = 1;
     assert_reject(temporary, valid);
 }
+
+#[test]
+fn reviewed_snapshot_hp_reversal_requires_exact_post_correction_and_restores_only_prior_hp() {
+    let (c, cid, eid, pid) = reviewed_health_fixture();
+    let member = c.campaigns.campaigns[0].party[1].id;
+    let max = c.characters[1].character.derived().max_hp;
+    let original = json!({"operation":"reconcile_snapshot_hp","review":{
+        "campaign":cid,"encounter":eid,"participant":pid,"member":member,"character":2,
+        "round":1,"turn":null,"snapshot_hp":5,"sheet_hp":max,"maximum":max
+    }});
+    let applied = c
+        .clone()
+        .apply(serde_json::from_value::<Change>(original).unwrap())
+        .unwrap()
+        .collection;
+    let undo = json!({"operation":"reconcile_snapshot_hp","review":{
+        "campaign":cid,"encounter":eid,"participant":pid,"member":member,"character":2,
+        "round":1,"turn":null,"snapshot_hp":5,"sheet_hp":5,"maximum":max,"restore_hp":max
+    }});
+    let undone = applied
+        .clone()
+        .apply(serde_json::from_value::<Change>(undo.clone()).unwrap())
+        .unwrap()
+        .collection;
+    assert_eq!(undone, c);
+    let assert_reject = |collection: Collection, request: Value| {
+        let before = collection.clone();
+        assert!(
+            collection
+                .clone()
+                .apply(serde_json::from_value::<Change>(request).unwrap())
+                .is_err()
+        );
+        assert_eq!(collection, before);
+    };
+    assert_reject(undone, undo.clone()); // stale already reversed
+    for restore in [0, -1, max + 1, 5] {
+        let mut bad = undo.clone();
+        bad["review"]["restore_hp"] = json!(restore);
+        assert_reject(applied.clone(), bad);
+    }
+    let mut changed_sheet = applied.clone();
+    changed_sheet.characters[1].character.hp = 6;
+    let mut bad = undo.clone();
+    bad["review"]["sheet_hp"] = json!(6);
+    assert_reject(changed_sheet, bad);
+    let mut changed_snapshot = applied.clone();
+    changed_snapshot.campaigns.campaigns[0].encounters[0].participants[0].hp = 6;
+    assert_reject(changed_snapshot, undo.clone());
+    let mut stale = undo.clone();
+    stale["review"]["round"] = json!(2);
+    assert_reject(applied.clone(), stale);
+    let mut temp = applied.clone();
+    temp.characters[1].character.combat.temporary_hp = 1;
+    assert_reject(temp, undo);
+}

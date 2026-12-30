@@ -19,7 +19,7 @@ assert.deepEqual([...CHARACTER_ACTIONS].sort(),characterActions,'Exact Character
 for(const [file,record,converter] of [
  ['campaign.rs','Campaign','campaign5'],['campaign.rs','Encounter','encounter5'],['campaign.rs','Participant','participant5'],
  ['maps.rs','TacticalMap','map5'],['maps.rs','Token','token5'],['campaign.rs','Campaigns','campaigns6'],
- ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6'],['lib.rs','Character','character7'],['combat.rs','Combat','combat8'],['spellcasting/mod.rs','Spellbook','spellbook8'],['campaign.rs','Session','session9'],['library.rs','Library','library9'],['campaign.rs','CombatUndo','undo9'],['campaign.rs','GroupDamageTarget','damageTarget10'],['campaign.rs','GroupHealthRestore','healthRestore10'],['campaign.rs','ActionEconomy','economy10'],['campaign.rs','SpellEffectProfile','effectProfile10'],['campaign.rs','SpellEffect','effect10'],['library.rs','HomebrewEntry','homebrew10'],['library.rs','HomebrewBundle','bundle10'],['campaign.rs','NpcProfile','npcProfile11'],['campaign.rs','Npc','npc11'],['campaign.rs','WorldProfile','worldProfile11'],['campaign.rs','WorldEntry','world11'],['campaign.rs','QuestProfile','questProfile11'],['campaign.rs','Quest','quest11'],['campaign.rs','CompanionProfile','companionProfile11'],['campaign.rs','Companion','companion11'],['campaign.rs','HandoutProfile','handoutProfile11'],['campaign.rs','Handout','handout11'],['campaign.rs','SceneProfile','sceneProfile11'],['campaign.rs','Scene','scene11'],['campaign.rs','EventProfile','eventProfile11'],['campaign.rs','TimelineEvent','event11'],['campaign.rs','PrepTask','task12'],['campaign.rs','Preparation','prep12'],['campaign.rs','PartyMember','party12'],['campaign.rs','RewardShare','share12'],['campaign.rs','Reward','reward12'],['campaign.rs','PlayerRecap','recap12'],['campaign.rs','JournalEntry','journal12'],['campaign.rs','EncounterCompletion','completion12']
+ ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6'],['lib.rs','Character','character7'],['combat.rs','Combat','combat8'],['spellcasting/mod.rs','Spellbook','spellbook8'],['campaign.rs','Session','session9'],['library.rs','Library','library9'],['campaign.rs','CombatUndo','undo9'],['campaign.rs','GroupDamageTarget','damageTarget10'],['campaign.rs','GroupHealthRestore','healthRestore10'],['campaign.rs','ActionEconomy','economy10'],['campaign.rs','SpellEffectProfile','effectProfile10'],['campaign.rs','SpellEffect','effect10'],['library.rs','HomebrewEntry','homebrew10'],['library.rs','HomebrewBundle','bundle10'],['campaign.rs','NpcProfile','npcProfile11'],['campaign.rs','Npc','npc11'],['campaign.rs','WorldProfile','worldProfile11'],['campaign.rs','WorldEntry','world11'],['campaign.rs','QuestProfile','questProfile11'],['campaign.rs','Quest','quest11'],['campaign.rs','CompanionProfile','companionProfile11'],['campaign.rs','Companion','companion11'],['campaign.rs','HandoutProfile','handoutProfile11'],['campaign.rs','Handout','handout11'],['campaign.rs','SceneProfile','sceneProfile11'],['campaign.rs','Scene','scene11'],['campaign.rs','EventProfile','eventProfile11'],['campaign.rs','TimelineEvent','event11'],['campaign.rs','PrepTask','task12'],['campaign.rs','Preparation','prep12'],['campaign.rs','PartyMember','party12'],['campaign.rs','RewardShare','share12'],['campaign.rs','Reward','reward12'],['campaign.rs','PlayerRecap','recap12'],['campaign.rs','JournalEntry','journal12'],['campaign.rs','EncounterCompletion','completion12'],['combat.rs','Vitality','vitality13'],['campaign.rs','EncounterEvent','event13'],['maps.rs','MapOverlay','overlay13'],['maps.rs','MapCellUndo','cellUndo13'],['campaign.rs','GroupDamageTarget','damageTarget13']
 ]){
  const source=await readFile('../crates/rules/src/'+file,'utf8');
  const start=source.indexOf('pub struct '+record+' {');assert.notEqual(start,-1,record);
@@ -38,10 +38,10 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),12);
+assert.equal(ex.wl_transport_version(),13);
 assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,12))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,13))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
@@ -175,7 +175,7 @@ assert.equal(tagged.campaigns.campaigns[0].encounters[0].participants.find(p=>p.
 const healthSnapshot=p=>({id:p.id,hp:p.hp,initiative:p.initiative,vitality:{temporary_hp:0,successes:0,failures:0,stable:false,dead:false,...p.vitality},death_saves:p.death_saves??null,economy:p.economy??null});
 const initialDamage=tagged.campaigns.campaigns[0].encounters[0],healthBefore=initialDamage.participants.slice(0,2).map(healthSnapshot);
 const applyDamage={operation:'apply_group_damage',campaign:cid,encounter:encounterId,round:initialDamage.round,turn:initialDamage.turn,targets:healthBefore.map((expected,i)=>({expected,amount:i+1,critical:false}))};
-const rawDamageWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'campaign',change:applyDamage}},12);
+const rawDamageWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'campaign',change:applyDamage}},13);
 for(const expected of [true,false])for(const extra of [true,false]){
  const malformed=structuredClone(rawDamageWire),t=malformed.collection.change.campaign.change.apply_group_damage.targets[0],record=expected?t[0]:t;
  if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error');
@@ -210,7 +210,7 @@ assert.equal(tagged.campaigns.campaigns[0].maps[0].tokens[0].x,0);
 // Objects with unknown fields must not be silently shortened into valid tuples.
 const badRecord=structuredClone(tagged);badRecord.campaigns.campaigns[0].unexpected=true;
 assert.equal(execute({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');assert.equal(native({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');
-const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},12);
+const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},13);
 for(const extra of [true,false]){const malformed=structuredClone(positional);const record=malformed.collection.collection[5][1][0];if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error')}
 // Direct legacy Character defaults and tuple shape are identical to native.
 const legacyHero=structuredClone(h);
@@ -235,7 +235,7 @@ changeTagged({operation:'campaign',change:{operation:'add_session',campaign:cid,
 const sid=tagged.campaigns.campaigns[0].sessions[0].id;
 changeTagged({operation:'campaign',change:{operation:'set_player_recap',campaign:cid,session:sid,text:'Public recap'}});
 assert.equal(parity({action:'player_journal',collection:tagged,campaign:cid,session:sid,character:tagged.characters[0].id}).journal.recap,'Public recap');
-const sessionWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},12);
+const sessionWire=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},13);
 for(const [record,index] of [['library',4],['session',6]])for(const extra of [true,false]){
  const bad=structuredClone(sessionWire),c=bad.collection.collection;
  const tuple=record==='library'?c[index]:c[5][1][0][index][0];if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
@@ -255,7 +255,7 @@ for(const malformed of [
  const result=execute(cmd),ordinary=native(cmd);assert.equal(result.kind,'error');assert.equal(ordinary.kind,'error');if(malformed.kind==='skilled')assert.deepEqual(result,ordinary);
 }
 assert.equal(raw('{"advancement":{"character":null,"change":{"select":{"level":4,"choice":"alert"}}}}').kind,'error');
-console.log('Compact v12 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
+console.log('Compact v13 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
 
 // A populated independent campaign exercises direct command, saved-document,
 // export/import and malformed paths for every newly compacted record.
@@ -277,7 +277,7 @@ for(const [operation,profile] of profileFixtures){
  const session=['set_handout','set_scene','set_event'].includes(operation)?{session:profileSid}:{};
  const change={operation,campaign:profileCid,id:null,profile,...session};
  const command={action:'collection',collection:profileCollection,change:{operation:'campaign',change}};
- const wire=encodeCommand(command,12);
+ const wire=encodeCommand(command,13);
  for(const extra of [true,false]){
   const malformed=structuredClone(wire),tuple=malformed.collection.change.campaign.change[operation].profile;
   if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error',operation);
@@ -288,7 +288,7 @@ for(const [operation,profile] of profileFixtures){
 }
 const allProfiles={action:'collection',collection:profileCollection,change:{operation:'inspect'}};
 parity(allProfiles);
-const profileWire=encodeCommand(allProfiles,12);
+const profileWire=encodeCommand(allProfiles,13);
 // Direct wrapper/profile malformed-length rejection in all seven locations.
 for(const [sessionIndex,index] of [[null,8],[null,10],[null,11],[null,12],[0,4],[0,5],[0,6]])for(const nested of [true,false])for(const extra of [true,false]){
  const bad=structuredClone(profileWire),campaign=bad.collection.collection[5][1][0];
@@ -316,7 +316,7 @@ profileChange({operation:'add_encounter',campaign:profileCid,name:'Completed fer
 const auxEncounter=profileCollection.campaigns.campaigns[0].encounters[0].id;
 profileChange({operation:'finish_encounter',campaign:profileCid,encounter:auxEncounter,notes:'Safely crossed'});
 profileCollection=parity({action:'collection',collection:profileCollection,change:{operation:'grant_reward',grant:{campaign:profileCid,expected_id:profileCollection.campaigns.next_id,title:'Ferry reward',loot:'Original notes',recipients:[auxId],xp:15,coins:[0,0,0,2,0]}}}).view.collection;
-const auxCommand={action:'collection',collection:profileCollection,change:{operation:'inspect'}},auxWire=encodeCommand(auxCommand,12);
+const auxCommand={action:'collection',collection:profileCollection,change:{operation:'inspect'}},auxWire=encodeCommand(auxCommand,13);
 parity(auxCommand);
 const paths=[
  c=>c[5][0][9],c=>c[6][0][7],c=>c[6][0][8][0],c=>c[7][0],c=>c[9],c=>c[9][2][0],c=>c[12][0][2][0],c=>c[14][0],c=>c[14][0][3][0]
@@ -344,3 +344,39 @@ assert.deepEqual(hpAfter,hpExpected);
 const staleHp={...hpCommand,collection:hpAfter};assert.equal(execute(staleHp).kind,'error');assert.equal(native(staleHp).kind,'error');
 const unknownHp={...hpCommand,change:{...hpChange,review:{...hpChange.review,extra:true}}};assert.equal(execute(unknownHp).kind,'error');assert.equal(native(unknownHp).kind,'error');
 console.log('Explicit reviewed HP correction matches native/compact transports, with strict stale/malformed rejection.');
+
+const hpUndo={operation:'reconcile_snapshot_hp',review:{...hpChange.review,sheet_hp:hpParticipant.hp,restore_hp:hpEntry.character.hp}};
+const hpRestored=parity({action:'collection',collection:hpAfter,change:hpUndo}).view.collection;
+assert.deepEqual(hpRestored,hpBefore);
+const hpUndoStale={action:'collection',collection:hpRestored,change:hpUndo};assert.equal(execute(hpUndoStale).kind,'error');assert.equal(native(hpUndoStale).kind,'error');
+const hpUndoInvalid={action:'collection',collection:hpAfter,change:{...hpUndo,review:{...hpUndo.review,restore_hp:hpMax+1}}};assert.equal(execute(hpUndoInvalid).kind,'error');assert.equal(native(hpUndoInvalid).kind,'error');
+console.log('Exact sheet HP reversal retains native/compact parity, rejects stale and invalid restore values.');
+
+// Exact native/compact defaults, populated vitality/history/map layers and
+// strict rejection of malformed nested v13 records.
+profileChange({operation:'add_encounter',campaign:profileCid,name:'Codec life and layers'});
+const lifeEnc=profileCollection.campaigns.campaigns[0].encounters.find(e=>e.name==='Codec life and layers').id;
+profileChange({operation:'add_participant',campaign:profileCid,encounter:lifeEnc,name:'Fixture guard',ac:12,max_hp:10,hp:5,initiative:10,source:'Manual'});
+const lifeId=profileCollection.campaigns.campaigns[0].encounters.find(e=>e.id===lifeEnc).participants[0].id;
+profileCollection=parity({action:'collection',collection:profileCollection,change:{operation:'campaign_timed',timestamp_ms:123456,change:{operation:'vitality',campaign:profileCid,encounter:lifeEnc,id:lifeId,change:{operation:'temporary_hp',amount:2}}}}).view.collection;
+profileChange({operation:'add_map',campaign:profileCid,name:'Life layers',width:6,height:6,feet:5,layout:''});
+const lifeMap=profileCollection.campaigns.campaigns[0].maps.find(m=>m.name==='Life layers').id;
+profileChange({operation:'set_map_overlay',campaign:profileCid,map:lifeMap,x:2,y:2,obstacle:true,elevation:3});
+const lifeC=profileCollection.campaigns.campaigns[0],lifeIndex=lifeC.encounters.findIndex(e=>e.id===lifeEnc),mapIndex=lifeC.maps.findIndex(m=>m.id===lifeMap),lifeE=lifeC.encounters[lifeIndex],lifeBefore=healthSnapshot(lifeE.participants[0]);
+const lifeWire=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'inspect'}},13);
+const paths13=[
+ c=>c[5][lifeIndex][4][0][14],c=>c[5][lifeIndex][6][3],c=>c[5][lifeIndex][8][0],c=>c[15][mapIndex][9][0],c=>c[15][mapIndex][10],c=>c[15][mapIndex][10][1]
+];
+for(const path of paths13)for(const extra of [true,false]){
+ const bad=structuredClone(lifeWire),tuple=path(bad.collection.collection[5][1][0]);if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
+}
+const lifeChange={operation:'apply_group_damage',campaign:profileCid,encounter:lifeEnc,round:lifeE.round,turn:lifeE.turn,targets:[{expected:lifeBefore,amount:1,critical:false}]};
+profileChange(lifeChange);const lifeAfter=healthSnapshot(profileCollection.campaigns.campaigns[0].encounters[lifeIndex].participants[0]);
+const lifeUndo={...lifeChange,targets:[{expected:lifeAfter,amount:0,critical:false,restore:{hp:lifeBefore.hp,vitality:lifeBefore.vitality}}]};
+const undoWire13=encodeCommand({action:'collection',collection:profileCollection,change:{operation:'campaign',change:lifeUndo}},13);
+for(const path of [t=>t[0][3],t=>t[3][1]])for(const extra of [true,false]){
+ const bad=structuredClone(undoWire13),tuple=path(bad.collection.change.campaign.change.apply_group_damage.targets[0]);if(extra)tuple.push(0);else tuple.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error');
+}
+profileChange(lifeUndo);assert.deepEqual(healthSnapshot(profileCollection.campaigns.campaigns[0].encounters[lifeIndex].participants[0]),lifeBefore);
+const partial=structuredClone(profileCollection);partial.campaigns.campaigns[0].encounters[lifeIndex].participants[0].vitality={temporary_hp:2};parity({action:'collection',collection:partial,change:{operation:'inspect'}});
+console.log('v13 vitality/history/map layer native parity, exact reversal and strict nested malformed tuple rejection.');

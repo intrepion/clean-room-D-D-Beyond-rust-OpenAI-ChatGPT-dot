@@ -236,3 +236,17 @@ test('v12 campaign auxiliary records use exact transient tuple paths, retain nat
  const malformed=structuredClone(collection);malformed.campaigns.campaigns[0].prep.unexpected=true;assert.deepEqual(encodeCommand({...cmd,collection:malformed},12).collection.collection[5][1][0][9],{...prep,tasks:[[6,'Draw map',false]],unexpected:true});
  assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:collection}},12).collection.change.import_campaign.bundle[5][1][0],c);
 });
+
+test('v13 compact vitality, history and map layer records retain defaults and v12 shapes',()=>{
+ const vitality={temporary_hp:2},full={temporary_hp:2,successes:0,failures:0,stable:false,dead:false},life=[2,0,0,false,false],defaultLife=[0,0,0,false,false],overlay={cell:3,obstacle:true,elevation:4},undoCell={terrain:0,layer:overlay},event={round:1,text:'Temporary HP',timestamp_ms:123};
+ const participant={id:3,name:'Guard',ac:12,max_hp:10,hp:5,initiative:10,source:'Manual',vitality},other={id:4,name:'Other',ac:12,max_hp:10,hp:10,initiative:5,source:'Manual'},undo={id:3,hp:5,initiative:10,vitality},encounter={id:2,name:'Bridge',round:1,turn:3,participants:[participant,other],undo_edit:undo,redo_edit:{id:4,hp:10,initiative:5},history:[event,{round:1,text:'Legacy'}]},map={id:5,name:'Grid',width:4,height:4,feet:5,terrain:Array(16).fill(0),tokens:[],overlays:[overlay],undo_cell:undoCell};
+ const collection={version:1,next_id:1,characters:[],campaigns:{next_id:6,campaigns:[{id:1,name:'Road',notes:'',encounters:[encounter],maps:[map]}]}};
+ const cmd={action:'collection',collection,change:{operation:'inspect'}},before=structuredClone(collection),wire=encodeCommand(cmd,13).collection.collection;assert.ok(Array.isArray(wire));const c=wire[5][1][0],e=c[5][0],m=c[15][0];
+ assert.deepEqual(e[4][0][14],life);assert.deepEqual(e[4][1][14],defaultLife);assert.deepEqual(e[6][3],life);assert.deepEqual(e[7][3],defaultLife);assert.deepEqual(e[8],[[1,'Temporary HP',123],[1,'Legacy',null]]);assert.deepEqual(m[9],[[3,true,4]]);assert.deepEqual(m[10],[0,[3,true,4]]);
+ const old=encodeCommand(cmd,12).collection.collection[5][1][0];assert.deepEqual(old[5][0][4][0][14],vitality);assert.deepEqual(old[5][0][4][1][14],{...full,temporary_hp:0});assert.deepEqual(old[5][0][6][3],vitality);assert.deepEqual(old[5][0][8],encounter.history);assert.deepEqual(old[15][0][9],[overlay]);assert.deepEqual(old[15][0][10],undoCell);
+ const direct=(target,version)=>encodeCommand({action:'collection',change:{operation:'campaign',change:{operation:'apply_group_damage',targets:[target]}}},version).collection.change.campaign.change.apply_group_damage.targets[0];
+ assert.deepEqual(direct({expected:undo,amount:0,critical:false,restore:{hp:7,vitality}},13),[[3,5,10,life,null,null],0,false,[7,life]]);
+ assert.deepEqual(direct({expected:undo,amount:0,critical:false,restore:{hp:7,vitality}},12),[[3,5,10,vitality,null,null],0,false,[7,vitality]]);
+ const bad=structuredClone(collection);bad.campaigns.campaigns[0].encounters[0].participants[0].vitality.unexpected=true;
+ assert.deepEqual(encodeCommand({...cmd,collection:bad},13).collection.collection[5][1][0][5][0][4][0][14],{...vitality,unexpected:true});assert.deepEqual(collection,before);
+});
