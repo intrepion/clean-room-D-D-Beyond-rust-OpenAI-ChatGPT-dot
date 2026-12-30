@@ -269,3 +269,29 @@ test('v14 nested character records and direct edits use exact tuples without mut
  for(const [operation,key,value,expected] of [['add_attack','attack',ch.combat.attacks[0],wire[8][9][0]],['edit_attack','attack',ch.combat.attacks[0],wire[8][9][0]],['add_feature','resource',ch.combat.features[0],wire[8][11][0]],['add_modifier','modifier',ch.combat.modifiers[0],wire[8][12][0]]])assert.deepEqual(encodeCommand({action:'combat',character:ch,change:{operation,[key]:value}},14).combat.change[operation][key],expected);
  assert.deepEqual(encodeCommand({action:'player_snapshot',character_id:1,collection:{version:1,next_id:2,characters:[{id:1,character:ch}]}},14).player_snapshot.collection[3][0][1],wire);
 });
+
+test('v15 typed homebrew details and snapshots preserve exact wire layout and previous adapters',()=>{
+ const actions=[{name:'Pulse',effect:'Original action',attack_bonus:4,save:{ability:1,dc:12},damage:{sides:6,count:1,bonus:2},recharge_min:5},{name:'Ward',effect:'Original trait',attack_bonus:null,save:null,damage:null,kind:'trait',uses_per_day:2}];
+ const details={size:'Medium',creature_type:'Construct',speed:30,abilities:[12,14,13,10,11,9],actions};
+ const creature={kind:'creature',ac:12,hp:10,initiative:0,details};
+ const spell={kind:'spell',level:1,school:'Evocation',ritual:false,concentration:false,details:{casting_time:'Action',range:'Touch',duration:'One minute',components:'V'}};
+ const item={kind:'item',weight_quarters:1,cost_cp:2,details:{category:'Trinket',requires_attunement:false}};
+ const entries=[{id:1,name:'Guardian',description:'Original',data:creature},{id:2,name:'Spell',description:'Original',data:spell},{id:3,name:'Charm',description:'Original',data:item}];
+ const expectedCreature=['Medium','Construct',30,[12,14,13,10,11,9],[['Pulse','Original action',4,[1,12],[6,1,2],'action',5,null],['Ward','Original trait',null,null,null,'trait',null,2]],null,null];
+ const snapshot={name:'Guardian',description:'Original',details};
+ const participant={id:1,name:'Guard',ac:12,max_hp:10,hp:10,initiative:0,source:'Homebrew snapshot',homebrew_snapshot:snapshot};
+ const raw={version:1,next_id:1,characters:[],library:{version:1,next_id:4,bookmarks:[],homebrew:entries},campaigns:{next_id:4,campaigns:[{id:1,name:'Campaign',notes:'',encounters:[{id:2,name:'Encounter',round:1,participants:[participant]}],templates:[{id:3,name:'Template',round:1,participants:[participant]}]}]}};
+ const copy=structuredClone(raw),wire=encodeCommand({action:'collection',collection:raw,change:{operation:'inspect'}},15).collection.collection;
+ assert.ok(Array.isArray(wire));assert.ok(Array.isArray(wire[4]));assert.deepEqual(wire[4][3][0][3].creature.details,expectedCreature);assert.deepEqual(wire[4][3][1][3].spell.details,['Action','Touch','One minute','V']);assert.deepEqual(wire[4][3][2][3].item.details,['Trinket',false]);
+ assert.deepEqual(wire[5][1][0][5][0][4][0][10],['Guardian','Original',expectedCreature]);assert.deepEqual(wire[5][1][0][13][0][4][0][10],['Guardian','Original',expectedCreature]);assert.deepEqual(raw,copy);
+ const old=encodeCommand({action:'collection',collection:raw,change:{operation:'inspect'}},14).collection.collection;assert.deepEqual(old[4][3][0][3].creature.details,details);assert.deepEqual(old[5][1][0][5][0][4][0][10],snapshot);
+ for(const operation of ['add','edit'])for(const [data,kind,expected] of [[creature,'creature',expectedCreature],[spell,'spell',['Action','Touch','One minute','V']],[item,'item',['Trinket',false]]]){
+  const direct=encodeCommand({action:'collection',collection:raw,change:{operation:'library',change:{operation,data,name:'Test',description:'Original'}}},15);assert.deepEqual(direct.collection.change.library.change[operation].data[kind].details,expected);
+ }
+ const bundle=encodeCommand({action:'collection',collection:raw,change:{operation:'library',change:{operation:'import',bundle:{format:'wayfarer-homebrew',version:1,entries,bookmarked:[]}}}},15);
+ assert.deepEqual(bundle.collection.change.library.change.import.bundle[2][0][3].creature.details,expectedCreature);
+ const added=encodeCommand({action:'collection',collection:raw,change:{operation:'campaign',change:{operation:'add_participant',campaign:1,encounter:2,name:'Guard',homebrew_snapshot:snapshot}}},15);
+ assert.deepEqual(added.collection.change.campaign.change.add_participant.homebrew_snapshot,['Guardian','Original',expectedCreature]);
+ const malformed={...creature,details:{...details,extra:1}};
+ const bad=encodeCommand({action:'collection',collection:raw,change:{operation:'library',change:{operation:'add',data:malformed}}},15).collection.change.library.change.add.data.creature.details;assert.equal(bad.extra,1);assert.deepEqual(bad.actions,expectedCreature[4]);
+});

@@ -2369,3 +2369,15 @@ test('Reedwater authored alternate routes and clue cards support a private offli
  const after=await read();expect(after.campaigns.campaigns[0].encounters).toEqual(c.encounters);expect(after.characters).toEqual(before.characters);expect(after.campaigns.campaigns[0].rewards??[]).toEqual([]);
  await context.setOffline(false);
 });
+
+test('saved character readiness distinguishes optional and manual choices, follows selected sheets offline, and never edits them',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await expect(page.locator('#readiness-empty')).toBeVisible();await expect(page.locator('#readiness-list')).toBeEmpty();
+ await page.getByRole('button',{name:'Create character'}).click();
+ const row=id=>page.locator('[data-readiness="'+id+'"]'),read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+ const initial=await read();await expect(row('identity')).toContainText('Mira Thorn');await expect(row('abilities')).toContainText('generation method is not recorded');await expect(row('origin')).toContainText('Manual review');await expect(row('training')).toContainText('0 / 2 guided');await expect(row('equipment')).toContainText('0 inventory entries');await expect(row('spells')).toContainText('Not applicable');expect(await read()).toEqual(initial);
+ await page.locator('#class-training input[value="0"]').check();await page.locator('#class-training input[value="3"]').check();await page.getByRole('button',{name:'Apply class skills'}).click();await expect(row('training')).toContainText('2 / 2 guided');
+ await page.locator('#item').fill('Rope');await page.getByRole('button',{name:'Add',exact:true}).click();await expect(row('equipment')).toContainText('1 inventory entry');
+ await page.locator('#name').fill('Neri');await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Save as new'}).click();await expect(row('identity')).toContainText('Neri');await expect(row('spells')).toContainText('0 /');await expect(row('spells')).not.toContainText('Not applicable');
+ const before=await read();await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await expect(row('identity')).toContainText('Neri');expect(await read()).toEqual(before);
+ await page.locator('#roster').selectOption({label:'Mira Thorn · fighter'});await expect(row('identity')).toContainText('Mira Thorn');await expect(row('training')).toContainText('2 / 2 guided');expect((await read()).characters).toEqual(before.characters);await context.setOffline(false);
+});

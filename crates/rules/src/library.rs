@@ -68,19 +68,19 @@ pub enum HomebrewData, CompactHomebrewData, "HomebrewData" {
     },
 }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct SpellDetails {
     pub casting_time: String,
     pub range: String,
     pub duration: String,
     pub components: String,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct ItemDetails {
     pub category: String,
     pub requires_attunement: bool,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -91,8 +91,7 @@ pub enum FeatCategory {
     EpicBoon,
     Other,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct CreatureDetails {
     pub size: String,
     pub creature_type: String,
@@ -104,8 +103,8 @@ pub struct CreatureDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lair_legendary_uses: Option<u8>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct CreatureAction {
     pub name: String,
     pub effect: String,
@@ -118,6 +117,7 @@ pub struct CreatureAction {
     pub recharge_min: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uses_per_day: Option<u8>,
+}
 }
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -134,18 +134,18 @@ impl CreatureActionKind {
         *self == Self::Action
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct SavePrompt {
     pub ability: u8,
     pub dc: u8,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct DamagePrompt {
     pub sides: u32,
     pub count: u8,
     pub bonus: i16,
+}
 }
 impl CreatureDetails {
     pub(crate) fn validate(&self) -> Result<(), Error> {

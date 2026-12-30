@@ -9,7 +9,7 @@ if(!paths.length)throw Error('Usage: node scripts/benchmark-wasm.mjs [--tagged] 
 async function load(path){
  const bytes=await readFile(path);const {instance:{exports:e}}=await WebAssembly.instantiate(bytes);
  function run(input){const p=e.wl_input(input.length);if(!p)throw Error('Oversized input');new Uint8Array(e.memory.buffer,p,input.length).set(input);const out=e.wl_execute();return new Uint8Array(e.memory.buffer,out,e.wl_output_len());}
- const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11,12,13,14].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
+ const wire=x=>enc.encode(JSON.stringify([2,3,4,5,6,7,8,9,10,11,12,13,14,15].includes(e.wl_transport_version?.())?encodeCommand(x,e.wl_transport_version()):x));
  function command(x){const result=JSON.parse(dec.decode(run(wire(x))));if(result.kind==='error')throw Error(result.error);return result;}
  const hero=command({action:'create',name:'Mira Thorn',class:'fighter',ancestry:'Human',background:'Sage',scores:[15,14,13,10,12,8]}).sheet.character;
  let c=command({action:'collection',collection:{version:1,active:null,next_id:1,characters:[]},change:{operation:'inspect'}}).view.collection;
@@ -33,6 +33,11 @@ async function load(path){
   campaign({operation:'set_dm_pins',campaign:1,pins:[{kind:'note',title:'Route',body:'Meet at dawn'},{kind:'rule',key:'ability-check'},{kind:'roll',title:'Watch',sides:20,count:1,bonus:0,mode:'normal'}]});
   for(let i=0;i<12;i++)change({operation:'library',change:{operation:'add',name:'Example '+i,description:'Original table notes',data:{kind:'creature',ac:12,hp:10,initiative:1}}});
   change({operation:'library',change:{operation:'bookmark',key:{kind:'spell',name:'Fire Bolt'},enabled:true}});
+  const creatureDetails={size:'Medium',creature_type:'Construct',speed:30,abilities:[12,14,13,10,11,9],actions:[{name:'Pulse',effect:'Original fixture action.',attack_bonus:4,save:{ability:1,dc:12},damage:{sides:6,count:1,bonus:2},recharge_min:5}]};
+  change({operation:'library',change:{operation:'add',name:'Original fixture guardian',description:'Original notes',data:{kind:'creature',ac:12,hp:10,initiative:0,details:creatureDetails}}});
+  change({operation:'library',change:{operation:'add',name:'Original light',description:'Original notes',data:{kind:'spell',level:1,school:'Evocation',ritual:false,concentration:false,details:{casting_time:'Action',range:'Touch',duration:'One minute',components:'V'}}}});
+  change({operation:'library',change:{operation:'add',name:'Original charm',description:'Original notes',data:{kind:'item',weight_quarters:1,cost_cp:2,details:{category:'Trinket',requires_attunement:false}}}});
+
   campaign({operation:'set_world_entry',campaign:1,id:null,profile:{kind:'location',name:'Old bridge',notes:'Foggy',related:null,relationship:''}});
   campaign({operation:'set_npc',campaign:1,id:null,profile:{name:'Keeper',role:'Guide',location:'Old bridge',attitude:'friendly',notes:'Private clue',party_member:null}});
   campaign({operation:'set_quest',campaign:1,id:null,profile:{name:'Reach the shore',notes:'Clue',reward:'Passage',status:'open'}});
@@ -53,6 +58,8 @@ async function load(path){
   campaign({operation:'add_encounter',campaign:1,name:'Active codec encounter'});
   const active=c.campaigns.campaigns[0].encounters.find(e=>e.name==='Active codec encounter').id;
   campaign({operation:'add_participant',campaign:1,encounter:active,name:'Fixture guard',ac:12,max_hp:10,hp:5,initiative:10,source:'Manual'});
+  campaign({operation:'add_participant',campaign:1,encounter:active,name:'Typed fixture guardian',ac:12,max_hp:10,hp:10,initiative:0,source:'Homebrew snapshot',homebrew_snapshot:{name:'Original fixture guardian',description:'Original notes',details:creatureDetails}});
+
   const pid=c.campaigns.campaigns[0].encounters.find(e=>e.id===active).participants[0].id;
   change({operation:'campaign_timed',timestamp_ms:123456,change:{operation:'vitality',campaign:1,encounter:active,id:pid,change:{operation:'temporary_hp',amount:2}}});
   campaign({operation:'add_map',campaign:1,name:'Codec layers',width:6,height:6,feet:5,layout:''});

@@ -577,13 +577,13 @@ pub struct Participant {
     pub economy: Option<ActionEconomy>,
 }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct HomebrewCreatureSnapshot {
     pub name: String,
     pub description: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<crate::library::CreatureDetails>,
+}
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]

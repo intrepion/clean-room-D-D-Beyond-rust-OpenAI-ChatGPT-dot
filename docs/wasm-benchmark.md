@@ -523,3 +523,24 @@ browser tests on both paths, exact native/compact parity, coverage gates
 and actual v0.10 offline upgrade passed. Standard medians 63.18/243.81 ms.
 Tagged baseline/current medians 66.00/63.73 ms roll, 370.12/370.12 ms
 populated campaign, 59.75/69.94 ms encoding; identical response digests.
+
+## Transient typed homebrew details (v0.101)
+
+Isolated v0.100 baseline 860,216 B → 851,526 B (8,690 B saved).
+V15 positional transport covers typed spell/item/creature details, creature
+actions and nested save/damage prompts, and copied encounter homebrew
+snapshots. Existing native objects, response layouts, validation and older
+adapters remain intact. Populated tagged workload now uses actual native
+typed homebrew records and a linked copied encounter snapshot. Exact
+response digests match. Warm medians: 66.23/65.49 ms (50,000 rolls),
+404.88/399.04 ms (1,000 populated campaign edits), 76.12/79.31 ms
+(1,000 encodings), request 20,309/19,938 B. Adopt for measured size
+savings, not a general speed claim; final parity, mutation, coverage,
+browser and offline migration gates remain required.
+
+Final v0.101: 851,526 B WASM, 1,489,397 B offline payload; 121/121
+browser tests on both paths, exact native/compact typed detail and
+snapshot parity, coverage gates and actual v0.10 offline migration
+passed. Standard medians 64.80/240.44 ms. Tagged baseline/current
+medians 65.15/65.20 ms roll, 407.45/402.47 ms populated campaign,
+76.36/79.24 ms encoding; identical response digests.
