@@ -7,6 +7,7 @@ pub mod combat;
 mod creature_names;
 pub mod exploration;
 pub mod library;
+pub mod maps;
 pub mod origin;
 pub mod progression;
 mod rule_catalog;

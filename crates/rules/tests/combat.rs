@@ -430,6 +430,7 @@ fn maximum_collection_payload_fits_protocol() {
             quests: Vec::new(),
             templates: Vec::new(),
             rewards: Vec::new(),
+            maps: Vec::new(),
             party: (0..10)
                 .map(|_| PartyMember {
                     id: next_id(),

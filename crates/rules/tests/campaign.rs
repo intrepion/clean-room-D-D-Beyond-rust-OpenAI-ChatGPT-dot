@@ -1992,3 +1992,121 @@ fn encounter_history_redo_and_completion_are_durable_and_bounded() {
     assert_eq!(e(&c).history.len(), 256);
     assert_eq!(e(&c).history.last().unwrap().text, "Reset encounter");
 }
+
+#[test]
+fn tactical_maps_validate_atomic_moves_and_local_tiles() {
+    let mut c = setup();
+    let add = |name: &str, width, height, feet, layout: &str| json!({"operation":"add_map","campaign":1,"name":name,"width":width,"height":height,"feet":feet,"layout":layout});
+    for v in [
+        add("", 4, 4, 5, ""),
+        add("Map", 3, 4, 5, ""),
+        add("Map", 4, 41, 5, ""),
+        add("Map", 4, 4, 0, ""),
+        add("Map", 4, 4, 5, "...."),
+        add("Map", 4, 4, 5, "...\n....\n....\n...."),
+        add("Map", 4, 4, 5, "X...\n....\n....\n...."),
+    ] {
+        reject(&mut c, v);
+    }
+    reject(&mut c, add("Huge", 4, 4, 5, &".".repeat(1681)));
+    apply(&mut c, add("Crossing", 4, 4, 5, ".##.\n.~~.\n.::.\n...."));
+    apply(&mut c, add("Empty", 4, 4, 10, ""));
+    assert_eq!(
+        c.campaigns[0].maps[0].terrain,
+        [0, 1, 1, 0, 0, 2, 2, 0, 0, 3, 3, 0, 0, 0, 0, 0]
+    );
+    let token = |map, name, x, y, size| json!({"operation":"add_map_token","campaign":1,"map":map,"name":name,"x":x,"y":y,"size":size,"color":"ally"});
+    reject(&mut c, token(999, "No map", 0, 0, 1));
+    reject(&mut c, token(3, "", 0, 0, 1));
+    reject(&mut c, token(3, "Too large", 0, 0, 5));
+    reject(&mut c, token(3, "Outside", 3, 0, 2));
+    reject(&mut c, token(3, "Outside", 0, 3, 2));
+    apply(&mut c, token(3, "Large", 0, 0, 2));
+    reject(&mut c, token(3, "Overlapping", 1, 1, 1));
+    apply(&mut c, token(3, "Scout", 3, 3, 1));
+    let movement = |map, id, x, y| json!({"operation":"move_map_token","campaign":1,"map":map,"id":id,"x":x,"y":y});
+    reject(&mut c, movement(3, 999, 0, 0));
+    reject(&mut c, movement(3, 6, 1, 1));
+    reject(&mut c, movement(3, 6, 255, 255));
+    apply(&mut c, movement(3, 6, 2, 2));
+    assert_eq!(
+        (
+            c.campaigns[0].maps[0].tokens[1].x,
+            c.campaigns[0].maps[0].tokens[1].y
+        ),
+        (2, 2)
+    );
+    let paint =
+        |x, y, tile| json!({"operation":"paint_map","campaign":1,"map":3,"x":x,"y":y,"tile":tile});
+    reject(&mut c, paint(4, 0, 3));
+    reject(&mut c, paint(0, 4, 3));
+    reject(&mut c, paint(2, 2, 4));
+    apply(&mut c, paint(1, 2, 1));
+    assert_eq!(c.campaigns[0].maps[0].terrain[9], 1);
+    apply(&mut c, paint(1, 2, 0));
+    assert_eq!(c.campaigns[0].maps[0].terrain[9], 0);
+    let remove = |id| json!({"operation":"remove_map_token","campaign":1,"map":3,"id":id});
+    reject(&mut c, remove(999));
+    apply(&mut c, remove(5));
+    reject(
+        &mut c,
+        json!({"operation":"delete_map","campaign":1,"id":999}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_map","campaign":1,"id":4}),
+    );
+    assert_eq!(c.campaigns[0].maps.len(), 1);
+    assert_eq!(c.campaigns[0].maps[0].tokens[0].id, 6);
+    assert_eq!(c.campaigns[0].encounters[0].name, "Bridge");
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+    let mut short = c.clone();
+    short.campaigns[0].maps[0].terrain.clear();
+    reject(&mut short, paint(0, 0, 1));
+    let mut malformed = c.clone();
+    malformed.campaigns[0].maps[0].terrain.pop();
+    assert!(malformed.validate().is_err());
+    let mut malformed = c.clone();
+    malformed.campaigns[0].maps[0].terrain[0] = 9;
+    assert!(malformed.validate().is_err());
+    let mut malformed = c.clone();
+    malformed.campaigns[0].maps[0].tokens[0].id = 3;
+    assert!(malformed.validate().is_err());
+    let mut malformed = c.clone();
+    malformed.campaigns[0].maps[0].id = 1;
+    assert!(malformed.validate().is_err());
+    let mut malformed = c.clone();
+    let m = malformed.campaigns[0].maps[0].clone();
+    malformed.campaigns[0].maps = vec![m; 5];
+    assert!(malformed.validate().is_err());
+    let mut malformed = c.clone();
+    let t = malformed.campaigns[0].maps[0].tokens[0].clone();
+    malformed.campaigns[0].maps[0].tokens = vec![t; 31];
+    assert!(malformed.validate().is_err());
+    let mut invalid = c.clone();
+    invalid.campaigns[0].maps[0].width = 0;
+    assert!(invalid.validate().is_err());
+    let bundle = Collection {
+        campaigns: c.clone(),
+        ..Collection::default()
+    };
+    let base = Collection {
+        campaigns: c.clone(),
+        ..Collection::default()
+    };
+    let copied = base
+        .apply(CollectionChange::ImportCampaign {
+            bundle: Box::new(bundle),
+        })
+        .unwrap()
+        .collection;
+    let original = &copied.campaigns.campaigns[0].maps[0];
+    let copy = &copied.campaigns.campaigns[1].maps[0];
+    assert_ne!(original.id, copy.id);
+    assert_ne!(original.tokens[0].id, copy.tokens[0].id);
+    assert_eq!(original.terrain, copy.terrain);
+    assert_eq!(original.tokens[0].x, copy.tokens[0].x);
+}

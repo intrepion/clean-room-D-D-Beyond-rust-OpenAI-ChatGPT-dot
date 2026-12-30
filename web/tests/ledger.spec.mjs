@@ -1003,3 +1003,42 @@ test('player dashboard keeps actions local and exports only reviewed linked-play
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#player-health')).toContainText('10 / 11 HP');await expect(page.locator('#player-brief')).toContainText('Meet at dawn');await page.locator('#player-heal').click();await expect(page.locator('#hp')).toHaveText('11 / 11');await page.locator('#player-damage').click();page.once('dialog',d=>d.accept());await page.locator('#player-long-rest').click();await expect(page.locator('#hp')).toHaveText('11 / 11');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()}finally{await context.setOffline(false)}
 });
+
+test('tactical maps support local text layouts, terrain painting, token footprints, copy and offline movement',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#party-link').click();
+ await page.locator('#map-panel summary').click();await page.locator('#map-name').fill('PRIVATE-crossing');await page.locator('#map-width').fill('4');await page.locator('#map-height').fill('4');
+ await page.locator('#map-layout').fill('....');await page.locator('#map-create').click();await expect(page.locator('#status')).toContainText('height');
+ await page.locator('#map-file').setInputFiles({name:'crossing.txt',mimeType:'text/plain',buffer:Buffer.from('.##.\n.~~.\n.::.\n....')});
+ await expect(page.locator('#map-layout')).toHaveValue('.##.\n.~~.\n.::.\n....');await page.locator('#map-create').click();await expect(page.locator('#map-summary')).toContainText('4 × 4 · 5 ft');
+ await page.locator('#map-token-name').fill('Mira <b>Thorn</b>');await page.locator('#map-token-size').selectOption('2');await page.locator('#map-token-add').click();await expect(page.locator('#map-token-summary')).toContainText('Mira <b>Thorn</b>');await expect(page.locator('#map-token-summary b')).toHaveCount(0);
+ await page.locator('#map-token-name').fill('Scout');await page.locator('#map-token-size').selectOption('1');await page.locator('#map-token-add').click();await expect(page.locator('#status')).toContainText('overlap');
+ await page.locator('#map-canvas').focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+ await expect(page.locator('#map-x')).toHaveValue('3');await expect(page.locator('#map-y')).toHaveValue('3');await page.locator('#map-token-add').click();await expect(page.locator('#map-token-summary')).toContainText('Scout');
+ await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('4');await page.locator('#map-token-move').click();await expect(page.locator('#map-token-summary')).toContainText('Scout (4, 4)');
+ await page.locator('#map-tile').selectOption('1');await page.locator('#map-paint').click();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),map=saved.campaigns.campaigns[0].maps[0];expect(map.terrain[15]).toBe(1);expect(map.tokens[1]).toMatchObject({name:'Scout',x:3,y:3,size:1});
+ await page.locator('#player-preview-toggle').click();expect(await page.locator('#player-preview').textContent()).not.toContain('PRIVATE-crossing');
+ const download=page.waitForEvent('download');await page.locator('#export-campaign').click();const stream=await(await download).createReadStream();const parts=[];for await(const chunk of stream)parts.push(chunk);const bytes=Buffer.concat(parts);
+ page.once('dialog',d=>d.accept());await page.locator('#import-campaign').setInputFiles({name:'private.json',mimeType:'application/json',buffer:bytes});await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns.length)).toBe(2);
+ const copy=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns[1].maps[0]);expect(copy.id).not.toBe(map.id);expect(copy.tokens[0].id).not.toBe(map.tokens[0].id);expect(copy.terrain).toEqual(map.terrain);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.locator('#map-panel summary').click();await expect(page.locator('#map-summary')).toContainText('4 × 4');await page.locator('#map-token-select').selectOption(String(map.tokens[1].id));await page.locator('#map-x').fill('3');await page.locator('#map-y').fill('4');await page.locator('#map-token-move').click();await expect(page.locator('#map-token-summary')).toContainText('Scout (3, 4)');}finally{await context.setOffline(false)}
+});
+
+test('large tactical grid scrolls locally and paints actual pixels without implicit movement',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);await page.locator('#campaign-name').fill('Grid');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#map-panel summary').click();
+ await page.locator('#map-name').fill('Wide');await page.locator('#map-width').fill('40');await page.locator('#map-height').fill('40');
+ await page.locator('#map-file').setInputFiles({name:'too-big.txt',mimeType:'text/plain',buffer:Buffer.alloc(1681,46)});await expect(page.locator('#status')).toContainText('exceeds 1680');await expect(page.locator('#map-layout')).toHaveValue('');
+ await page.locator('#map-create').click();await expect(page.locator('#map-canvas')).toHaveAttribute('width','1280');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ expect(await page.locator('#map-scroll').evaluate(el=>el.scrollWidth>el.clientWidth)).toBeTruthy();
+ await page.locator('#map-canvas').click({position:{x:48,y:48}});await expect(page.locator('#map-x')).toHaveValue('2');await expect(page.locator('#map-y')).toHaveValue('2');
+ await page.locator('#map-tile').selectOption('2');await page.locator('#map-paint').click();
+ const pixel=await page.locator('#map-canvas').evaluate(c=>Array.from(c.getContext('2d').getImageData(48,48,1,1).data));expect(pixel).toEqual([75,137,159,255]);
+ await page.locator('#map-token-name').fill('Object');await page.locator('#map-token-color').selectOption('object');await page.locator('#map-token-add').click();await expect(page.locator('#map-token-summary')).toContainText('Object (2, 2)');
+ await page.locator('#map-x').fill('41');await page.locator('#map-token-move').click();await expect(page.locator('#status')).toContainText('Choose a square inside');await expect(page.locator('#map-token-summary')).toContainText('Object (2, 2)');
+ await page.locator('#map-token-remove').click();await expect(page.locator('#map-token-summary')).toHaveText('No tokens placed.');
+ page.once('dialog',d=>d.dismiss());await page.locator('#map-delete').click();await expect(page.locator('#map-summary')).toContainText('Wide');
+ page.once('dialog',d=>d.accept());await page.locator('#map-delete').click();await expect(page.locator('#map-content')).toBeHidden();
+});

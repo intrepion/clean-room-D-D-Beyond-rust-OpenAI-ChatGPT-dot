@@ -43,6 +43,8 @@ pub struct Campaign {
     pub templates: Vec<Encounter>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rewards: Vec<Reward>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<crate::maps::TacticalMap>,
 }
 /// Exact awards, not balance snapshots. Reversal subtracts only recorded deltas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -520,6 +522,15 @@ impl Campaigns {
             {
                 return Err(Error::Invalid("Invalid campaign"));
             }
+            if c.maps.len() > 4 {
+                return Err(Error::Invalid("Map capacity exceeded"));
+            }
+            for map in &c.maps {
+                if !id(map.id) {
+                    return Err(Error::Invalid("Invalid map ID"));
+                }
+                map.validate(&mut id)?;
+            }
             if c.sessions.len() > 24
                 || c.sessions
                     .windows(2)
@@ -753,6 +764,12 @@ impl Campaigns {
             Ok(())
         };
         assign(&mut c.id)?;
+        for map in &mut c.maps {
+            assign(&mut map.id)?;
+            for token in &mut map.tokens {
+                assign(&mut token.id)?;
+            }
+        }
         for member in &mut c.party {
             assign(&mut member.id)?;
         }
@@ -827,6 +844,13 @@ impl Campaigns {
             .find(|c| c.id == id)
             .ok_or(Error::Invalid("Unknown campaign"))
     }
+    fn map(&mut self, campaign: u32, map: u32) -> Result<&mut crate::maps::TacticalMap, Error> {
+        self.campaign(campaign)?
+            .maps
+            .iter_mut()
+            .find(|m| m.id == map)
+            .ok_or(Error::Invalid("Unknown tactical map"))
+    }
     fn session(&mut self, campaign: u32, id: u32) -> Result<&mut Session, Error> {
         self.campaign(campaign)?
             .sessions
@@ -892,6 +916,7 @@ impl Campaigns {
                     quests: Vec::new(),
                     templates: Vec::new(),
                     rewards: Vec::new(),
+                    maps: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -902,6 +927,67 @@ impl Campaigns {
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
                 next.campaigns.retain(|c| c.id != id);
+            }
+            Change::AddMap {
+                campaign,
+                name,
+                width,
+                height,
+                feet,
+                layout,
+            } => {
+                let id = next.allocate()?;
+                next.campaign(campaign)?
+                    .maps
+                    .push(crate::maps::TacticalMap::new(
+                        id, name, width, height, feet, &layout,
+                    )?);
+            }
+            Change::DeleteMap { campaign, id } => {
+                next.map(campaign, id)?;
+                next.campaign(campaign)?.maps.retain(|m| m.id != id);
+            }
+            Change::PaintMap {
+                campaign,
+                map,
+                x,
+                y,
+                tile,
+            } => next.map(campaign, map)?.paint(x, y, tile)?,
+            Change::AddMapToken {
+                campaign,
+                map,
+                name,
+                x,
+                y,
+                size,
+                color,
+            } => {
+                let id = next.allocate()?;
+                next.map(campaign, map)?.tokens.push(crate::maps::Token {
+                    id,
+                    name,
+                    x,
+                    y,
+                    size,
+                    color,
+                });
+            }
+            Change::MoveMapToken {
+                campaign,
+                map,
+                id,
+                x,
+                y,
+            } => {
+                let token = next.map(campaign, map)?.token(id)?;
+                token.x = x;
+                token.y = y;
+            }
+            Change::RemoveMapToken { campaign, map, id } => {
+                let map = next.map(campaign, map)?;
+                map.token(id)?;
+                map.tokens.retain(|t| t.id != id);
             }
             Change::SetQuest {
                 campaign,
@@ -1527,6 +1613,46 @@ pub enum Change {
         notes: String,
     },
     DeleteCampaign {
+        id: u32,
+    },
+    AddMap {
+        campaign: u32,
+        name: String,
+        width: u8,
+        height: u8,
+        feet: u8,
+        layout: String,
+    },
+    DeleteMap {
+        campaign: u32,
+        id: u32,
+    },
+    PaintMap {
+        campaign: u32,
+        map: u32,
+        x: u8,
+        y: u8,
+        tile: u8,
+    },
+    AddMapToken {
+        campaign: u32,
+        map: u32,
+        name: String,
+        x: u8,
+        y: u8,
+        size: u8,
+        color: crate::maps::TokenColor,
+    },
+    MoveMapToken {
+        campaign: u32,
+        map: u32,
+        id: u32,
+        x: u8,
+        y: u8,
+    },
+    RemoveMapToken {
+        campaign: u32,
+        map: u32,
         id: u32,
     },
     SetQuest {
