@@ -1898,3 +1898,38 @@ test('keyboard map navigation locates duplicate-name tokens by footprint and onl
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await expect(selection).toHaveText('No token selected.');await expect(page.locator('#map-token-summary')).toContainText('Scout (39, 38)');await expect(page.locator('#map-token-summary')).toContainText('Scout (3, 3)');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('player map PNG matches only the reviewed projection, with accessible legend and offline export',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Hand-off rehearsal');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('PRIVATE-ruins');await page.locator('#map-width').fill('4');await page.locator('#map-height').fill('4');await page.locator('#map-create').click();
+ await page.locator('#map-token-name').fill('Oak');await page.locator('#map-token-size').selectOption('2');await page.locator('#map-token-add').click();await page.locator('#map-share-token').click();
+ await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('4');await page.locator('#map-token-name').fill('PRIVATE-warden');await page.locator('#map-token-size').selectOption('1');await page.locator('#map-token-add').click();
+ await page.locator('#map-layer-panel > summary').click();await page.locator('#map-overlay-obstacle').check();await page.locator('#map-overlay-elevation').fill('37');await page.locator('#map-overlay-apply').click();await page.locator('#map-fog-hide').click();
+ await page.locator('#map-player-preview summary').click();const preview=page.locator('#map-player-preview'),legend=page.locator('#map-player-legend');
+ await expect(legend).toContainText('4 × 4');await expect(legend).toContainText('5 ft per square');await expect(legend).toContainText('Oak');await expect(legend).toContainText('2 × 2');await expect(preview).not.toContainText('PRIVATE');await expect(legend).not.toContainText('37');
+ async function exportPng(){
+  const pending=page.waitForEvent('download');await page.locator('#map-player-image').click();const download=await pending;expect(download.suggestedFilename()).toBe('wayfarer-visible-map.png');
+  const parts=[];for await(const bytes of await download.createReadStream())parts.push(bytes);const png=Buffer.concat(parts);
+  expect([...png.subarray(0,8)]).toEqual([137,80,78,71,13,10,26,10]);expect(png.readUInt32BE(16)).toBe(128);expect(png.readUInt32BE(20)).toBe(128);
+  const equal=await page.evaluate(async bytes=>{
+   const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));const copy=document.createElement('canvas');copy.width=bitmap.width;copy.height=bitmap.height;const ctx=copy.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+   const pixels=ctx.getImageData(0,0,128,128).data;
+   return ['map-player-canvas','map-canvas'].map(id=>{const actual=document.getElementById(id).getContext('2d').getImageData(0,0,128,128).data;return pixels.every((v,i)=>v===actual[i])});
+  },Array.from(png));expect(equal).toEqual([true,false]);return png;
+ }
+ // Simulate slow encoding, then change the reviewed projection before delivery.
+ let staleDownloads=0;const countStale=()=>staleDownloads++;page.on('download',countStale);
+ await page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=function(callback,...args){window.releaseMapEncoding=()=>{HTMLCanvasElement.prototype.toBlob=original;original.call(this,callback,...args)}}});
+ await page.locator('#map-player-image').click();await expect(page.locator('#map-player-image')).toBeDisabled();
+ await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await page.locator('#map-fog-hide').click();
+ await page.evaluate(()=>window.releaseMapEncoding());await expect(page.locator('#map-player-export-status')).toContainText('Map changed');expect(staleDownloads).toBe(0);page.off('download',countStale);
+ await page.locator('#map-fog-reveal').click();await page.locator('#map-x').fill('4');await page.locator('#map-y').fill('4');
+ const stable=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ const first=await exportPng();expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(stable);
+ // Fog reveal alone permits the terrain overlay, not the unshared token.
+ await page.locator('#map-fog-reveal').click();await expect(legend).toContainText('37 ft');await expect(preview).not.toContainText('PRIVATE');const second=await exportPng();expect(second.equals(first)).toBe(false);
+ // Explicit share, then conceal part of the large shared token.
+ await page.locator('#map-share-token').click();await expect(legend).toContainText('PRIVATE-warden');await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await page.locator('#map-fog-hide').click();await expect(legend).not.toContainText('Oak');const third=await exportPng();expect(third.equals(second)).toBe(false);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-player-preview summary').click();await expect(legend).not.toContainText('Oak');await expect(legend).toContainText('PRIVATE-warden');expect((await exportPng()).equals(third)).toBe(true);
+});

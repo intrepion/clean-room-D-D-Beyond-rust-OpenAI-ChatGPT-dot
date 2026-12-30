@@ -4,7 +4,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['map-navigation',[
+const groups=[['map-export',[
+ ['missing snapshot rejected','if(!snapshot)','if(false)'],
+ ['empty PNG rejected','||image.size===0',''],
+ ['non-PNG rejected',"||image.type!=='image/png'",''],
+ ['stale projection rejected','current()!==snapshot','false'],
+]],['map-navigation',[
  ['footprint horizontal exclusive edge','x<t.x+t.size','x<=t.x+t.size'],
  ['footprint vertical exclusive edge','y<t.y+t.size','y<=t.y+t.size'],
  ['footprint includes horizontal start','x>=t.x','x>t.x'],
