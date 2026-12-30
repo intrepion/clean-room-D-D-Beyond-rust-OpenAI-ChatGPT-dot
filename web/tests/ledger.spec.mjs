@@ -274,3 +274,18 @@ test('linked locations and factions rename, resolve NPCs and preserve fallback o
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await page.reload();await expect(page.locator('#npc-list')).toContainText('Renamed Inn');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete world entry Renamed Inn'}).click();await expect(page.locator('#npc-list')).toContainText('Old town · neutral · Keepers');await expect(page.locator('#world-list')).toContainText('No link · Meets here')}finally{await context.setOffline(false)}
 });
+
+test('quest notes, objectives, status filters and rewards persist offline',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#quest-name').fill('Find the key');await page.locator('#quest-notes').fill('Explore the cellar');await page.locator('#quest-reward').fill('50 gp');await page.getByRole('button',{name:'Add quest',exact:true}).click();
+ await page.getByRole('textbox',{name:'Objective for Find the key'}).fill('Search the cellar');await page.getByRole('button',{name:'Add objective to Find the key'}).click();
+ await page.getByRole('checkbox',{name:'Search the cellar'}).check();
+ await expect(page.locator('#quest-list')).toContainText('open · 1/1 objectives');await expect(page.locator('#quest-list')).toContainText('Reward: 50 gp');
+ await page.getByRole('button',{name:'Edit quest Find the key'}).click();await page.locator('#quest-status').selectOption('completed');await page.getByRole('button',{name:'Save quest',exact:true}).click();
+ await page.locator('#quest-filter').selectOption('open');await expect(page.locator('#quest-list')).toContainText('No matching quests');
+ await page.locator('#quest-filter').selectOption('completed');await expect(page.locator('#quest-list')).toContainText('completed · 1/1 objectives');
+ await page.locator('#quest-search').fill('missing');await expect(page.locator('#quest-list')).toContainText('No matching quests');await page.locator('#quest-search').fill('cellar');await expect(page.locator('#quest-list')).toContainText('Find the key');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#quest-list')).toContainText('completed · 1/1 objectives');await expect(page.getByRole('checkbox',{name:'Search the cellar'})).toBeChecked();await page.getByRole('button',{name:'Remove objective Search the cellar'}).click();await expect(page.locator('#quest-list')).toContainText('0/0 objectives');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete quest Find the key'}).click();await expect(page.locator('#quest-list')).toContainText('No quests recorded yet')}finally{await context.setOffline(false)}
+});

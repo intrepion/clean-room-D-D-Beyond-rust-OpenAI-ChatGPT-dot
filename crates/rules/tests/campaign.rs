@@ -812,3 +812,128 @@ fn locations_and_factions_resolve_links_and_preserve_legacy_npc_location() {
         c
     );
 }
+
+#[test]
+fn quest_objectives_status_and_rewards_stay_isolated_and_validated() {
+    let mut c = setup();
+    assert!(c.campaigns[0].quests.is_empty());
+    let q = json!({"name":"Find the key","notes":"Explore the inn","reward":"50 gp, reputation","status":"open"});
+    apply(
+        &mut c,
+        json!({"operation":"set_quest","campaign":1,"id":null,"profile":q}),
+    );
+    let quest = c.campaigns[0].quests[0].id;
+    apply(
+        &mut c,
+        json!({"operation":"set_objective","campaign":1,"quest":quest,"id":null,"title":"Search the cellar","done":false}),
+    );
+    let objective = c.campaigns[0].quests[0].objectives[0].id;
+    apply(
+        &mut c,
+        json!({"operation":"set_objective","campaign":1,"quest":quest,"id":objective,"title":"Search the cellar","done":true}),
+    );
+    assert!(c.campaigns[0].quests[0].objectives[0].done);
+    for status in ["completed", "failed", "open"] {
+        let mut profile = q.clone();
+        profile["status"] = json!(status);
+        apply(
+            &mut c,
+            json!({"operation":"set_quest","campaign":1,"id":quest,"profile":profile}),
+        );
+    }
+    assert_eq!(c.campaigns[0].quests[0].profile.reward, "50 gp, reputation");
+    assert!(c.campaigns[0].quests[0].objectives[0].done);
+    for (field, value) in [
+        ("name", json!("")),
+        ("notes", json!("x".repeat(4097))),
+        ("reward", json!("x".repeat(1025))),
+    ] {
+        let mut bad = q.clone();
+        bad[field] = value;
+        reject(
+            &mut c,
+            json!({"operation":"set_quest","campaign":1,"id":null,"profile":bad}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_quest","campaign":1,"id":999,"profile":q}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"delete_quest","campaign":1,"id":999}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"set_objective","campaign":1,"quest":999,"id":null,"title":"Unknown","done":false}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"set_objective","campaign":1,"quest":quest,"id":999,"title":"Unknown","done":true}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"set_objective","campaign":1,"quest":quest,"id":null,"title":"","done":false}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"delete_objective","campaign":1,"quest":quest,"id":999}),
+    );
+    apply(&mut c, json!({"operation":"add_campaign","name":"Other"}));
+    let other = c.campaigns[1].id;
+    reject(
+        &mut c,
+        json!({"operation":"set_quest","campaign":other,"id":quest,"profile":q}),
+    );
+    assert!(c.campaigns[1].quests.is_empty());
+    let good = serde_json::to_value(&c).unwrap();
+    let mut bad = good.clone();
+    bad["campaigns"][0]["quests"][0]["id"] = json!(1);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    let mut bad = good.clone();
+    bad["campaigns"][0]["quests"][0]["objectives"][0]["id"] = json!(quest);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_objective","campaign":1,"quest":quest,"id":objective}),
+    );
+    assert!(c.campaigns[0].quests[0].objectives.is_empty());
+    for _ in 0..20 {
+        apply(
+            &mut c,
+            json!({"operation":"set_objective","campaign":1,"quest":quest,"id":null,"title":"Step","done":false}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_objective","campaign":1,"quest":quest,"id":null,"title":"Full","done":false}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_quest","campaign":1,"id":quest}),
+    );
+    for _ in 0..40 {
+        apply(
+            &mut c,
+            json!({"operation":"set_quest","campaign":1,"id":null,"profile":q}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_quest","campaign":1,"id":null,"profile":q}),
+    );
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+}

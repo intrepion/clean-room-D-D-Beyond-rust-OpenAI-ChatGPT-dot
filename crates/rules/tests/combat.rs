@@ -425,6 +425,7 @@ fn maximum_collection_payload_fits_protocol() {
             prep: None,
             npcs: Vec::new(),
             world: Vec::new(),
+            quests: Vec::new(),
             party: (0..10)
                 .map(|_| PartyMember {
                     id: next_id(),

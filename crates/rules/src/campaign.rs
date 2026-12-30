@@ -34,6 +34,8 @@ pub struct Campaign {
     pub npcs: Vec<Npc>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub world: Vec<WorldEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quests: Vec<Quest>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -82,6 +84,28 @@ pub struct WorldProfile {
 pub struct WorldEntry {
     pub id: u32,
     pub profile: WorldProfile,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuestStatus {
+    Open,
+    Completed,
+    Failed,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuestProfile {
+    pub name: String,
+    pub notes: String,
+    pub reward: String,
+    pub status: QuestStatus,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Quest {
+    pub id: u32,
+    pub profile: QuestProfile,
+    pub objectives: Vec<PrepTask>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -232,6 +256,25 @@ impl Campaigns {
                     return Err(Error::Invalid("Invalid or duplicate party member"));
                 }
             }
+            if c.quests.len() > 40 {
+                return Err(Error::Invalid("Quest capacity exceeded"));
+            }
+            for q in &c.quests {
+                let p = &q.profile;
+                if !id(q.id)
+                    || !crate::text_ok(&p.name, 80)
+                    || !notes_ok(&p.notes, 4096)
+                    || !notes_ok(&p.reward, 1024)
+                    || q.objectives.len() > 20
+                {
+                    return Err(Error::Invalid("Invalid quest"));
+                }
+                for objective in &q.objectives {
+                    if !id(objective.id) || !crate::text_ok(&objective.title, 80) {
+                        return Err(Error::Invalid("Invalid objective"));
+                    }
+                }
+            }
             if c.world.len() > 60 {
                 return Err(Error::Invalid("World directory is full"));
             }
@@ -329,6 +372,13 @@ impl Campaigns {
             .find(|c| c.id == id)
             .ok_or(Error::Invalid("Unknown campaign"))
     }
+    fn quest(&mut self, campaign: u32, id: u32) -> Result<&mut Quest, Error> {
+        self.campaign(campaign)?
+            .quests
+            .iter_mut()
+            .find(|q| q.id == id)
+            .ok_or(Error::Invalid("Unknown quest"))
+    }
     fn encounter(&mut self, campaign: u32, id: u32) -> Result<&mut Encounter, Error> {
         self.campaign(campaign)?
             .encounters
@@ -351,6 +401,7 @@ impl Campaigns {
                     prep: None,
                     npcs: Vec::new(),
                     world: Vec::new(),
+                    quests: Vec::new(),
                 });
             }
             Change::EditCampaign { id, name, notes } => {
@@ -361,6 +412,66 @@ impl Campaigns {
             Change::DeleteCampaign { id } => {
                 next.campaign(id)?;
                 next.campaigns.retain(|c| c.id != id);
+            }
+            Change::SetQuest {
+                campaign,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    next.quest(campaign, id)?.profile = profile;
+                } else {
+                    let id = next.allocate()?;
+                    next.campaign(campaign)?.quests.push(Quest {
+                        id,
+                        profile,
+                        objectives: Vec::new(),
+                    });
+                }
+            }
+            Change::DeleteQuest { campaign, id } => {
+                let c = next.campaign(campaign)?;
+                let index = c
+                    .quests
+                    .iter()
+                    .position(|q| q.id == id)
+                    .ok_or(Error::Invalid("Unknown quest"))?;
+                c.quests.remove(index);
+            }
+            Change::SetObjective {
+                campaign,
+                quest,
+                id,
+                title,
+                done,
+            } => {
+                if let Some(id) = id {
+                    let objective = next
+                        .quest(campaign, quest)?
+                        .objectives
+                        .iter_mut()
+                        .find(|t| t.id == id)
+                        .ok_or(Error::Invalid("Unknown objective"))?;
+                    *objective = PrepTask { id, title, done };
+                } else {
+                    let id = next.allocate()?;
+                    next.quest(campaign, quest)?
+                        .objectives
+                        .push(PrepTask { id, title, done });
+                }
+            }
+            Change::DeleteObjective {
+                campaign,
+                quest,
+                id,
+            } => {
+                let q = next.quest(campaign, quest)?;
+                let index = q
+                    .objectives
+                    .iter()
+                    .position(|t| t.id == id)
+                    .ok_or(Error::Invalid("Unknown objective"))?;
+                q.objectives.remove(index);
             }
             Change::SetWorldEntry {
                 campaign,
@@ -675,6 +786,27 @@ pub enum Change {
         notes: String,
     },
     DeleteCampaign {
+        id: u32,
+    },
+    SetQuest {
+        campaign: u32,
+        id: Option<u32>,
+        profile: QuestProfile,
+    },
+    DeleteQuest {
+        campaign: u32,
+        id: u32,
+    },
+    SetObjective {
+        campaign: u32,
+        quest: u32,
+        id: Option<u32>,
+        title: String,
+        done: bool,
+    },
+    DeleteObjective {
+        campaign: u32,
+        quest: u32,
         id: u32,
     },
     SetWorldEntry {

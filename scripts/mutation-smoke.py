@@ -2,6 +2,8 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","quest capacity","c.quests.len() > 40","c.quests.len() > 41"),
+ ("campaign.rs","objective capacity","q.objectives.len() > 20","q.objectives.len() > 21"),
  ("campaign.rs","world directory capacity","c.world.len() > 60","c.world.len() > 61"),
  ("campaign.rs","world relationship cleanup","w.profile.related = None;","w.profile.related = Some(id);"),
  ("campaign.rs","NPC location cleanup","n.profile.location_id = None;","n.profile.location_id = Some(id);"),
