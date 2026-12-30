@@ -7,17 +7,17 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.2 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.3 <span id="offline-status" role="status"></span></span></header>
 <main>
-<section class="intro"><div><p class="eyebrow">BEGIN YOUR JOURNEY</p><h1>Make a character.<br/>Tell their story.</h1><p>Build your first-level adventurer and keep their essentials close at hand. Your ledger stays on this device.</p></div><div class="status" role="status" id="status">Loading rules…</div></section>
+<section class="intro"><div><p class="eyebrow">BEGIN YOUR JOURNEY</p><h1>Make a character.<br/>Tell their story.</h1><p>Build your adventurer and keep their essentials close at hand. Your ledger stays on this device.</p></div><div class="status" role="status" id="status">Loading rules…</div></section>
 <section class="card roster" aria-labelledby="roster-title"><h2 id="roster-title"><span>Character collection</span></h2><div class="roster-row"><label>Active character<select id="roster" disabled><option value="">No characters yet</option></select></label><button id="duplicate" disabled>Duplicate character</button><button id="delete" disabled>Delete character</button></div><p class="helper">Create up to 20 adventurers. To make another, edit the builder fields and choose Save as new.</p></section>
 <section class="layout" id="application" inert>
 <div>
 <article class="card"><h2>01 <span>Character builder</span></h2><form id="identity">
 <label>Character name<input id="name" required maxlength="80" value="Mira Thorn"/></label>
-<div class="two"><label>Class<select id="class"><option value="fighter">Fighter</option><option value="rogue">Rogue</option><option value="cleric">Cleric</option><option value="wizard">Wizard</option></select></label><label>Level<input readonly value="1" /></label></div>
+<div class="two"><label>Class<select id="class">{["Barbarian","Bard","Cleric","Druid","Fighter","Monk","Paladin","Ranger","Rogue","Sorcerer","Warlock","Wizard"].map(name=><option value={name.toLowerCase()} selected={name==="Fighter"}>{name}</option>)}</select></label><label>Level<input id="current-level" readonly value="1" /></label></div>
 <div class="two"><label>Ancestry<input id="ancestry" value="Human" required maxlength="80"/></label><label>Background<input id="background" value="Wanderer" required maxlength="80"/></label></div>
-<fieldset><legend>Final ability scores</legend><p class="helper">Enter scores after any ancestry/background adjustments. This preview does not enforce class, equipment or background choices.</p><div class="abilities">{abilities.map((a,i)=><label><span>{a}</span><input class="ability" type="number" min="3" max="20" required value={[15,14,13,12,10,8][i]}/></label>)}</div></fieldset>
+<fieldset><legend>Ability scores</legend><label>Generation method<select id="ability-mode"><option value="manual">Manual final scores</option><option value="standard_array">Standard array (before adjustments)</option><option value="point_buy">Point buy (before adjustments)</option></select></label><button id="standard-scores" type="button">Fill standard array</button> <button id="point-scores" type="button">Start point buy</button><p id="ability-budget" class="helper" aria-live="polite"></p><p class="helper">Enter scores after any ancestry/background adjustments. This preview does not enforce class, equipment or background choices.</p><div class="abilities">{abilities.map((a,i)=><label><span>{a}</span><input class="ability" type="number" min="3" max="20" required value={[15,14,13,12,10,8][i]}/></label>)}</div></fieldset>
 <button class="primary" id="save-character" type="submit">Create character</button><button id="save-new" type="submit" hidden>Save as new</button>
 </form></article>
 <article class="card"><h2>03 <span>Pack & equipment</span></h2><div class="two"><label>Armor<select id="armor">{armors.map(a=><option value={a.toLowerCase().replaceAll(' ','_')}>{a}</option>)}</select></label><label class="check"><input id="shield" type="checkbox"/> Shield equipped</label></div>
@@ -28,7 +28,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div><small>HP</small><b id="hp">—</b><div class="hp-actions"><button id="damage" aria-label="Take one damage">−</button><button id="heal" aria-label="Heal one HP">+</button><button id="restore">Rest</button></div></div>
 <div><small>Armor class</small><b id="ac">—</b></div><div><small>Initiative</small><b id="initiative">—</b></div><div><small>Proficiency</small><b id="proficiency">—</b></div><div><small>Passive perception</small><b id="passive">—</b></div>
 </div>
-<h4>Abilities & saving throws</h4><div class="stats">{abilities.map((a,i)=><div><span>{a}</span><b id={'mod-'+i}>—</b><small>Save <span id={'save-'+i}>—</span></small></div>)}</div>
+<form id="progression-form"><h4>Level & experience</h4><div class="two"><label>Character level<input id="level" type="number" min="1" max="20" value="1" required disabled/></label><label>Experience points<input id="xp" type="number" min="0" max="4294967295" value="0" required disabled/></label></div><p class="helper" id="xp-next">Next level: —</p><button id="progression-save" type="submit" disabled>Update advancement</button><p class="helper">Choose the level manually (XP or milestone advancement). Fixed hit point gains; subclasses, spells and feature choices are upcoming.</p></form><h4>Abilities & saving throws</h4><div class="stats">{abilities.map((a,i)=><div><span>{a}</span><b id={'mod-'+i}>—</b><small>Save <span id={'save-'+i}>—</span></small></div>)}</div>
 <details open><summary>Skills & proficiencies</summary><p class="helper">Select trained skills to apply the proficiency bonus.</p><div class="skills">{skills.map((s,i)=><label><input type="checkbox" class="skill" data-index={i}/><span>{s}</span><b id={'skill-'+i}>—</b></label>)}</div></details>
 </article>
 <article class="card"><h2>04 <span>Dice table</span></h2><form id="dice-form"><div class="three"><label>Dice<select id="sides">{[4,6,8,10,12,20,100].map(n=><option value={n} selected={n===20}>d{n}</option>)}</select></label><label>Count<input id="count" type="number" value="1" min="1" max="20" required/></label><label>Modifier<input id="bonus" type="number" value="0" min="-100" max="100" required/></label></div><label>Roll mode<select id="mode"><option value="normal">Normal</option><option value="advantage">Advantage</option><option value="disadvantage">Disadvantage</option></select></label><button type="submit" class="primary">Roll dice</button></form><output id="roll" aria-live="polite">Ready to roll</output><ol id="history"></ol></article>
@@ -43,12 +43,12 @@ const status=(message:string)=>{$('status').textContent=message};
 const base=import.meta.env.BASE_URL;
 const key='wayfarer:character:v1',collectionKey='wayfarer:collection:v1';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
-type Character={version:number,name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:{name:string,quantity:number}[]};
-type Derived={modifiers:number[],saves:number[],skills:number[],proficiency:number,max_hp:number,ac:number,initiative:number,passive_perception:number};
+type Character={version:number,progression:{level:number,experience:number},name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:{name:string,quantity:number}[]};
+type Derived={modifiers:number[],saves:number[],skills:number[],proficiency:number,max_hp:number,ac:number,initiative:number,passive_perception:number,next_level_xp:number|null,xp_level:number};
 type Sheet={character:Character,derived:Derived};
 type Collection={version:number,next_id:number,active:number|null,characters:{id:number,character:Character}[]};
 type View={collection:Collection,sheet:Sheet|null};
-type Result={kind:'collection',view:View}|{kind:'sheet',sheet:Sheet}|{kind:'roll',roll:{dice:number[],total:number}}|{kind:'error',error:string};
+type Result={kind:'budget',budget:{spent:number,remaining:number}}|{kind:'collection',view:View}|{kind:'sheet',sheet:Sheet}|{kind:'roll',roll:{dice:number[],total:number}}|{kind:'error',error:string};
 let sheet:Sheet|null=null;
 let collection:Collection={version:1,next_id:1,active:null,characters:[]};
 
@@ -57,14 +57,15 @@ function sign(n:number){return n>=0?'+'+n:String(n)}
 function request(command:Record<string,unknown>){const result=execute(command);if(result.kind==='error')throw new Error(result.error);return result}
 function render(next:Sheet,syncIdentity=false){
  sheet=next;const c=next.character,d=next.derived;
- if(syncIdentity){for(const k of ['name','class','ancestry','background'] as const)$(k).value=c[k];document.querySelectorAll<HTMLInputElement>('.ability').forEach((el,i)=>el.value=String(c.scores[i]));}
- $('sheet-name').textContent=c.name;$('sheet-subtitle').textContent='Level 1 · '+c.class[0].toUpperCase()+c.class.slice(1)+' · '+c.ancestry+' · '+c.background;
+ if(syncIdentity){$('ability-mode').value='manual';$('ability-budget').textContent='';for(const k of ['name','class','ancestry','background'] as const)$(k).value=c[k];document.querySelectorAll<HTMLInputElement>('.ability').forEach((el,i)=>el.value=String(c.scores[i]));}
+ $('sheet-name').textContent=c.name;$('sheet-subtitle').textContent='Level '+c.progression.level+' · '+c.class[0].toUpperCase()+c.class.slice(1)+' · '+c.ancestry+' · '+c.background;
+ $('current-level').value=String(c.progression.level);$('level').value=String(c.progression.level);$('xp').value=String(c.progression.experience);$('xp-next').textContent=d.next_level_xp===null?'Maximum level reached':'Next level: '+d.next_level_xp.toLocaleString()+' XP · XP-supported level '+d.xp_level;
  $('hp').textContent=c.hp+' / '+d.max_hp;$('ac').textContent=String(d.ac);$('initiative').textContent=sign(d.initiative);$('proficiency').textContent=sign(d.proficiency);$('passive').textContent=String(d.passive_perception);
  d.modifiers.forEach((n,i)=>{$('mod-'+i).textContent=sign(n);$('save-'+i).textContent=sign(d.saves[i])});
  document.querySelectorAll<HTMLInputElement>('.skill').forEach((el,i)=>{el.checked=c.proficient[i];$('skill-'+i).textContent=sign(d.skills[i]);});
  $('armor').value=c.armor;$('shield').checked=c.shield;$('save-character').textContent='Update character';$('export').disabled=false;
  $('inventory').replaceChildren();c.inventory.forEach((item,index)=>{const li=document.createElement('li'),span=document.createElement('span'),remove=document.createElement('button');span.textContent=item.name+' × '+item.quantity;remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+item.name);remove.addEventListener('click',()=>mutate({action:'remove_item',index}));li.append(span,remove);$('inventory').append(li)});
- for(const id of ['armor','shield','damage','heal','restore','item','quantity'])$(id).disabled=false;
+ for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save'])$(id).disabled=false;
  document.querySelectorAll<HTMLInputElement>('.skill, #item-form button').forEach(el=>el.disabled=false);
 }
 function collectionRequest(change:Record<string,unknown>,source=collection):View{
@@ -77,12 +78,12 @@ function renderCollection(view:View,sync=true){
  roster.value=collection.active===null?'':String(collection.active);roster.disabled=collection.active===null;
  $('duplicate').disabled=collection.active===null||collection.characters.length>=20;$('delete').disabled=collection.active===null;$('export-collection').disabled=false;$('save-new').hidden=collection.active===null;
  if(view.sheet){render(view.sheet,sync);return;}
- sheet=null;$('sheet-name').textContent='Your adventurer';$('sheet-subtitle').textContent='';$('save-character').textContent='Create character';$('export').disabled=true;
+ sheet=null;$('sheet-name').textContent='Your adventurer';$('sheet-subtitle').textContent='';$('current-level').value='1';$('level').value='1';$('xp').value='0';$('xp-next').textContent='Next level: —';$('save-character').textContent='Create character';$('export').disabled=true;
  for(const id of ['hp','ac','initiative','proficiency','passive'])$(id).textContent='—';
  for(let i=0;i<6;i++){$('mod-'+i).textContent='—';$('save-'+i).textContent='—'}
  for(let i=0;i<18;i++)$('skill-'+i).textContent='—';
  $('armor').value='none';$('shield').checked=false;$('inventory').replaceChildren();
- for(const id of ['armor','shield','damage','heal','restore','item','quantity'])$(id).disabled=true;
+ for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save'])$(id).disabled=true;
  document.querySelectorAll<HTMLInputElement>('.skill, #item-form button').forEach(el=>{el.disabled=true;if(el.type==='checkbox')el.checked=false;});
 }
 function store(view:View,sync=true){
@@ -98,7 +99,7 @@ async function init(){
   const response=await fetch(base+enginePath);if(!response.ok)throw new Error('Rules engine unavailable');
   const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());const ex=instance.exports as unknown as {memory:WebAssembly.Memory,wl_input:(n:number)=>number,wl_execute:()=>number,wl_output_len:()=>number};
   execute=(cmd)=>{const bytes=encoder.encode(JSON.stringify(cmd));const ptr=ex.wl_input(bytes.length);if(!ptr)throw new Error('Document too large');new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);const out=ex.wl_execute();return JSON.parse(decoder.decode(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())))};
-  for(const id of ['armor','shield','damage','heal','restore','item','quantity'])$(id).disabled=true;
+  for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save'])$(id).disabled=true;
   document.querySelectorAll<HTMLInputElement>('.skill, #item-form button').forEach(el=>el.disabled=true);
   $('application').removeAttribute('inert');status('Ready · create your character');
   $('import-collection').disabled=false;
@@ -111,14 +112,22 @@ async function init(){
   }
  }catch(e){status(e instanceof Error?e.message:'Rules engine unavailable')}
 }
-$('identity').addEventListener('submit',e=>{e.preventDefault();const data={name:$('name').value,class:$('class').value,ancestry:$('ancestry').value,background:$('background').value,scores:Array.from(document.querySelectorAll<HTMLInputElement>('.ability'),el=>Number(el.value))};const add=(e as SubmitEvent).submitter?.id==='save-new';apply(sheet&&!add?{action:'update',character:sheet.character,...data}:{action:'create',...data},true,add)});
+$('identity').addEventListener('submit',e=>{e.preventDefault();if(!checkBudget())return;const data={name:$('name').value,class:$('class').value,ancestry:$('ancestry').value,background:$('background').value,scores:Array.from(document.querySelectorAll<HTMLInputElement>('.ability'),el=>Number(el.value))};const add=(e as SubmitEvent).submitter?.id==='save-new';apply(sheet&&!add?{action:'update',character:sheet.character,...data}:{action:'create',...data},true,add)});
 function changeCollection(change:Record<string,unknown>){try{store(collectionRequest(change))}catch(e){status(e instanceof Error?e.message:'Collection update failed')}}
 $('roster').addEventListener('change',()=>changeCollection({operation:'select',id:Number($('roster').value)}));
 $('duplicate').addEventListener('click',()=>{if(sheet&&collection.active!==null)changeCollection({operation:'duplicate',id:collection.active,name:Array.from(sheet.character.name).slice(0,73).join('')+' (copy)'})});
 $('delete').addEventListener('click',()=>{if(sheet&&collection.active!==null&&confirm('Delete '+sheet.character.name+' from this device? Export a backup first if needed.'))changeCollection({operation:'delete',id:collection.active})});
 $('export-collection').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(collection,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='wayfarer-collection.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup?'))store(view)}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
-$('damage').addEventListener('click',()=>mutate({action:'hp',delta:-1}));$('heal').addEventListener('click',()=>mutate({action:'hp',delta:1}));$('restore').addEventListener('click',()=>mutate({action:'hp',delta:100}));
+$('damage').addEventListener('click',()=>mutate({action:'hp',delta:-1}));$('heal').addEventListener('click',()=>mutate({action:'hp',delta:1}));$('restore').addEventListener('click',()=>mutate({action:'hp',delta:32767}));
+$('progression-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'progression',progression:{level:Number($('level').value),experience:Number($('xp').value)}})});
+function readScores(){return Array.from(document.querySelectorAll<HTMLInputElement>('.ability'),el=>Number(el.value))}
+function checkBudget(){const mode=$('ability-mode').value;if(mode==='manual'){$('ability-budget').textContent='';return true;}try{const r=request({action:'ability_budget',mode,scores:readScores()});if(r.kind!=='budget')return false;$('ability-budget').textContent=mode==='point_buy'?r.budget.remaining+' points remaining (of 27)':'Valid standard array';return true;}catch(e){$('ability-budget').textContent=e instanceof Error?e.message:'Invalid ability scores';return false}}
+function fillScores(scores:number[],mode:string){$('ability-mode').value=mode;document.querySelectorAll<HTMLInputElement>('.ability').forEach((el,i)=>el.value=String(scores[i]));checkBudget()}
+$('standard-scores').addEventListener('click',()=>fillScores([15,14,13,12,10,8],'standard_array'));
+$('point-scores').addEventListener('click',()=>fillScores([8,8,8,8,8,8],'point_buy'));
+$('ability-mode').addEventListener('change',checkBudget);
+document.querySelectorAll<HTMLInputElement>('.ability').forEach(el=>el.addEventListener('input',checkBudget));
 for(const id of ['armor','shield'])$(id).addEventListener('change',()=>mutate({action:'equipment',armor:$('armor').value,shield:$('shield').checked}));
 document.querySelectorAll<HTMLInputElement>('.skill').forEach(el=>el.addEventListener('change',()=>mutate({action:'skill',index:Number(el.dataset.index),enabled:el.checked})));
 $('item-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'add_item',item:{name:$('item').value,quantity:Number($('quantity').value)}});});

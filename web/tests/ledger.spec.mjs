@@ -53,3 +53,25 @@ test('collection backup restore and invalid backup is atomic',async({page})=>{
  backup.characters[1].id=backup.characters[0].id;
  await page.locator('#import-collection').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});await expect(page.locator('#status')).toContainText('duplicate');await expect(page.locator('#roster option')).toHaveCount(2);
 });
+test('all twelve classes, level and XP progression, max HP rest and reload',async({page})=>{
+ await create(page);await expect(page.locator('#class option')).toHaveCount(12);await page.locator('#class').selectOption('barbarian');await page.getByRole('button',{name:'Update character'}).click();
+ await page.locator('#level').fill('20');await page.locator('#xp').fill('355000');await page.getByRole('button',{name:'Update advancement'}).click();
+ await expect(page.locator('#proficiency')).toHaveText('+6');await expect(page.locator('#save-0')).toHaveText('+8');await expect(page.locator('#xp-next')).toHaveText('Maximum level reached');
+ await page.getByRole('button',{name:'Rest',exact:true}).click();await expect(page.locator('#hp')).toHaveText('165 / 165');
+ await page.reload();await expect(page.locator('#sheet-subtitle')).toContainText('Level 20');await expect(page.locator('#hp')).toHaveText('165 / 165');await expect(page.locator('#xp')).toHaveValue('355000');
+ await page.locator('#level').fill('1');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#hp')).toHaveText('13 / 13');
+});
+test('generation mode validates standard array and point buy before saving',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.getByRole('button',{name:'Fill standard array'}).click();await expect(page.locator('#ability-budget')).toHaveText('Valid standard array');
+ await page.locator('.ability').nth(0).fill('16');await expect(page.locator('#ability-budget')).toContainText('exactly once');await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Your adventurer');
+ await page.getByRole('button',{name:'Start point buy'}).click();await expect(page.locator('#ability-budget')).toHaveText('27 points remaining (of 27)');
+ for(let i=0;i<3;i++)await page.locator('.ability').nth(i).fill('15');await expect(page.locator('#ability-budget')).toHaveText('0 points remaining (of 27)');await page.locator('.ability').nth(3).fill('15');await expect(page.locator('#ability-budget')).toContainText('exceeds 27 points');
+ await page.locator('.ability').nth(3).fill('8');await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#hp')).toHaveText('12 / 12');
+});
+test('v0.2 collection migrates optional level without altering IDs or HP',async({page})=>{
+ const old={version:1,name:'V2 hero',class:'fighter',ancestry:'Human',background:'Wanderer',scores:[15,14,13,12,10,8],proficient:Array(18).fill(false),armor:'none',shield:false,hp:4,inventory:[]};
+ const collection={version:1,next_id:9,active:8,characters:[{id:8,character:old}]};
+ await page.addInitScript(doc=>{if(!localStorage.getItem('wayfarer:collection:v1'))localStorage.setItem('wayfarer:collection:v1',JSON.stringify(doc))},collection);
+ await page.goto('./');await expect(page.locator('#sheet-name')).toHaveText('V2 hero');await expect(page.locator('#hp')).toHaveText('4 / 11');await expect(page.locator('#level')).toHaveValue('1');await expect(page.locator('#roster')).toHaveValue('8');
+});

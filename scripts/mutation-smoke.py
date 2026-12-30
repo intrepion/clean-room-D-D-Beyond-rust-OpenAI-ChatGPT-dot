@@ -9,6 +9,9 @@ mutations=[
  ("collection.rs","duplicate IDs","!seen.insert(e.id)","{seen.insert(e.id); false}"),
  ("collection.rs","active character deletion","if self.active == Some(id)","if self.active != Some(id)"),
  ("collection.rs","capacity","self.characters.len() >= MAX_CHARACTERS","self.characters.len() > MAX_CHARACTERS"),
+ ("progression.rs","proficiency tiers","/ 4","/ 5"),
+ ("progression.rs","fixed health gain","die / 2 + 1 + con","die / 2 + con"),
+ ("progression.rs","point budget","spent > 27","spent > 28"),
 ]
 with tempfile.TemporaryDirectory(prefix="wayfarer-mutations-") as tmp:
     copy=pathlib.Path(tmp)
