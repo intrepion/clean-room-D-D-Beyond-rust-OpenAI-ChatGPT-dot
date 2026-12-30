@@ -1284,3 +1284,154 @@ fn participant_xp_is_optional_validated_and_copied() {
             .is_err()
     );
 }
+
+#[test]
+fn previous_turn_respects_ties_and_round_boundaries() {
+    let mut c = setup();
+    let previous = json!({"operation":"previous","campaign":1,"encounter":2});
+    let next = json!({"operation":"next","campaign":1,"encounter":2});
+    let start = json!({"operation":"start","campaign":1,"encounter":2});
+    let state = |c: &Campaigns| {
+        let encounter = &c.campaigns[0].encounters[0];
+        (encounter.round, encounter.turn)
+    };
+    reject(&mut c, previous.clone());
+    apply(&mut c, participant("First tie", 10));
+    apply(&mut c, participant("Second tie", 10));
+    apply(&mut c, participant("Fast", 20));
+    apply(&mut c, start);
+    assert_eq!(state(&c), (1, Some(5)));
+    reject(&mut c, previous.clone());
+    apply(&mut c, next.clone());
+    assert_eq!(state(&c), (1, Some(3)));
+    apply(&mut c, next.clone());
+    assert_eq!(state(&c), (1, Some(4)));
+    apply(&mut c, next.clone());
+    assert_eq!(state(&c), (2, Some(5)));
+    for wanted in [(1, Some(4)), (1, Some(3)), (1, Some(5))] {
+        apply(&mut c, previous.clone());
+        assert_eq!(state(&c), wanted);
+    }
+    reject(&mut c, previous.clone());
+    for id in [3, 4] {
+        apply(
+            &mut c,
+            json!({"operation":"remove_participant","campaign":1,"encounter":2,"id":id}),
+        );
+    }
+    apply(&mut c, next);
+    assert_eq!(state(&c), (2, Some(5)));
+    apply(&mut c, previous);
+    assert_eq!(state(&c), (1, Some(5)));
+}
+
+#[test]
+fn undo_last_combat_edit_is_durable_isolated_and_exact() {
+    let mut c = setup();
+    let undo = json!({"operation":"undo_combat_edit","campaign":1,"encounter":2});
+    reject(&mut c, undo.clone());
+    apply(&mut c, participant("First", 10));
+    apply(&mut c, participant("Second", 9));
+    let hp =
+        |id, delta| json!({"operation":"health","campaign":1,"encounter":2,"id":id,"delta":delta});
+    let initiative = |id, value| json!({"operation":"initiative","campaign":1,"encounter":2,"id":id,"initiative":value});
+    let e = |c: &Campaigns| c.campaigns[0].encounters[0].clone();
+    let no_undo = serde_json::to_value(&c).unwrap();
+    assert!(
+        no_undo
+            .pointer("/campaigns/0/encounters/0/undo_edit")
+            .is_none()
+    );
+    apply(&mut c, hp(3, -999));
+    let damaged = e(&c);
+    assert_eq!(damaged.participants[0].hp, 0);
+    assert_eq!(damaged.undo_edit.as_ref().unwrap().hp, 8);
+    apply(&mut c, hp(3, -1));
+    assert_eq!(e(&c), damaged);
+    for edit in [
+        json!({"id":0,"hp":8,"initiative":10}),
+        json!({"id":3,"hp":11,"initiative":10}),
+        json!({"id":3,"hp":8,"initiative":101}),
+    ] {
+        let mut bad = serde_json::to_value(&c).unwrap();
+        bad["campaigns"][0]["encounters"][0]["undo_edit"] = edit;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    apply(
+        &mut c,
+        json!({"operation":"edit_campaign","id":1,"name":"Changed","notes":"Keep this"}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_encounter","campaign":1,"name":"Other"}),
+    );
+    let other = c.campaigns[0].encounters[1].clone();
+    reject(
+        &mut c,
+        json!({"operation":"undo_combat_edit","campaign":1,"encounter":other.id}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"next","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"set_xp","campaign":1,"encounter":2,"id":3,"xp":50}),
+    );
+    c = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    apply(&mut c, undo.clone());
+    assert_eq!(e(&c).participants[0].hp, 8);
+    assert_eq!(e(&c).participants[0].xp, Some(50));
+    assert_eq!(e(&c).turn, Some(4));
+    assert_eq!(c.campaigns[0].notes, "Keep this");
+    assert_eq!(c.campaigns[0].encounters[1], other);
+    reject(&mut c, undo.clone());
+    apply(&mut c, hp(3, 2));
+    apply(&mut c, initiative(4, 30));
+    apply(&mut c, initiative(4, 30));
+    assert_eq!(e(&c).participants[0].id, 4);
+    apply(&mut c, undo.clone());
+    assert_eq!(e(&c).participants[0].id, 3);
+    assert_eq!(e(&c).participants[0].hp, 10);
+    assert_eq!(e(&c).participants[1].initiative, 9);
+    assert_eq!(e(&c).turn, Some(4));
+    reject(&mut c, undo.clone());
+    apply(&mut c, hp(3, -5));
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    );
+    assert!(c.campaigns[0].templates[0].undo_edit.is_none());
+    let mut bad = serde_json::to_value(&c).unwrap();
+    let p_id = c.campaigns[0].templates[0].participants[0].id;
+    bad["campaigns"][0]["templates"][0]["undo_edit"] = json!({"id":p_id,"hp":8,"initiative":10});
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(&mut c, participant("Third", 0));
+    reject(&mut c, undo.clone());
+    apply(&mut c, hp(3, 1));
+    apply(
+        &mut c,
+        json!({"operation":"remove_participant","campaign":1,"encounter":2,"id":4}),
+    );
+    reject(&mut c, undo.clone());
+    apply(&mut c, hp(3, -1));
+    apply(
+        &mut c,
+        json!({"operation":"reset_encounter","campaign":1,"encounter":2}),
+    );
+    reject(&mut c, undo);
+}

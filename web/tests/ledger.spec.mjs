@@ -373,3 +373,37 @@ test('encounter XP budget uses mixed party levels and never hides unknown hostil
   await expect(xp).toHaveValue('300');await xp.fill('');await xp.press('Tab');await expect(page.locator('#budget-result')).toContainText('Incomplete: 1 participant(s) lack XP');
  }finally{await context.setOffline(false)}
 });
+
+test('DM console reverses initiative and one exact combat edit without affecting other encounters',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ const undo=page.getByRole('button',{name:'Undo last combat edit'}),prev=page.getByRole('button',{name:'Previous turn'}),next=page.getByRole('button',{name:'Next turn'}),start=page.getByRole('button',{name:'Start / reset initiative'});
+ await expect(prev).toBeDisabled();await expect(undo).toBeDisabled();
+ for(const name of ['First','Second']){
+  await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill('10');await page.getByRole('button',{name:'Add participant'}).click();
+ }
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await start.click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: First');await expect(prev).toBeDisabled();
+ await expect(page.locator('#encounter-up-next')).toHaveText('Up next: Second');
+ await next.click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Second');await expect(page.locator('#encounter-up-next')).toHaveText('Up next: First (next round)');
+ await next.click();await expect(page.locator('#encounter-round')).toHaveText('Round 2 · Turn: First');
+ await prev.click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Second');
+ page.once('dialog',d=>d.dismiss());await start.click();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Second');
+ await page.getByRole('spinbutton',{name:'HP adjustment for Second'}).fill('999');await page.getByRole('button',{name:'Damage Second'}).click();
+ await expect(page.locator('#encounter-roster .current-turn')).toContainText('0 / 10 HP');await expect(page.locator('#encounter-undo-detail')).toContainText('Restore Second to 10 HP');
+ await page.locator('#campaign-notes').fill('These notes must survive undo.');await page.getByRole('button',{name:'Save campaign notes'}).click();
+ await page.locator('#encounter-name').fill('Other');await page.getByRole('button',{name:'Create encounter'}).click();await expect(undo).toBeDisabled();
+ await page.locator('#encounter-select').selectOption({label:'Bridge'});await expect(undo).toBeEnabled();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Second');
+  await undo.click();await expect(page.locator('#encounter-roster .current-turn')).toContainText('10 / 10 HP');await expect(undo).toBeDisabled();
+  await expect(page.locator('#campaign-notes')).toHaveValue('These notes must survive undo.');
+  const init=page.getByRole('spinbutton',{name:'Initiative for Second'});await init.fill('30');await init.press('Tab');
+  await expect(page.locator('#encounter-roster .encounter-row').first()).toContainText('Second');
+  await undo.click();await expect(page.locator('#encounter-roster .encounter-row').first()).toContainText('First');await expect(page.locator('#encounter-round')).toHaveText('Round 1 · Turn: Second');
+  await prev.click();await expect(prev).toBeDisabled();
+  await page.locator('#encounter-select').selectOption({label:'Other'});await expect(page.locator('#encounter-roster')).toBeEmpty();await expect(undo).toBeDisabled();
+ }finally{await context.setOffline(false)}
+});

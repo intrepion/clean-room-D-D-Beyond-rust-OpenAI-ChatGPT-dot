@@ -197,6 +197,24 @@ pub struct Encounter {
     pub round: u32,
     pub turn: Option<u32>,
     pub participants: Vec<Participant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo_edit: Option<CombatUndo>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CombatUndo {
+    pub id: u32,
+    pub hp: u16,
+    pub initiative: i16,
+}
+impl From<&Participant> for CombatUndo {
+    fn from(p: &Participant) -> Self {
+        Self {
+            id: p.id,
+            hp: p.hp,
+            initiative: p.initiative,
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -230,6 +248,56 @@ impl Encounter {
                 self.participants.first().map(|p| p.id)
             }
         }
+    }
+    fn previous(&mut self) -> Result<(), Error> {
+        let i = self
+            .participants
+            .iter()
+            .position(|p| Some(p.id) == self.turn)
+            .ok_or(Error::Invalid("Start encounter first"))?;
+        let previous = if i != 0 {
+            i - 1
+        } else {
+            if self.round == 1 {
+                return Err(Error::Invalid("Already at first turn"));
+            }
+            self.round -= 1;
+            self.participants.len() - 1
+        };
+        self.turn = Some(self.participants[previous].id);
+        Ok(())
+    }
+    fn edit_participant(
+        &mut self,
+        id: u32,
+        apply: impl FnOnce(&mut Participant),
+    ) -> Result<(), Error> {
+        let p = self
+            .participants
+            .iter_mut()
+            .find(|p| p.id == id)
+            .ok_or(Error::Invalid("Unknown participant"))?;
+        let before = CombatUndo::from(&*p);
+        apply(p);
+        if before != CombatUndo::from(&*p) {
+            self.undo_edit = Some(before);
+        }
+        Ok(())
+    }
+    fn undo_combat_edit(&mut self) -> Result<(), Error> {
+        let undo = self
+            .undo_edit
+            .take()
+            .ok_or(Error::Invalid("No combat edit to undo"))?;
+        let p = self
+            .participants
+            .iter_mut()
+            .find(|p| p.id == undo.id)
+            .ok_or(Error::Invalid("Unknown participant"))?;
+        p.hp = undo.hp;
+        p.initiative = undo.initiative;
+        self.sort();
+        Ok(())
     }
 }
 impl Campaigns {
@@ -370,6 +438,7 @@ impl Campaigns {
                 || c.templates.iter().any(|e| {
                     e.round != 1
                         || e.turn.is_some()
+                        || e.undo_edit.is_some()
                         || e.participants.iter().any(|p| p.hp != p.max_hp)
                 })
             {
@@ -380,6 +449,13 @@ impl Campaigns {
                     || !crate::text_ok(&e.name, 80)
                     || e.participants.len() > 30
                     || e.round == 0
+                    || e.undo_edit.is_some_and(|undo| {
+                        !(-100..=100).contains(&undo.initiative)
+                            || !e
+                                .participants
+                                .iter()
+                                .any(|p| p.id == undo.id && undo.hp <= p.max_hp)
+                    })
                     || e.turn
                         .is_some_and(|t| !e.participants.iter().any(|p| p.id == t))
                     || e.participants
@@ -444,9 +520,13 @@ impl Campaigns {
         }
         for e in c.encounters.iter_mut().chain(&mut c.templates) {
             assign(&mut e.id)?;
+            // Allocate in insertion order, not current initiative order, so a
+            // future initiative tie (including an undo) keeps its original order.
+            e.participants.sort_by_key(|p| p.id);
             for p in &mut e.participants {
                 assign(&mut p.id)?;
             }
+            e.sort();
         }
         for s in &mut c.sessions {
             assign(&mut s.id)?;
@@ -467,6 +547,9 @@ impl Campaigns {
         }
         for e in &mut c.encounters {
             remap(&mut e.turn);
+            if let Some(undo) = &mut e.undo_edit {
+                undo.id = ids[&undo.id];
+            }
         }
         for s in &mut c.sessions {
             for e in &mut s.events {
@@ -839,6 +922,7 @@ impl Campaigns {
                     round: 1,
                     turn: None,
                     participants: source.participants,
+                    undo_edit: None,
                 };
                 for p in &mut copy.participants {
                     p.id = next.allocate()?;
@@ -867,6 +951,7 @@ impl Campaigns {
                 let e = next.encounter(campaign, encounter)?;
                 e.round = 1;
                 e.turn = None;
+                e.undo_edit = None;
                 for p in &mut e.participants {
                     p.hp = p.max_hp;
                 }
@@ -879,6 +964,7 @@ impl Campaigns {
                     round: 1,
                     turn: None,
                     participants: Vec::new(),
+                    undo_edit: None,
                 });
             }
             Change::DeleteEncounter { campaign, id } => {
@@ -904,6 +990,7 @@ impl Campaigns {
             } => {
                 let id = next.allocate()?;
                 let e = next.encounter(campaign, encounter)?;
+                e.undo_edit = None;
                 e.participants.push(Participant {
                     id,
                     name,
@@ -936,11 +1023,7 @@ impl Campaigns {
                 initiative,
             } => {
                 let e = next.encounter(campaign, encounter)?;
-                e.participants
-                    .iter_mut()
-                    .find(|p| p.id == id)
-                    .ok_or(Error::Invalid("Unknown participant"))?
-                    .initiative = initiative;
+                e.edit_participant(id, |p| p.initiative = initiative)?;
                 e.sort();
             }
             Change::Health {
@@ -950,12 +1033,10 @@ impl Campaigns {
                 delta,
             } => {
                 let e = next.encounter(campaign, encounter)?;
-                let p = e
-                    .participants
-                    .iter_mut()
-                    .find(|p| p.id == id)
-                    .ok_or(Error::Invalid("Unknown participant"))?;
-                p.hp = (i32::from(p.hp) + i32::from(delta)).clamp(0, i32::from(p.max_hp)) as u16;
+                e.edit_participant(id, |p| {
+                    p.hp =
+                        (i32::from(p.hp) + i32::from(delta)).clamp(0, i32::from(p.max_hp)) as u16;
+                })?;
             }
             Change::RemoveParticipant {
                 campaign,
@@ -975,6 +1056,7 @@ impl Campaigns {
                         e.advance();
                     }
                 }
+                e.undo_edit = None;
                 e.participants.remove(i);
             }
             Change::Start {
@@ -989,6 +1071,18 @@ impl Campaigns {
                         .ok_or(Error::Invalid("Add participants before starting"))?
                         .id,
                 );
+            }
+            Change::Previous {
+                campaign,
+                encounter,
+            } => {
+                next.encounter(campaign, encounter)?.previous()?;
+            }
+            Change::UndoCombatEdit {
+                campaign,
+                encounter,
+            } => {
+                next.encounter(campaign, encounter)?.undo_combat_edit()?;
             }
             Change::Next {
                 campaign,
@@ -1173,6 +1267,14 @@ pub enum Change {
         id: u32,
     },
     Start {
+        campaign: u32,
+        encounter: u32,
+    },
+    Previous {
+        campaign: u32,
+        encounter: u32,
+    },
+    UndoCombatEdit {
         campaign: u32,
         encounter: u32,
     },

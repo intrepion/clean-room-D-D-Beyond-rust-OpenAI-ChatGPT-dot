@@ -449,6 +449,7 @@ fn maximum_collection_payload_fits_protocol() {
                     name: "🧭".repeat(80),
                     round: 1,
                     turn: None,
+                    undo_edit: None,
                     participants: (0..30)
                         .map(|_| Participant {
                             id: next_id(),

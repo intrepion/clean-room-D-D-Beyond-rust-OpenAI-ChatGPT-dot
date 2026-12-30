@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","previous turn wraps to prior round","self.round -= 1;","self.round += 1;"),
+ ("campaign.rs","undo restores exact HP","p.hp = undo.hp;","p.hp = 0;"),
+ ("campaign.rs","campaign import preserves insertion ties","e.participants.sort_by_key(|p| p.id);","e.participants.sort_by_key(|p| std::cmp::Reverse(p.id));"),
  ("campaign.rs","encounter mixed-level XP sums","*total += amount;","*total = amount;"),
  ("campaign.rs","unknown XP never gives a complete estimate","if unknown > 0 {","if unknown > 1 {"),
  ("campaign.rs","encounter high budget boundary","known_xp <= targets[2]","known_xp < targets[2]"),

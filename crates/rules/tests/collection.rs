@@ -162,16 +162,15 @@ fn command_and_json_backup() {
     assert_eq!(restored, c);
 }
 
+fn command(c: Collection, change: Value) -> Collection {
+    c.apply(Change::Campaign {
+        change: serde_json::from_value::<wayfarer_rules::campaign::Change>(change).unwrap(),
+    })
+    .unwrap()
+    .collection
+}
 #[test]
 fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
-    use wayfarer_rules::campaign::Change as CC;
-    fn command(c: Collection, change: Value) -> Collection {
-        c.apply(Change::Campaign {
-            change: serde_json::from_value::<CC>(change).unwrap(),
-        })
-        .unwrap()
-        .collection
-    }
     let mut source = add(add(Collection::default(), "Mira"), "Absent");
     source = command(
         source,
@@ -233,6 +232,12 @@ fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
         source,
         json!({"operation":"start","campaign":1,"encounter":enc}),
     );
+    let participant_id = source.campaigns.campaigns[0].encounters[0].participants[0].id;
+    source = command(
+        source,
+        json!({"operation":"health","campaign":1,"encounter":enc,"id":participant_id,"delta":-3}),
+    );
+
     source = command(
         source,
         json!({"operation":"add_session","campaign":1,"date":"2026-12-29","title":"Bridge","notes":"Recap"}),
@@ -302,6 +307,12 @@ fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
         imported.encounters[0].turn,
         Some(imported.encounters[0].participants[0].id)
     );
+    assert_eq!(
+        imported.encounters[0].undo_edit.unwrap().id,
+        imported.encounters[0].participants[0].id
+    );
+    assert_eq!(imported.encounters[0].undo_edit.unwrap().hp, 7);
+    assert_eq!(imported.encounters[0].participants[0].hp, 4);
     assert!(imported.quests[0].objectives[0].done);
     assert_ne!(
         imported.templates[0].id,
@@ -320,6 +331,20 @@ fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
         .unwrap()
         .collection;
     assert_ne!(empty.active, None);
+    let mut legacy = source.clone();
+    legacy.campaigns.campaigns[0].encounters[0].undo_edit = None;
+    let imported_legacy = Collection::default()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(legacy),
+        })
+        .unwrap()
+        .collection;
+    assert!(
+        imported_legacy.campaigns.campaigns[0].encounters[0]
+            .undo_edit
+            .is_none()
+    );
+
     let mut malformed = source.clone();
     malformed.campaigns.campaigns[0].party[0].character_id = Some(999);
     assert!(
@@ -418,4 +443,45 @@ fn campaign_bundle_remaps_nested_links_and_missing_character_ids() {
             })
             .is_err()
     );
+}
+
+#[test]
+fn campaign_import_preserves_insertion_tie_order_after_undo() {
+    let mut source = command(
+        Collection::default(),
+        json!({"operation":"add_campaign","name":"Bridge"}),
+    );
+    source = command(
+        source,
+        json!({"operation":"add_encounter","campaign":1,"name":"Fight"}),
+    );
+    for name in ["First", "Second"] {
+        source = command(
+            source,
+            json!({"operation":"add_participant","campaign":1,"encounter":2,"name":name,"ac":10,"max_hp":10,"hp":10,"initiative":10,"source":"Manual"}),
+        );
+    }
+    source = command(
+        source,
+        json!({"operation":"initiative","campaign":1,"encounter":2,"id":4,"initiative":20}),
+    );
+    let mut target = source
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(source.clone()),
+        })
+        .unwrap()
+        .collection;
+    let c = &target.campaigns.campaigns[1];
+    let (campaign, encounter) = (c.id, c.encounters[0].id);
+    assert_eq!(c.encounters[0].participants[0].name, "Second");
+    target = command(
+        target,
+        json!({"operation":"undo_combat_edit","campaign":campaign,"encounter":encounter}),
+    );
+    assert_eq!(
+        target.campaigns.campaigns[1].encounters[0].participants[0].name,
+        "First"
+    );
+    assert_eq!(target.campaigns.campaigns[0], source.campaigns.campaigns[0]);
 }
