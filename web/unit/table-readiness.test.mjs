@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {tableReadiness} from '../src/lib/table-readiness.mjs';
+import {tableReadiness,tableReadinessTarget} from '../src/lib/table-readiness.mjs';
 const minimal={id:1,name:'Original',encounters:[]};
 const collection=c=>({characters:[{id:1,character:{name:'Twin'}},{id:2,character:{name:'Twin'}}],campaigns:{campaigns:[c]}});
 const row=(view,step)=>view.rows.find(r=>r.step===step);
@@ -37,4 +37,22 @@ test('successful linked roster, completed prep, completed encounter and each opt
  assert.equal(row(recap,'handoff').state,'ready');assert.match(row(recap,'handoff').detail,/No public brief · Recap ready · 0 shared/);
  const handout=tableReadiness(collection(c),1,2,1);assert.equal(row(handout,'handoff').state,'ready');assert.match(row(handout,'handoff').detail,/No public recap · 1 shared/);
  const brief=tableReadiness(collection({...c,prep:{brief:'Public',tasks:[]}}),1,null,null);assert.equal(row(brief,'handoff').state,'ready');
+});
+test('readiness navigation uses current exact IDs and never guesses from duplicate labels',()=>{
+ const c={id:3,name:'Same',party:[{id:5,name:'Twin',character_id:99},{id:6,name:'Twin',character_id:1}],prep:{tasks:[{id:8,done:true},{id:9,done:false}]},sessions:[{id:10,title:'Same'},{id:11,title:'Same'}],encounters:[{id:12,name:'Same',participants:[]},{id:13,name:'Same',participants:[{}]}]};
+ const scope=collection(c),live=tableReadiness(scope,3,11,13);
+ assert.equal(live.missingPartyId,5);assert.equal(live.openTaskId,9);assert.equal(live.sessionId,11);assert.equal(live.encounterId,13);
+ assert.deepEqual(tableReadinessTarget(live,live,'party'),{id:'party-list',memberId:5});
+ assert.deepEqual(tableReadinessTarget(live,live,'prep'),{id:'prep-tasks',taskId:9});
+ assert.deepEqual(tableReadinessTarget(live,live,'session'),{id:'planner-session'});
+ assert.deepEqual(tableReadinessTarget(live,live,'encounter'),{id:'encounter-select'});
+ assert.deepEqual(tableReadinessTarget(live,live,'handoff'),{id:'handout-session',sessionId:11});
+ for(const other of [null,{...live,id:4},{...live,sessionId:10},{...live,encounterId:12},{...live,missingPartyId:6},{...live,openTaskId:8}])assert.equal(tableReadinessTarget(live,other,'party'),null);
+ assert.equal(tableReadinessTarget(null,live,'party'),null);assert.equal(tableReadinessTarget(live,live,'unknown'),null);
+ const empty=tableReadiness(collection(minimal),1,null,null);
+ assert.deepEqual(tableReadinessTarget(empty,empty,'party'),{id:'party-character',fallback:'party-custom-name'});
+ assert.deepEqual(tableReadinessTarget(empty,empty,'prep'),{id:'prep-task-title'});
+ assert.deepEqual(tableReadinessTarget(empty,empty,'session'),{id:'session-title'});
+ assert.deepEqual(tableReadinessTarget(empty,empty,'encounter'),{id:'encounter-name'});
+ assert.deepEqual(tableReadinessTarget(empty,empty,'handoff'),{id:'prep-brief'});
 });

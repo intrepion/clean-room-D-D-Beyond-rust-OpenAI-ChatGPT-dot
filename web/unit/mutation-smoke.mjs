@@ -5,6 +5,12 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const groups=[['table-readiness',[
+ ['table navigation exact live scope','JSON.stringify(review)!==JSON.stringify(live)','false'],
+ ['table navigation missing roster identity','missingRows[0]?.id??null','null'],
+ ['table navigation open task identity','tasks.find(t=>!t.done)?.id??null','null'],
+ ['table navigation actual selected session','sessionId:s?.id??null','sessionId:null'],
+ ['table navigation actual selected encounter','encounterId:e?.id??null','encounterId:null'],
+
  ['table readiness exact campaign','item.id===campaignId','true'],
  ['table readiness missing linked identity','!collection.characters.some(entry=>entry.id===p.character_id)','false'],
  ['table readiness guests separate','party.length-linked.length','party.length'],

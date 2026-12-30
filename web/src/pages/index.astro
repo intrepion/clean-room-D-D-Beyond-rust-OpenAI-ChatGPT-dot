@@ -84,7 +84,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div class="two"><label>Campaign library<select id="campaign-filter"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All campaigns</option></select></label><p id="campaign-library-count" class="helper" role="status"></p></div><p class="helper">Archives keep all campaign records and linked sheets. Choose Archived to inspect, export, edit or reopen them; archiving does not revoke player access or undo rewards.</p><div class="two"><label>Campaign<select id="campaign-select"></select></label><form id="campaign-add-form"><label>New campaign name<input id="campaign-name" required maxlength="80"/></label><button type="submit">Create campaign</button></form></div>
 <section id="campaign-dashboard" aria-labelledby="campaign-dashboard-heading"><h3 id="campaign-dashboard-heading">Campaign finder</h3><p id="campaign-dashboard-summary" class="helper"></p><label>Search visible campaigns<input id="campaign-record-search" type="search" maxlength="120" placeholder="NPC, quest, session, encounter, location…"/></label><p class="helper">Search saved names, private notes and linked records across campaigns in the library filter above. Results open the exact record, without making edits.</p><p id="campaign-search-count" role="status" class="helper"></p><div id="campaign-search-results" class="reference-list"></div></section><details id="sample-campaign-panel"><summary>Try an original sample adventure</summary><h3>The Ferry at Reedwater</h3><p class="helper">A swollen river, a missing ferry keeper and a crossing that can be resolved by negotiation, exploration or combat. Two premade level-one adventurers, three alternate route cards (choose one), two draft clues to share as discovered, an encounter and a fogged map. Adds a private independent campaign copy; never replaces your ledger. Available offline.</p><button id="load-sample-campaign" type="button">Load Reedwater sample</button></details>
 <div class="roster-row"><button id="export-campaign" type="button" disabled>Export private campaign</button><label class="import">Import campaign copy<input id="import-campaign" type="file" accept=".json,application/json"/></label></div><p class="helper">Private campaign copies contain DM notes, NPC/quest secrets and linked character sheets. Use the player brief instead for spoiler-safe sharing. Import creates new independent copies, not a replacement.</p>
-<div id="campaign-body" hidden><details id="table-readiness-panel" open><summary>Private table readiness</summary><p class="helper" id="table-readiness-scope" role="status">Choose a campaign.</p><p class="helper">Review is guidance, not a play restriction. Optional and noncombat choices are valid. Nothing is edited here.</p><ul id="table-readiness-list"></ul></details><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-archive" type="button">Archive campaign</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
+<div id="campaign-body" hidden><details id="table-readiness-panel" open><summary>Private table readiness</summary><p class="helper" id="table-readiness-scope" role="status">Choose a campaign.</p><p class="helper">Review is guidance, not a play restriction. Optional and noncombat choices are valid. Nothing is edited here.</p><ul id="table-readiness-list"></ul><p id="table-readiness-navigation" role="status" class="helper"></p></details><form id="campaign-notes-form"><label>Campaign title<input id="campaign-edit-name" maxlength="80" required/></label><label>Session notes<textarea id="campaign-notes" maxlength="1000" rows="4"></textarea></label><button type="submit">Save campaign notes</button> <button id="campaign-archive" type="button">Archive campaign</button> <button id="campaign-delete" type="button">Delete campaign</button></form>
 <hr/><section id="dm-screen" aria-labelledby="dm-screen-heading"><h3 id="dm-screen-heading">Private DM screen</h3><p class="helper">Keep notes, licensed rule references and dice shortcuts at your fingertips. Pins belong to this campaign and its private backup. Player views and exports omit them. Private shortcut rolls do not enter the shared dice history or change the ledger.</p><p id="dm-pin-count" class="helper" role="status"></p><p id="dm-pin-roll-result" role="status" class="status"></p><div id="dm-pin-list"></div>
 <details><summary>Add DM screen pins</summary><form id="dm-note-form"><label>Note title<input id="dm-note-title" required maxlength="80"/></label><label>Private note<textarea id="dm-note-body" rows="3" required maxlength="1200"></textarea></label><button id="dm-note-save" type="submit">Pin private note</button></form><form id="dm-rule-form"><label>Licensed rule<select id="dm-rule-key"></select></label><button id="dm-rule-save" type="submit">Pin rule</button></form><form id="dm-roll-form"><label>Shortcut name<input id="dm-roll-title" required maxlength="80"/></label><div class="three"><label>Dice<select id="dm-roll-sides">{[4,6,8,10,12,20,100].map(n=><option value={n} selected={n===20}>d{n}</option>)}</select></label><label>Count<input id="dm-roll-count" type="number" min="1" max="20" value="1" required/></label><label>Bonus<input id="dm-roll-bonus" type="number" min="-100" max="100" value="0" required/></label></div><label>Roll mode<select id="dm-roll-mode"><option value="normal">Normal</option><option value="advantage">Advantage (one d20)</option><option value="disadvantage">Disadvantage (one d20)</option></select></label><button id="dm-roll-save" type="submit">Pin dice shortcut</button></form></details></section><hr/><details id="map-panel"><summary>Tactical maps (private)</summary><p class="helper">Draw a local grid or load an original plain-text layout. Terrain is descriptive only: floor, wall, water or difficult terrain. Movement never changes HP, initiative, speed or actions. Token footprints cannot overlap. Private campaign backups contain maps; the player snapshot does not.</p>
 <form id="map-form"><label>Map name<input id="map-name" maxlength="80" required/></label><div class="three"><label>Columns<input id="map-width" type="number" min="4" max="40" value="12" required/></label><label>Rows<input id="map-height" type="number" min="4" max="40" value="10" required/></label><label>Feet per square<input id="map-feet" type="number" min="1" max="100" value="5" required/></label></div><label>Optional tile layout (exactly one row per grid row; . floor, # wall, ~ water, : difficult)<textarea id="map-layout" rows="4" maxlength="1680" placeholder="Leave blank for an empty grid"></textarea></label><label class="import">Load local text layout<input id="map-file" type="file" accept=".txt,text/plain"/></label><button id="map-create" type="submit">Create tactical map</button></form>
@@ -149,7 +149,7 @@ import {previewDraftSpells,reviewedDraftSpells} from '../lib/new-character-spell
 import {prepareDraftCommit,draftCommitReceipt} from '../lib/new-character-commit.mjs';
 import {DRAFT_KEY,draftDocument,parseDraftDocument,resumeDraft} from '../lib/saved-character-draft.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
-import {tableReadiness} from '../lib/table-readiness.mjs';
+import {tableReadiness,tableReadinessTarget} from '../lib/table-readiness.mjs';
 import {spellAdvancementLines} from '../lib/spell-advancement.mjs';
 import {combatAdvancementLines} from '../lib/combat-advancement.mjs';
 import {previewAdvancementDraft,reviewedAdvancementDraft} from '../lib/advancement-draft.mjs';
@@ -736,7 +736,7 @@ function renderParty(c:Campaign){
  let linked=0,totalLevel=0;
  for(const m of members){
   const char=collection.characters.find(e=>e.id===m.character_id);
-  const row=document.createElement('div');row.className='encounter-row';
+  const row=document.createElement('div');row.className='encounter-row';row.dataset.partyId=String(m.id);
   const name=document.createElement('strong');name.textContent=char?.character.name??m.name;
   const detail=document.createElement('span');detail.className='helper';
   if(char){linked++;totalLevel+=char.character.progression.level;detail.textContent='Level '+char.character.progression.level+' '+char.character.class+' · '+char.character.hp+' HP'}
@@ -883,7 +883,7 @@ function renderPrep(c:Campaign){
  $('prep-progress').textContent=prep.tasks.filter(t=>t.done).length+'/'+prep.tasks.length+' tasks completed';
  const list=$('prep-tasks');list.replaceChildren();
  for(const t of prep.tasks){
-  const row=document.createElement('div');row.className='roster-row';const label=document.createElement('label');label.className='check';const check=document.createElement('input');check.type='checkbox';check.checked=t.done;label.append(check,document.createTextNode(' '+t.title));
+  const row=document.createElement('div');row.className='roster-row';const label=document.createElement('label');label.className='check';const check=document.createElement('input');check.type='checkbox';check.dataset.prepTaskId=String(t.id);check.checked=t.done;label.append(check,document.createTextNode(' '+t.title));
   check.addEventListener('change',()=>{if(!campaignChange({operation:'toggle_prep_task',campaign:c.id,id:t.id,done:check.checked}))check.checked=t.done});
   const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove preparation task '+t.title);remove.addEventListener('click',()=>campaignChange({operation:'remove_prep_task',campaign:c.id,id:t.id}));
   row.append(label,remove);list.append(row);
@@ -1345,6 +1345,20 @@ $('turn-review-confirm').addEventListener('click',()=>{
  clearTurnReview();
  if(encounterChange('next')){$('turn-review-status').textContent='Turn advanced. No resources or effects were automatically changed.';$('turn-review-open').focus()}
 });
+function focusTableReadiness(review:NonNullable<ReturnType<typeof tableReadiness>>,step:string){
+ const live=tableReadiness(collection,campaignId,plannerSession,encounterId),plan=tableReadinessTarget(review,live,step);
+ $('table-readiness-navigation').textContent='';
+ if(!plan){$('table-readiness-navigation').textContent='The selected table scope changed. Review it again.';renderTableReadiness();return}
+ let target:HTMLElement|null=document.getElementById(plan.id);
+ if('memberId' in plan)target=target?.querySelector<HTMLElement>('[data-party-id="'+plan.memberId+'"]')??null;
+ if('taskId' in plan)target=target?.querySelector<HTMLElement>('[data-prep-task-id="'+plan.taskId+'"]')??null;
+ if('fallback' in plan&&typeof plan.fallback==='string'&&(!target||target instanceof HTMLSelectElement&&(target.disabled||!target.options.length)))target=document.getElementById(plan.fallback);
+ if(!target){$('table-readiness-navigation').textContent='That control is not available in the current table.';return}
+ if(!target.matches('button,input,select,textarea,a[href]'))target.tabIndex=-1;
+ for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent instanceof HTMLDetailsElement)parent.open=true;
+ target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+ if('sessionId' in plan&&handoutSession!==plan.sessionId)$('table-readiness-navigation').textContent='Choose handout session #'+plan.sessionId+' to match this readiness review. Your current handout draft has not been changed.';
+}
 function renderTableReadiness(){
  const view=tableReadiness(collection,campaignId,plannerSession,encounterId),list=$('table-readiness-list');list.replaceChildren();
  $('table-readiness-scope').textContent=view?view.name+' (#'+view.id+') · '+(view.archived?'Archived campaign':'Active campaign'):'Choose a campaign.';
@@ -1354,7 +1368,8 @@ function renderTableReadiness(){
  for(const row of view.rows){
   const li=document.createElement('li'),title=document.createElement('strong');
   li.dataset.tableStep=row.step;li.dataset.tableState=row.state;
-  title.textContent=labels[row.step]+' · '+states[row.state];li.append(title,document.createTextNode(' — '+row.detail));list.append(li);
+  title.textContent=labels[row.step]+' · '+states[row.state];li.append(title,document.createTextNode(' — '+row.detail));
+  const open=document.createElement('button');open.type='button';open.textContent='Open '+labels[row.step];open.className='readiness-jump';open.addEventListener('click',()=>focusTableReadiness(view,row.step));li.append(document.createTextNode(' '),open);list.append(li);
  }
 }
 function renderCampaigns(){

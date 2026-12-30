@@ -2741,3 +2741,24 @@ test('private table readiness follows exact selected campaign and session withou
  await page.getByRole('button',{name:'Archive campaign',exact:true}).click();await expect(page.locator('#table-readiness-scope')).toContainText('Archived campaign');await expect(row('party')).toContainText('1 missing');
  }finally{await context.setOffline(false)}
 });
+test('table readiness navigation focuses exact live controls and does not change ledger or handout draft',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);await page.locator('#campaign-name').fill('Navigation fixture');await page.getByRole('button',{name:'Create campaign'}).click();
+ const panel=page.locator('#table-readiness-panel'),read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),open=name=>panel.getByRole('button',{name:'Open '+name,exact:true});
+ await open('Session').click();await expect(page.locator('#session-title')).toBeFocused();await open('Encounter').click();await expect(page.locator('#encounter-name')).toBeFocused();await open('DM preparation').click();await expect(page.locator('#prep-task-title')).toBeFocused();
+ await page.locator('#party-link').click();await page.getByRole('button',{name:'Save as new'}).click();const id=(await read()).active;await page.locator('#party-character').selectOption(String(id));await page.locator('#party-link').click();
+ for(const title of ['Completed task','Open task']){await page.locator('#prep-task-title').fill(title);await page.getByRole('button',{name:'Add preparation task'}).click()}await page.getByRole('checkbox',{name:'Completed task'}).check();
+ for(const date of ['2027-01-03','2027-01-10']){await page.locator('#session-date').fill(date);await page.locator('#session-title').fill('Twin session');await page.getByRole('button',{name:'Add session',exact:true}).click()}
+ await page.locator('#encounter-name').fill('Twin encounter');await page.getByRole('button',{name:'Create encounter'}).click();await page.locator('#encounter-name').fill('Twin encounter');await page.getByRole('button',{name:'Create encounter'}).click();
+ const c=(await read()).campaigns.campaigns[0],missing=c.party.find(m=>m.character_id===id),task=c.prep.tasks.find(t=>!t.done),[first,second]=c.sessions,enc=c.encounters[1];
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete character',exact:true}).click();
+ await page.locator('#planner-session').selectOption(String(second.id));await page.locator('#encounter-select').selectOption(String(enc.id));await page.locator('#handout-session').selectOption(String(first.id));await page.locator('#handout-title').fill('Uncommitted text');
+ const before=await read();
+ await open('Party roster').click();await expect(page.locator('[data-party-id="'+missing.id+'"]')).toBeFocused();
+ await open('DM preparation').click();await expect(page.locator('[data-prep-task-id="'+task.id+'"]')).toBeFocused();
+ await open('Session').click();await expect(page.locator('#planner-session')).toBeFocused();await expect(page.locator('#planner-session')).toHaveValue(String(second.id));
+ await open('Encounter').click();await expect(page.locator('#encounter-select')).toBeFocused();await expect(page.locator('#encounter-select')).toHaveValue(String(enc.id));
+ await open('Player handoff').click();await expect(page.locator('#handout-session')).toBeFocused();await expect(page.locator('#handout-session')).toHaveValue(String(first.id));await expect(page.locator('#handout-title')).toHaveValue('Uncommitted text');await expect(page.locator('#table-readiness-navigation')).toContainText('Choose handout session #'+second.id);
+ expect(await read()).toEqual(before);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();const saved=await read();await open('Party roster').click();await expect(page.locator('[data-party-id="'+missing.id+'"]')).toBeFocused();expect(await read()).toEqual(saved);}finally{await context.setOffline(false)}
+});
