@@ -4,7 +4,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['new-character-review',[
+const groups=[['new-character-origin',[
+ ['origin uses exact reviewed base','if(JSON.stringify(origin.base_scores)!==JSON.stringify(data.scores))','if(false)'],
+ ['origin native response validated',"result.kind!=='sheet'","false"],
+ ['origin binds base signature','review.baseSignature===base.signature','true'],
+ ['origin binds exact origin choices','review.originSignature===JSON.stringify(origin)','true'],
+ ['origin rechecks identity and collection','reviewedNewCharacter(base,data,mode,scope)&&','true&&'],
+]],['new-character-review',[
  ['draft binds exact identity and scope','JSON.stringify([data,mode,scope])','JSON.stringify([data,mode])'],
  ['draft binds exact selected method','JSON.stringify([data,mode,scope])','JSON.stringify([data,scope])'],
  ['draft binds identity scores','JSON.stringify([data,mode,scope])','JSON.stringify([mode,scope])'],

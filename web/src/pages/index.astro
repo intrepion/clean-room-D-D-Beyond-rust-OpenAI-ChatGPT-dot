@@ -42,7 +42,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <article data-view="builder" class="card" id="character-readiness"><h2><span>Character readiness</span></h2><p class="helper">Review what is recorded on this saved character. This is guidance, not a rules approval or a requirement to fill optional fields.</p><p id="readiness-empty" class="helper">Create or select a character first.</p><ul id="readiness-list"></ul></article><article data-view="builder" class="card"><h2><span>Guided character origins</span></h2><p class="helper">Choose a species and background from the SRD. Apply the background bonuses to explicit base scores, not to scores that already include them. Species and feat entries are reference notes unless a calculated trait is shown.</p><form id="origin-form"><div class="two"><label>Species<select id="species">{species.map(x=><option value={x.toLowerCase()} selected={x==='Human'}>{x}</option>)}</select></label><label>Size<select id="size"><option value="medium">Medium</option><option value="small">Small</option></select></label><label>Elf lineage<select id="lineage"><option value="">Not an elf</option><option value="drow">Drow</option><option value="high">High Elf</option><option value="wood">Wood Elf</option></select></label><label>SRD background<select id="origin-background">{backgrounds.map(x=><option value={x.toLowerCase()}>{x}</option>)}</select></label></div>
 <div class="two"><label>Additional language 1<select id="language1">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Dwarvish'}>{x}</option>)}</select></label><label>Additional language 2<select id="language2">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Elvish'}>{x}</option>)}</select></label></div>
 <fieldset><legend>Base ability scores and background bonuses</legend><p class="helper" id="origin-hint">Choose +2/+1 or +1/+1/+1 from the eligible abilities.</p><div class="abilities">{abilities.map((a,i)=><div><label>{a} base<input class="origin-base" type="number" min="3" max="20" required value={[15,14,13,12,10,8][i]}/></label><label>{a} bonus<select class="origin-bonus"><option value="0">+0</option><option value="1">+1</option><option value="2">+2</option></select></label></div>)}</div><button id="copy-base" type="button">Copy builder scores as base</button></fieldset>
-<label>Additional feature or feat notes (one per line)<textarea id="feature-notes" rows="3" placeholder="Record any selected lineage, class features or feats"></textarea></label><button id="origin-apply" type="submit" disabled>Apply guided origin</button> <button id="origin-clear" type="button" disabled>Clear guided origin</button></form></article>
+<label>Additional feature or feat notes (one per line)<textarea id="feature-notes" rows="3" placeholder="Record any selected lineage, class features or feats"></textarea></label><button id="origin-apply" type="submit" disabled>Apply guided origin</button> <button id="origin-clear" type="button" disabled>Clear guided origin</button><p class="helper">For a fresh guided new-character review, copy builder scores as base, choose bonuses, then review the origin without changing the active sheet.</p><button id="draft-origin-review" type="button" disabled>Review origin on new character</button><p id="draft-origin-status" role="status" class="helper"></p></form></article>
 <article data-view="player" class="card" id="equipment-panel"><h2>03 <span>Pack & equipment</span></h2><div class="two"><label>Armor<select id="armor">{armors.map(a=><option value={a.toLowerCase().replaceAll(' ','_')}>{a}</option>)}</select></label><label class="check"><input id="shield" type="checkbox"/> Shield equipped</label></div>
 <details id="equipment-catalog"><summary>Search SRD equipment</summary><p class="helper">Browse listed gear, armor, weapons, tools, ammunition lots, foci and 14 source-cited magic items. Price and weight are reference values; no automatic purchase, equip or item effects. Confirm actual charges, eligibility and item effects with the GM.</p><div class="two"><label>Search equipment<input id="gear-search" type="search" placeholder="Rope, shield, pack…"/></label><label>Category<select id="gear-category"><option value="">All categories</option>{['Gear','Pack','Armor','Weapon','Tool','Focus','Ammunition lot','Magic item'].map(name=><option value={name}>{name}</option>)}</select></label></div><label>Catalog item<select id="gear-select"></select></label><p id="gear-description" class="helper"></p><button id="gear-copy" type="button" disabled>Copy to item form</button></details>
 <p id="inventory-summary" role="status" class="helper">Create a character to track gear.</p><p class="helper">Explicitly listed inventory weight only, including containers and their contents. Stored root containers and everything inside them are excluded from carried weight. No automatic magic-container effects or equipment weight. Blank weight is unknown; zero represents no listed weight. Base capacity is 15 × Strength in pounds; adjust for size or traits at the table. Attunement tracks one distinct eligible item per row. Attuned effects are not applied automatically. Optional individual charges are recorded manually; neither rests nor casting automatically change them. Enter both charge fields or leave both blank.</p>
@@ -142,6 +142,7 @@ import {encounterHealthReview,snapshotHpPlan,snapshotHpReceipt,snapshotHpUndoPla
 import {encounterStatusReview,encounterStatusExport} from '../lib/encounter-summary.mjs';
 import {characterReadiness} from '../lib/character-readiness.mjs';
 import {previewNewCharacter,reviewedNewCharacter} from '../lib/new-character-review.mjs';
+import {previewDraftOrigin,reviewedDraftOrigin} from '../lib/new-character-origin.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
@@ -2424,8 +2425,12 @@ function renderOrigin(c:Character,d:Derived,sync:boolean){
  for(const [id,items] of [['origin-traits',o.traits],['origin-notes',c.origin?.feature_notes||[]]] as const){$(id).replaceChildren();items.forEach(text=>{const li=document.createElement('li');li.textContent=text;$(id).append(li)})}
  }
 }
-$('copy-base').addEventListener('click',()=>document.querySelectorAll<HTMLInputElement>('.origin-base').forEach((el,i)=>el.value=String(readScores()[i])));
-$('origin-form').addEventListener('submit',e=>{e.preventDefault();if(!sheet)return;const notes=$('feature-notes').value.split('\n').map(x=>x.trim()).filter(Boolean);apply({action:'origin',character:sheet.character,origin:{species:$('species').value,size:$('size').value,elf_lineage:$('lineage').value||null,background:$('origin-background').value,languages:[$('language1').value,$('language2').value],base_scores:Array.from(document.querySelectorAll<HTMLInputElement>('.origin-base'),el=>Number(el.value)),bonuses:Array.from(document.querySelectorAll<HTMLSelectElement>('.origin-bonus'),el=>Number(el.value)),feature_notes:notes}},true)});
+$('copy-base').addEventListener('click',()=>{document.querySelectorAll<HTMLInputElement>('.origin-base').forEach((el,i)=>el.value=String(readScores()[i]));invalidateOriginDraft()});
+function originInputs(){const notes=$('feature-notes').value.split('\n').map(x=>x.trim()).filter(Boolean);return {species:$('species').value,size:$('size').value,elf_lineage:$('lineage').value||null,background:$('origin-background').value,languages:[$('language1').value,$('language2').value],base_scores:Array.from(document.querySelectorAll<HTMLInputElement>('.origin-base'),el=>Number(el.value)),bonuses:Array.from(document.querySelectorAll<HTMLSelectElement>('.origin-bonus'),el=>Number(el.value)),feature_notes:notes}}
+$('origin-form').addEventListener('submit',e=>{e.preventDefault();if(sheet)apply({action:'origin',character:sheet.character,origin:originInputs()},true)});
+$('origin-form').addEventListener('input',invalidateOriginDraft);
+$('origin-form').addEventListener('change',invalidateOriginDraft);
+
 $('origin-clear').addEventListener('click',()=>{if(sheet)apply({action:'clear_origin',character:sheet.character},true)});
 
 function collectionRequest(change:Record<string,unknown>,source=collection):View{
@@ -2502,8 +2507,26 @@ async function init(){
 }
 function identityInputs(){return {name:$('name').value,class:$('class').value,ancestry:$('ancestry').value,background:$('background').value,scores:readScores()}}
 let characterDraft:ReturnType<typeof previewNewCharacter>|null=null;
+let characterDraftOrigin:ReturnType<typeof previewDraftOrigin>|null=null,originDraftDirty=false;
+function invalidateOriginDraft(){
+ if(!characterDraft)return;
+ characterDraftOrigin=null;originDraftDirty=true;$('draft-create').disabled=true;
+ $('draft-review-result').textContent=characterDraft.text+'\nOrigin choices changed; review origin or review the base character again.';
+ $('draft-origin-status').textContent='Review the changed origin choices before creating.';
+}
+$('draft-origin-review').addEventListener('click',()=>{
+ invalidateOriginDraft();
+ try{
+  characterDraftOrigin=previewDraftOrigin(characterDraft,identityInputs(),$('ability-mode').value,collection,originInputs(),request);
+  originDraftDirty=false;$('draft-review-result').textContent=characterDraftOrigin.text;$('draft-create').disabled=false;
+  $('draft-origin-status').textContent='Origin reviewed. Return to the new character review to create.';
+ }catch(e){
+  const message=e instanceof Error?e.message:'Unable to review origin';$('draft-origin-status').textContent=message;$('draft-review-result').textContent=message;
+ }
+});
+
 function clearCharacterDraft(){
- characterDraft=null;$('draft-review-result').textContent='';$('draft-create').disabled=true;$('draft-cancel').disabled=true;
+ characterDraftOrigin=null;originDraftDirty=false;characterDraft=null;$('draft-review-result').textContent='';$('draft-create').disabled=true;$('draft-cancel').disabled=true;$('draft-origin-review').disabled=true;$('draft-origin-status').textContent='';
 }
 $('identity').addEventListener('input',clearCharacterDraft);
 $('identity').addEventListener('change',clearCharacterDraft);
@@ -2512,11 +2535,11 @@ $('draft-review-button').addEventListener('click',()=>{
  clearCharacterDraft();
  try{
   characterDraft=previewNewCharacter(identityInputs(),$('ability-mode').value,collection,request);
-  $('draft-review-result').textContent=characterDraft.text;$('draft-create').disabled=false;$('draft-cancel').disabled=false;
+  $('draft-review-result').textContent=characterDraft.text;$('draft-create').disabled=false;$('draft-cancel').disabled=false;$('draft-origin-review').disabled=false;
  }catch(e){$('draft-review-result').textContent=e instanceof Error?e.message:'Unable to review character'}
 });
 $('draft-create').addEventListener('click',()=>{
- const candidate=reviewedNewCharacter(characterDraft,identityInputs(),$('ability-mode').value,collection);
+ const candidate=originDraftDirty?null:characterDraftOrigin?reviewedDraftOrigin(characterDraftOrigin,characterDraft,identityInputs(),$('ability-mode').value,collection,originInputs()):reviewedNewCharacter(characterDraft,identityInputs(),$('ability-mode').value,collection);
  clearCharacterDraft();
  if(!candidate){status('Review the new character again before creating it.');return}
  try{save(candidate,true,true)}catch(e){status(e instanceof Error?e.message:'Unable to create reviewed character')}

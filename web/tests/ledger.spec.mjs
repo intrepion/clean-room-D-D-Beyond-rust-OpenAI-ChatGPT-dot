@@ -2416,3 +2416,17 @@ test('new-character review cannot bypass another tab’s newer saved collection'
  const other=await context.newPage();await other.goto('./');await expect(other.locator('#status')).toHaveText('Saved ledger restored');await other.getByRole('button',{name:'Take one damage'}).click();await expect(other.locator('#hp')).toHaveText('10 / 11');
  const saved=await other.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));await page.locator('#draft-create').click();await expect(page.locator('#status')).toContainText('Reload before editing');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);expect(JSON.parse(saved).characters).toHaveLength(1);await other.close();
 });
+
+test('guided draft origin reviews native base-to-final changes and commits only the exact fresh choice',async({page,context})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),saved=await read();
+ await page.locator('#name').fill('Neri');await page.locator('#class').selectOption('wizard');for(const [i,n] of [8,10,13,15,12,14].entries())await page.locator('.ability').nth(i).fill(String(n));
+ await page.locator('#new-character-review summary').click();await page.locator('#draft-review-button').click();const commit=page.locator('#draft-create'),result=page.locator('#draft-review-result');
+ await expect(commit).toBeEnabled();await page.locator('#draft-origin-review').click();await expect(commit).toBeDisabled();await expect(page.locator('#draft-origin-status')).toContainText('Copy the reviewed builder scores');
+ await page.locator('#copy-base').click();await page.locator('#species').selectOption('elf');await page.locator('#lineage').selectOption('wood');await page.locator('#origin-background').selectOption('sage');await page.locator('#language1').selectOption('dwarvish');await page.locator('#language2').selectOption('dwarvish');await page.locator('.origin-bonus').nth(2).selectOption('1');await page.locator('.origin-bonus').nth(3).selectOption('2');await page.locator('#draft-origin-review').click();await expect(commit).toBeDisabled();await expect(page.locator('#draft-origin-status')).toContainText('different additional languages');
+ await page.locator('#language2').selectOption('elvish');await page.locator('#draft-origin-review').click();await expect(commit).toBeEnabled();await expect(result).toContainText('Base: 8 / 10 / 13 / 15 / 12 / 14 · Final: 8 / 10 / 14 / 17 / 12 / 14');await expect(result).toContainText('Speed 35 ft');
+ const prior=await result.textContent();await page.locator('#draft-origin-review').click();await expect(result).toHaveText(prior);expect(await read()).toEqual(saved);
+ await page.locator('#language2').selectOption('orc');await expect(commit).toBeDisabled();await page.locator('#draft-origin-review').click();await expect(commit).toBeEnabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Neri');await expect(commit).toBeDisabled();
+ const after=await read();expect(after.characters).toHaveLength(2);expect(after.characters[0]).toEqual(saved.characters[0]);expect(after.characters[1].character.scores).toEqual([8,10,14,17,12,14]);expect(after.characters[1].character.origin.languages).toEqual(['dwarvish','orc']);
+ await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Neri');expect(await read()).toEqual(after);await context.setOffline(false);
+});

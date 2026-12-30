@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {previewNewCharacter} from '../src/lib/new-character-review.mjs';
+import {previewDraftOrigin,reviewedDraftOrigin} from '../src/lib/new-character-origin.mjs';
+const data={name:'Neri',class:'wizard',ancestry:'Human',background:'Sage',scores:[8,10,13,15,12,14]};
+const scope={version:1,next_id:2,characters:[{id:1}]};
+const original={character:{...data,progression:{level:1},hp:7},derived:{max_hp:7,ac:10,initiative:0,proficiency:2}};
+const base=previewNewCharacter(data,'manual',scope,()=>({kind:'sheet',sheet:original}));
+const origin={species:'elf',size:'medium',elf_lineage:'wood',background:'sage',languages:['dwarvish','elvish'],base_scores:[8,10,13,15,12,14],bonuses:[0,0,1,2,0,0],feature_notes:[]};
+const result={character:{...original.character,ancestry:'Elf',scores:[8,10,14,17,12,14],hp:8},derived:{...original.derived,max_hp:8,origin:{speed:35,feat:'Magic Initiate (Wizard)'}}};
+test('draft origin uses exact unadjusted base and native result, binds origin and scope',()=>{
+ const called=[],request=cmd=>{called.push(cmd);return {kind:'sheet',sheet:result}};
+ const before=structuredClone(base),copy=structuredClone(origin),review=previewDraftOrigin(base,data,'manual',scope,origin,request);
+ assert.deepEqual(called,[{action:'origin',character:original.character,origin}]);assert.deepEqual(base,before);assert.deepEqual(origin,copy);assert.match(review.text,/Base: 8 \/ 10 \/ 13 \/ 15 \/ 12 \/ 14 · Final: 8 \/ 10 \/ 14 \/ 17 \/ 12 \/ 14/);assert.match(review.text,/Speed 35 ft/);assert.match(review.text,/HP 8\/8/);
+ assert.deepEqual(previewDraftOrigin(base,data,'manual',scope,origin,request),review);assert.equal(called[1].character,original.character);
+ assert.equal(reviewedDraftOrigin(review,base,data,'manual',scope,origin),result);
+ assert.equal(reviewedDraftOrigin(review,base,data,'manual',scope,{...origin,languages:['dwarvish','orc']}),null);
+ assert.equal(reviewedDraftOrigin(review,base,data,'manual',{...scope,next_id:3},origin),null);
+ assert.equal(reviewedDraftOrigin(null,base,data,'manual',scope,origin),null);
+ assert.equal(reviewedDraftOrigin(review,null,data,'manual',scope,origin),null);
+ assert.equal(reviewedDraftOrigin({...review,baseSignature:'stale'},base,data,'manual',scope,origin),null);
+});
+test('invalid base or rejected origin never returns a candidate',()=>{
+ let count=0;const request=()=>{count++;return {kind:'sheet',sheet:result}};
+ assert.throws(()=>previewDraftOrigin(base,data,'manual',scope,{...origin,base_scores:[9,10,13,15,12,14]},request),/Copy the reviewed/);
+ assert.throws(()=>previewDraftOrigin(null,data,'manual',scope,origin,request),/Review the new character/);
+ assert.throws(()=>previewDraftOrigin(base,{...data,name:'Changed'},'manual',scope,origin,request),/Review the new character/);assert.equal(count,0);
+ assert.throws(()=>previewDraftOrigin(base,data,'manual',scope,origin,()=>({kind:'other'})),/Unable to review character origin/);
+ assert.throws(()=>previewDraftOrigin(base,data,'manual',scope,origin,()=>{throw Error('Different additional languages')}),/Different additional languages/);
+});
