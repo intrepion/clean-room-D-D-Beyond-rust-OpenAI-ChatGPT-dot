@@ -449,9 +449,8 @@ pub struct Encounter {
     pub completion: Option<EncounterCompletion>,
 }
 }
+compact_record! {
 /// Encounter-local bookkeeping; no automatic spell effects or slot spending.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct SpellEffectProfile {
     pub name: String,
     pub source: Option<u32>,
@@ -461,11 +460,12 @@ pub struct SpellEffectProfile {
     pub concentration: bool,
     pub active: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+}
+compact_record! {
 pub struct SpellEffect {
     pub id: u32,
     pub profile: SpellEffectProfile,
+}
 }
 const HISTORY_LIMIT: usize = 256;
 const MAX_TIMESTAMP: u64 = 253_402_300_799_999;
@@ -487,15 +487,16 @@ pub struct EncounterCompletion {
 fn valid_timestamp(value: Option<u64>) -> bool {
     value.is_none_or(|ms| ms <= MAX_TIMESTAMP)
 }
+compact_record! {
 /// Explicit GM bookkeeping only; no implicit attacks, movement or turn reset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Copy)]
 pub struct ActionEconomy {
     pub action: bool,
     pub bonus: bool,
     pub reaction: bool,
     pub movement_limit: u16,
     pub movement_used: u16,
+}
 }
 impl ActionEconomy {
     fn valid(self) -> bool {
@@ -521,6 +522,14 @@ pub struct GroupDamageTarget {
     pub expected: CombatUndo,
     pub amount: u16,
     pub critical: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore: Option<GroupHealthRestore>,
+}
+}
+compact_record! {
+pub struct GroupHealthRestore {
+    pub hp: u16,
+    pub vitality: Vitality,
 }
 }
 impl From<&Participant> for CombatUndo {
@@ -2452,13 +2461,24 @@ impl Campaigns {
                     targets.len(),
                     targets.iter().map(|t| t.expected.id).collect(),
                 )?;
+                let reversing = targets.first().is_some_and(|t| t.restore.is_some());
                 let mut changed = false;
                 for target in targets {
+                    if target.restore.is_some() != reversing
+                        || (reversing && (target.amount != 0 || target.critical))
+                    {
+                        return Err(invalid!("Do not mix damage and health reversal"));
+                    }
                     let p = e.reviewed_health_target(target.expected)?;
-                    p.apply_vitality(VitalityChange::Damage {
-                        amount: target.amount,
-                        critical: target.critical,
-                    })?;
+                    if let Some(restore) = target.restore {
+                        p.hp = restore.hp;
+                        p.vitality = restore.vitality;
+                    } else {
+                        p.apply_vitality(VitalityChange::Damage {
+                            amount: target.amount,
+                            critical: target.critical,
+                        })?;
+                    }
                     changed |= CombatUndo::from(&*p) != target.expected;
                 }
                 e.clear_partial_group_undo(changed);
@@ -3108,7 +3128,15 @@ impl Change {
             } => (
                 *campaign,
                 *encounter,
-                format!("Reviewed damage for {} participants", targets.len()),
+                format!(
+                    "Reviewed {} for {} participants",
+                    if targets.first().is_some_and(|t| t.restore.is_some()) {
+                        "health reversal"
+                    } else {
+                        "damage"
+                    },
+                    targets.len()
+                ),
                 NoActor,
                 false,
             ),

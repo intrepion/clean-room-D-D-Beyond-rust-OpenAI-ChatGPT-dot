@@ -171,3 +171,30 @@ test('v9 compact combat undo and reviewed damage target preserve defaults and pr
  const wire=encodeCommand(cmd,9).collection;assert.deepEqual(wire.collection[5][1][0][5][0][6],undo);assert.equal(wire.collection[5][1][0][5][0][7],null);assert.deepEqual(wire.change.campaign.change.apply_group_damage.targets,[[undo,5,false]]);
  const previous=encodeCommand(cmd,8).collection;assert.deepEqual(previous.collection[5][1][0][5][0][6],expected);assert.deepEqual(previous.change.campaign.change.apply_group_damage.targets,[{expected,amount:5,critical:false}]);
 });
+
+test('v10 transient economy, effects and homebrew records preserve exact input locations and previous codecs',()=>{
+ const economy={action:true,bonus:false,reaction:true,movement_limit:30,movement_used:5},ec=[true,false,true,30,5];
+ const profile={name:'Ward',targets:[3],rounds:2,concentration:true,active:true},ep=['Ward',null,[3],2,true,true];
+ const p={id:3,name:'Guard',ac:12,max_hp:10,hp:10,initiative:20,source:'Manual',economy};
+ const undo={id:3,hp:10,initiative:20,economy};
+ const encounter={id:2,name:'Bridge',round:1,turn:3,participants:[p],undo_edit:undo,spell_effects:[{id:4,profile}]};
+ const note={id:1,name:'Ward',description:'Original',data:{kind:'rule'}};
+ const collection={version:1,next_id:1,active:null,characters:[],campaigns:{next_id:5,campaigns:[{id:1,name:'Road',notes:'',encounters:[encounter]}]},library:{version:1,next_id:2,bookmarks:[{kind:'homebrew',id:1}],homebrew:[note]}};
+ const original=JSON.stringify(collection),r=encodeCommand({action:'collection',collection,change:{operation:'inspect'}},10).collection.collection;
+ assert.ok(Array.isArray(r));const e=r[5][1][0][5][0];
+ assert.deepEqual(e[4][0][16],ec);assert.deepEqual(e[6][5],ec);assert.deepEqual(e[5],[[4,ep]]);
+ assert.deepEqual(r[4],[1,2,[{homebrew:{id:1}}],[[1,'Ward','Original','rule']]]);
+ const old=encodeCommand({action:'collection',collection,change:{operation:'inspect'}},9).collection.collection;
+ assert.deepEqual(old[5][1][0][5][0][4][0][16],economy);assert.deepEqual(old[5][1][0][5][0][5],[{id:4,profile}]);assert.deepEqual(old[4][3],[{...note,data:'rule'}]);
+ const direct=(name,fields,version=10)=>encodeCommand({action:'collection',change:{operation:'campaign',change:{operation:name,...fields}}},version).collection.change.campaign.change[name];
+ assert.deepEqual(direct('set_action_economy',{economy}).economy,ec);assert.equal(direct('set_action_economy',{economy:null}).economy,null);
+ assert.deepEqual(direct('set_tracked_map_position',{expected:economy}).expected,ec);assert.deepEqual(direct('set_spell_effect',{profile}).profile,ep);
+ const target={expected:undo,amount:5,critical:false};
+ const d=direct('apply_group_damage',{targets:[target]});assert.deepEqual(d.targets[0][0][5],ec);assert.deepEqual(d.targets[0].slice(1),[5,false,null]);
+ const restore={hp:8,vitality:{temporary_hp:2}};assert.deepEqual(direct('apply_group_damage',{targets:[{...target,amount:0,restore}]}).targets[0][3],[8,{temporary_hp:2}]);
+ const bundle={format:'wayfarer-homebrew',version:1,entries:[note],bookmarked:[1]};
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'library',change:{operation:'import',bundle}}},10).collection.change.library.change.import.bundle,['wayfarer-homebrew',1,[[1,'Ward','Original','rule']],[1]]);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'library',change:{operation:'import',bundle}}},9).collection.change.library.change.import.bundle,{...bundle,entries:[{...note,data:'rule'}]});
+ assert.deepEqual(direct('set_action_economy',{economy:{...economy,unknown:true}}).economy,{...economy,unknown:true});
+ assert.equal(encodeCommand({action:'player_journal',collection,campaign:1,session:4,character:7},10).player_journal.character,7);assert.equal(JSON.stringify(collection),original);
+});

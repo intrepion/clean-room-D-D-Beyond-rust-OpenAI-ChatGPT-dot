@@ -1,5 +1,5 @@
 // Compact v2/v3 WASM tags commands; v4 additionally tags four data enums
-// at their exact schema locations; v5–v9 additionally use typed positional records.
+// at their exact schema locations; v5–v10 additionally use typed positional records.
 // Never change backup/response shapes or
 // mutate the caller's object. Unknown or malformed fields reach validation.
 function field(value,key,map){
@@ -11,9 +11,9 @@ function data(value){return tag(value,'kind','data',4)}
 function character(value){return field(value,'feat_decisions',v=>many(v,d=>field(d,'choice',data)))}
 function campaign(value){return field(value,'dm_pins',v=>many(v,data))}
 function homebrew(value){return field(value,'data',data)}
-function library(value){
+function library(value,convert=homebrew){
  value=field(value,'bookmarks',v=>many(v,data));
- return field(value,'homebrew',v=>many(v,homebrew));
+ return field(value,'homebrew',v=>many(v,e=>convert(e)));
 }
 function collection(value){
  value=field(value,'characters',v=>many(v,c=>field(c,'character',character)));
@@ -30,8 +30,8 @@ function tuple(value,fields){
 }
 function token5(v){return tuple(v,[['id'],['name'],['x'],['y'],['size'],['color'],['participant',null],['shared',false]])}
 function map5(v){return tuple(field(v,'tokens',ts=>many(ts,token5)),[['id'],['name'],['width'],['height'],['feet'],['terrain'],['tokens'],['encounter',null],['fog',[]],['overlays',[]],['undo_cell',null]])}
-function participant5(v){return tuple(v,[['id'],['name'],['ac'],['max_hp'],['hp'],['initiative'],['source'],['xp',null],['creature',null],['companion',null],['homebrew_snapshot',null],['resources',[]],['conditions',[]],['concentration',null],['vitality',{temporary_hp:0,successes:0,failures:0,stable:false,dead:false}],['death_saves',null],['economy',null]])}
-function encounter5(v,undoConvert=null){if(undoConvert)v=field(field(v,'undo_edit',undoConvert),'redo_edit',undoConvert);return tuple(field(v,'participants',ps=>many(ps,participant5)),[['id'],['name'],['round'],['turn',null],['participants'],['spell_effects',[]],['undo_edit',null],['redo_edit',null],['history',[]],['completion',null]])}
+function participant5(v,economyConvert=null){if(economyConvert)v=field(v,'economy',economyConvert);return tuple(v,[['id'],['name'],['ac'],['max_hp'],['hp'],['initiative'],['source'],['xp',null],['creature',null],['companion',null],['homebrew_snapshot',null],['resources',[]],['conditions',[]],['concentration',null],['vitality',{temporary_hp:0,successes:0,failures:0,stable:false,dead:false}],['death_saves',null],['economy',null]])}
+function encounter5(v,undoConvert=null,participantConvert=participant5,effectConvert=null){if(undoConvert)v=field(field(v,'undo_edit',undoConvert),'redo_edit',undoConvert);if(effectConvert)v=field(v,'spell_effects',es=>many(es,e=>effectConvert(e)));return tuple(field(v,'participants',ps=>many(ps,p=>participantConvert(p))),[['id'],['name'],['round'],['turn',null],['participants'],['spell_effects',[]],['undo_edit',null],['redo_edit',null],['history',[]],['completion',null]])}
 function campaign5(v,sessionConvert=null,encounterConvert=encounter5){
  if(sessionConvert)v=field(v,'sessions',ss=>many(ss,sessionConvert));
  v=field(field(field(campaign(v),'encounters',es=>many(es,e=>encounterConvert(e))),'templates',es=>many(es,e=>encounterConvert(e))),'maps',ms=>many(ms,map5));
@@ -65,18 +65,32 @@ function spellbook8(v){return tuple(v,[['entries',[]],['spent',[0,0,0,0,0,0,0,0,
 function character8(v){return character7(field(field(v,'combat',combat8),'spellbook',spellbook8),combat8({}),spellbook8({}))}
 function collection8(v){return collection7(v,character8)}
 function session9(v){return tuple(v,[['id'],['date'],['title'],['notes'],['events',[]],['scenes',[]],['handouts',[]],['recap',null],['journals',[]]])}
-function undo9(v){return tuple(v,[['id'],['hp'],['initiative'],['vitality',{temporary_hp:0,successes:0,failures:0,stable:false,dead:false}],['death_saves',null],['economy',null]])}
-function damageTarget9(v){return tuple(field(v,'expected',undo9),[['expected'],['amount'],['critical']])}
+function undo9(v,economyConvert=null){if(economyConvert)v=field(v,'economy',economyConvert);return tuple(v,[['id'],['hp'],['initiative'],['vitality',{temporary_hp:0,successes:0,failures:0,stable:false,dead:false}],['death_saves',null],['economy',null]])}
+function damageTarget9(v,convert=undo9){return tuple(field(v,'expected',convert),[['expected'],['amount'],['critical']])}
 function encounter9(v){return encounter5(v,undo9)}
 function campaign9(v){return campaign5(v,session9,encounter9)}
 function campaigns9(v){return campaigns6(v,campaign9)}
-function library9(v){return tuple(library(v),[['version'],['next_id'],['bookmarks'],['homebrew']])}
+function library9(v,convert=homebrew){return tuple(library(v,convert),[['version'],['next_id'],['bookmarks'],['homebrew']])}
 function collection9(v){return collection7(v,character8,campaigns9,library9,[1,1,[],[]])}
+function economy10(v){return tuple(v,[['action'],['bonus'],['reaction'],['movement_limit'],['movement_used']])}
+function effectProfile10(v){return tuple(v,[['name'],['source',null],['targets'],['rounds'],['concentration'],['active']])}
+function effect10(v){return tuple(field(v,'profile',effectProfile10),[['id'],['profile']])}
+function homebrew10(v){return tuple(homebrew(v),[['id'],['name'],['description'],['data']])}
+function bundle10(v){return tuple(field(v,'entries',es=>many(es,homebrew10)),[['format'],['version'],['entries'],['bookmarked']])}
+function undo10(v){return undo9(v,economy10)}
+function healthRestore10(v){return tuple(v,[['hp'],['vitality']])}
+function damageTarget10(v){return tuple(field(field(v,'expected',undo10),'restore',healthRestore10),[['expected'],['amount'],['critical'],['restore',null]])}
+function participant10(v){return participant5(v,economy10)}
+function encounter10(v){return encounter5(v,undo10,participant10,effect10)}
+function campaign10(v){return campaign5(v,session9,encounter10)}
+function campaigns10(v){return campaigns6(v,campaign10)}
+function library10(v){return library9(v,homebrew10)}
+function collection10(v){return collection7(v,character8,campaigns10,library10,[1,1,[],[]])}
 // Root character IDs (e.g. player_journal) are not Character records.
 export const CHARACTER_ACTIONS=['spellbook','combat','attack_roll','damage_roll','class_training','origin','clear_origin','progression','subclass','multiclass','advancement','update','inspect','hp','equipment','skill','add_item','edit_item','remove_item'];
 function adapt(fields,domain,name,version){
- const characterWire=version===9||version===8?character8:version===7?character7:character;
- const collectionWire=version===9?collection9:version===8?collection8:version===7?collection7:version===6?collection6:version===5?collection5:collection;
+ const characterWire=version===10||version===9||version===8?character8:version===7?character7:character;
+ const collectionWire=version===10?collection10:version===9?collection9:version===8?collection8:version===7?collection7:version===6?collection6:version===5?collection5:collection;
  if(domain==='root'){
   return field(version<7||CHARACTER_ACTIONS.includes(name)?field(fields,'character',characterWire):fields,'collection',collectionWire);
  }
@@ -86,9 +100,15 @@ function adapt(fields,domain,name,version){
  }else if(domain==='library'){
   if(name==='bookmark')return field(fields,'key',data);
   if(name==='add'||name==='edit')return field(fields,'data',data);
-  if(name==='import')return field(fields,'bundle',v=>field(v,'entries',es=>many(es,homebrew)));
- }else if(domain==='campaign'&&name==='apply_group_damage'&&version===9){
-  return field(fields,'targets',ts=>many(ts,damageTarget9));
+  if(name==='import')return field(fields,'bundle',version===10?bundle10:v=>field(v,'entries',es=>many(es,homebrew)));
+ }else if(domain==='campaign'&&version===10&&name==='set_action_economy'){
+  return field(fields,'economy',economy10);
+ }else if(domain==='campaign'&&version===10&&name==='set_tracked_map_position'){
+  return field(fields,'expected',economy10);
+ }else if(domain==='campaign'&&version===10&&name==='set_spell_effect'){
+  return field(fields,'profile',effectProfile10);
+ }else if(domain==='campaign'&&name==='apply_group_damage'&&(version===9||version===10)){
+  return field(fields,'targets',ts=>many(ts,t=>version===10?damageTarget10(t):damageTarget9(t)));
  }else if(domain==='campaign'&&name==='set_dm_pins'){
   return field(fields,'pins',v=>many(v,data));
  }else if(domain==='advancement'&&name==='select'){
@@ -99,7 +119,7 @@ function adapt(fields,domain,name,version){
 function tag(value,key,domain,version){
  if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(value,key)||typeof value[key]!=='string')throw Error('Invalid '+domain+' command');
  const {[key]:name,...raw}=value;
- const fields=version===4||version===5||version===6||version===7||version===8||version===9?adapt(raw,domain,name,version):raw;
+ const fields=version===4||version===5||version===6||version===7||version===8||version===9||version===10?adapt(raw,domain,name,version):raw;
  // Transform only actual nested command fields, never arbitrary user data.
  if(domain==='root'&&['collection','combat','spellbook','subclass','advancement'].includes(name)&&Object.hasOwn(fields,'change')){
   fields.change=tag(fields.change,'operation',name,version);

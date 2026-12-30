@@ -33,3 +33,18 @@ export function groupDamageCommand(preview,campaign,e,targets,type,baseText){
  }
  return {operation:'apply_group_damage',campaign,encounter:e.id,round:e.round,turn:e.turn,targets:reviewed};
 }
+export function groupDamageUndo(command,e){
+ if(!e||e.id!==command.encounter||e.round!==command.round||e.turn!==command.turn)return null;
+ const targets=[];let changed=false;
+ for(const t of command.targets){
+  const p=e.participants.find(p=>p.id===t.expected.id);if(!p)return null;
+  const expected=healthSnapshot(p);
+  changed ||= JSON.stringify(expected)!==JSON.stringify(t.expected);
+  targets.push({expected,amount:0,critical:false,restore:{hp:t.expected.hp,vitality:t.expected.vitality}});
+ }
+ return changed?{operation:'apply_group_damage',campaign:command.campaign,encounter:command.encounter,round:command.round,turn:command.turn,targets}:null;
+}
+export function matchesGroupDamageUndo(receipt,campaign,e){
+ return Boolean(receipt&&e&&!e.completion&&receipt.campaign===campaign&&receipt.encounter===e.id&&receipt.round===e.round&&receipt.turn===e.turn&&
+  receipt.targets.every(t=>{const p=e.participants.find(p=>p.id===t.expected.id);return Boolean(p&&JSON.stringify(healthSnapshot(p))===JSON.stringify(t.expected))}));
+}

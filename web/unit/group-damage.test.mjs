@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupDamagePreview,damageTypes,groupDamageCommand} from '../src/lib/group-damage.mjs';
+import {groupDamagePreview,damageTypes,groupDamageCommand,groupDamageUndo,matchesGroupDamageUndo} from '../src/lib/group-damage.mjs';
 const encounter=()=>({id:9,round:1,turn:3,participants:[{id:3,name:'Guard',hp:10},{id:4,name:'Guard',hp:10},{id:5,name:'Other',hp:0,vitality:{dead:true}}]});
 const choice=(id,outcome,defenses={})=>({id,outcome,resistant:false,vulnerable:false,immune:false,...defenses});
 test('each explicit outcome is floored before a distinct native mitigation request',()=>{
@@ -36,4 +36,18 @@ test('fresh reviewed damage creates exact native group command without editing h
  assert.equal(groupDamageCommand(review,1,e,selected,'fire',''),null);assert.equal(groupDamageCommand(review,1,after,selected,'fire','5'),null);
  const tooBig=groupDamagePreview(1,e,[choice(3,'full')],'fire','10000',()=>20000);assert.equal(groupDamageCommand(tooBig,1,e,[choice(3,'full')],'fire','10000'),null);
  const bad=structuredClone(review);bad.rows[0].id=99;assert.equal(groupDamageCommand(bad,1,e,selected,'fire','5'),null);
+});
+
+test('paired group reversal contains exact post-state and prior health only, never reapplies damage',()=>{
+ const e=encounter();e.participants[0].initiative=20;e.participants[1].initiative=10;e.participants[0].vitality={temporary_hp:2};e.participants[0].death_saves=true;e.participants[0].economy={action:true};
+ const selected=[choice(3,'half'),{...choice(4,'full'),critical:true}],review=groupDamagePreview(1,e,selected,'fire','5',c=>c.amount),command=groupDamageCommand(review,1,e,selected,'fire','5');
+ assert.ok(command);assert.equal(groupDamageUndo(command,e),null);
+ const after=structuredClone(e);after.participants[0].vitality.temporary_hp=0;after.participants[1].hp=5;
+ const undo=groupDamageUndo(command,after);assert.ok(undo);assert.equal(undo.operation,'apply_group_damage');assert.equal(undo.targets[0].restore.vitality.temporary_hp,2);assert.equal(undo.targets[1].restore.hp,10);assert.equal(undo.targets[1].expected.hp,5);assert.ok(undo.targets.every(t=>t.amount===0&&!t.critical));assert.equal(matchesGroupDamageUndo(undo,1,after),true);
+ for(const modify of [x=>x.id=99,x=>x.round=2,x=>x.turn=4,x=>x.completion={},x=>x.participants.shift(),x=>x.participants[0].economy.action=false,x=>x.participants[1].hp=4]){
+  const g=structuredClone(after);modify(g);assert.equal(matchesGroupDamageUndo(undo,1,g),false);
+ }
+ assert.equal(matchesGroupDamageUndo(undo,2,after),false);assert.equal(matchesGroupDamageUndo(null,1,after),false);assert.equal(matchesGroupDamageUndo(undo,1,null),false);
+ for(const modify of [x=>x.id=99,x=>x.round=2,x=>x.turn=4,x=>x.participants.shift()]){const g=structuredClone(after);modify(g);assert.equal(groupDamageUndo(command,g),null)}
+ assert.equal(groupDamageUndo(command,null),null);
 });

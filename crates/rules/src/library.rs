@@ -199,13 +199,13 @@ impl CreatureDetails {
         Ok(())
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+compact_record! {
 pub struct HomebrewEntry {
     pub id: u32,
     pub name: String,
     pub description: String,
     pub data: HomebrewData,
+}
 }
 pub(crate) fn valid_homebrew_text(name: &str, description: &str) -> bool {
     crate::text_ok(name, 100)
@@ -311,14 +311,14 @@ impl Default for Library {
         }
     }
 }
+compact_record! {
 /// Portable author records only, never characters, campaigns or SRD bookmarks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct HomebrewBundle {
     pub format: String,
     pub version: u8,
     pub entries: Vec<HomebrewEntry>,
     pub bookmarked: Vec<u32>,
+}
 }
 impl HomebrewBundle {
     fn validate(&self) -> Result<(), Error> {

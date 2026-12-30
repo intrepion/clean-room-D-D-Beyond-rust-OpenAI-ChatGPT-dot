@@ -3284,3 +3284,97 @@ fn group_damage_is_atomic_and_checks_exact_health_review() {
     apply(&mut redo, command(vec![item(old[0], 1, false)]));
     assert!(redo.campaigns[0].encounters[0].redo_edit.is_none());
 }
+
+#[test]
+fn group_damage_exact_paired_reversal_restores_only_health_and_rejects_stale_or_mixed() {
+    use wayfarer_rules::campaign::CombatUndo;
+    let mut c = setup();
+    apply(&mut c, participant("Guard", 20));
+    apply(&mut c, participant("Guard", 10));
+    apply(&mut c, participant("Other", 5));
+    let vitality = |id, change| json!({"operation":"vitality","campaign":1,"encounter":2,"id":id,"change":change});
+    apply(
+        &mut c,
+        vitality(3, json!({"operation":"temporary_hp","amount":3})),
+    );
+    apply(
+        &mut c,
+        vitality(4, json!({"operation":"track_death_saves","enabled":true})),
+    );
+    apply(
+        &mut c,
+        vitality(
+            4,
+            json!({"operation":"override_health","hp":0,"life":"unstable"}),
+        ),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    let snapshots = |c: &Campaigns| {
+        c.campaigns[0].encounters[0]
+            .participants
+            .iter()
+            .map(CombatUndo::from)
+            .collect::<Vec<_>>()
+    };
+    let before = c.clone();
+    let old = snapshots(&c);
+    let damage = |expected: CombatUndo, amount, critical| json!({"expected":expected,"amount":amount,"critical":critical});
+    let review = |targets: Vec<Value>| json!({"operation":"apply_group_damage","campaign":1,"encounter":2,"round":1,"turn":3,"targets":targets});
+    apply(
+        &mut c,
+        review(vec![damage(old[0], 5, false), damage(old[1], 1, true)]),
+    );
+    let after = snapshots(&c);
+    assert_eq!(after[0].hp, 6);
+    assert_eq!(after[1].vitality.failures, 2);
+    let restore = |expected: CombatUndo, prior: CombatUndo| json!({"expected":expected,"amount":0,"critical":false,"restore":{"hp":prior.hp,"vitality":prior.vitality}});
+    let r1 = restore(after[0], old[0]);
+    let r2 = restore(after[1], old[1]);
+    reject(&mut c, review(vec![r1.clone(), damage(after[1], 1, false)]));
+    reject(&mut c, review(vec![damage(after[0], 1, false), r2.clone()]));
+    let mut stale = r2.clone();
+    stale["expected"]["vitality"]["failures"] = json!(1);
+    reject(&mut c, review(vec![r1.clone(), stale]));
+    let mut invalid = r2.clone();
+    invalid["restore"]["hp"] = json!(99);
+    reject(&mut c, review(vec![r1.clone(), invalid]));
+    let mut invalid = r2.clone();
+    invalid["restore"]["vitality"]["successes"] = json!(3);
+    reject(&mut c, review(vec![r1.clone(), invalid]));
+    let mut positive = r2.clone();
+    positive["amount"] = json!(1);
+    reject(&mut c, review(vec![r1.clone(), positive]));
+    let mut critical = r2.clone();
+    critical["critical"] = json!(true);
+    reject(&mut c, review(vec![r1.clone(), critical]));
+    let mut turn = review(vec![r1.clone(), r2.clone()]);
+    turn["turn"] = json!(4);
+    reject(&mut c, turn);
+    apply(&mut c, review(vec![r1.clone(), r2.clone()]));
+    assert_eq!(snapshots(&c), old);
+    assert_eq!(
+        c.campaigns[0].encounters[0].participants,
+        before.campaigns[0].encounters[0].participants
+    );
+    assert!(
+        c.campaigns[0].encounters[0]
+            .history
+            .last()
+            .unwrap()
+            .text
+            .contains("health reversal")
+    );
+    reject(&mut c, review(vec![r1, r2])); // cannot replay a stale reversal
+    // A no-op reviewed reversal does not destroy an ordinary undo record.
+    apply(
+        &mut c,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":3,"delta":-1}),
+    );
+    let current = snapshots(&c)[0];
+    let same = c.clone();
+    apply(&mut c, review(vec![restore(current, current)]));
+    assert_eq!(c, same);
+}

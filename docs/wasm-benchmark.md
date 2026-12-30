@@ -407,3 +407,20 @@ browser cases on both paths, all native/compact gates and actual v0.10
 offline migration passed. Standard medians 63.00/242.02 ms. Tagged
 baseline/current medians 64.70/65.18 ms roll, 294.26/294.01 ms campaign,
 32.89/38.50 ms encoding, with identical tagged response digests.
+
+## Effect, economy and portable homebrew tuples (v0.84)
+
+Isolated exact v0.83 baseline 897,946 B → 892,397 B (5,549 B saved).
+Transient v10 positional encoding for ActionEconomy, SpellEffect and its
+profile, HomebrewEntry and HomebrewBundle at exact persisted/command
+locations; native object defaults, saves and responses unchanged. Tagged
+roll and populated campaign digests identical. Warm medians 64.73/65.43
+ms (50,000 rolls), 293.93/288.43 ms (1,000 campaign edits), 37.19/44.06 ms
+(1,000 encodings), baseline/candidate. Adopt for measured size headroom
+subject to complete final verification, not as a general speed claim.
+
+Final v0.84: 893,922 B WASM, 1,492,468 B offline payload; 106/106
+browser cases on both paths, all native/compact gates and actual v0.10
+offline migration passed. Standard roll/campaign medians 64.10/241.15 ms.
+Tagged baseline/current medians 65.01/64.58 ms roll, 292.89/287.28 ms
+campaign, 37.14/38.30 ms encoding, with identical tagged response digests.

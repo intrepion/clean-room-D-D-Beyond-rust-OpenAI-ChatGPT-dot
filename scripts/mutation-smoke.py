@@ -2,6 +2,12 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","paired health reversal rejects mixed operations","target.restore.is_some() != reversing","false"),
+ ("campaign.rs","paired health reversal rejects damage amounts","target.amount != 0 || target.critical","target.critical"),
+ ("campaign.rs","paired health reversal rejects critical damage","target.amount != 0 || target.critical","target.amount != 0"),
+ ("campaign.rs","paired health reversal restores exact HP","p.hp = restore.hp;","p.hp = p.hp;"),
+ ("campaign.rs","paired health reversal restores exact vitality","p.vitality = restore.vitality;","p.vitality = p.vitality;"),
+ ("campaign.rs","paired health reversal is logged explicitly","\"health reversal\"","\"damage\""),
  ("campaign.rs","group health stale round rejected","if self.round != round\n            || self.turn != turn","if self.turn != turn"),
  ("campaign.rs","group health stale turn rejected","if self.round != round\n            || self.turn != turn","if self.round != round"),
  ("campaign.rs","group health count bounded","!(1..=10).contains(&count)","!(1..=11).contains(&count)"),
