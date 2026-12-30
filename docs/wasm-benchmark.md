@@ -232,3 +232,21 @@ response digests matched. Serial medians were 66.11/66.15 ms (50,000 rolls)
 and 261.81/259.70 ms (1,000 campaign edits), delivered/candidate. This
 negligible reduction does not justify another optimizer pass. Existing
 WASM and offline size limits remain unchanged.
+
+## v0.62 compact diagnostic catalog experiment
+
+An isolated source-only comparison of the final v0.61 engine used the same
+stable compiler, web-release profile, and pinned Binaryen -Oz feature flags.
+Replacing the 256 literal diagnostic callsites with compile-time FNV-1a
+identifiers in the compact browser build reduced optimized engine bytes from
+895,687 to 886,557 (9,130 B, 1.02%). FNV here is just a deterministic catalog
+identity, not a security hash. Both response digests for successful workloads
+were identical. Serial medians were 65.60/67.53 ms for 50,000 dice rolls and
+259.30/261.87 ms for 1,000 campaign edits (old/candidate); the small difference
+is within normal trial variance. The same original diagnostic strings are
+compressed into the existing content-addressed, offline-cached reference asset
+with a collision-checked generator. The native/default command API retains the
+literal message; the compact browser transport explicitly identifies version 3
+and resolves identifiers back to exact messages before UI logic sees them.
+Malformed or unknown identifiers use an explicit reload message. All offline
+artifact bytes remain counted, and the existing size caps are unchanged.

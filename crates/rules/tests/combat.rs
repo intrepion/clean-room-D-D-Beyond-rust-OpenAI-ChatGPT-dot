@@ -479,6 +479,7 @@ fn maximum_collection_payload_fits_protocol() {
                             concentration: None,
                             vitality: Default::default(),
                             death_saves: None,
+                            economy: None,
                         })
                         .collect(),
                 })

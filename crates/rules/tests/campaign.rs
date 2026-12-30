@@ -2223,3 +2223,90 @@ fn dm_map_links_fog_and_player_projection_are_explicit_and_safe() {
     assert_eq!(c.campaigns[0].maps[0].tokens[0].participant, None);
     assert_eq!(c.campaigns[0].maps[0].tokens.len(), 2);
 }
+
+#[test]
+fn encounter_action_economy_is_explicit_bounded_reversible_and_isolated() {
+    let mut c = setup();
+    apply(&mut c, participant("Mira", 20));
+    apply(&mut c, participant("Rowan", 10));
+    let change = |id, economy| json!({"operation":"set_action_economy","campaign":1,"encounter":2,"id":id,"economy":economy});
+    let state = |c: &Campaigns| {
+        serde_json::to_value(&c.campaigns[0].encounters[0].participants[0]).unwrap()
+    };
+    let used =
+        json!({"action":true,"bonus":false,"reaction":true,"movement_limit":35,"movement_used":20});
+    assert!(state(&c).get("economy").is_none());
+    apply(&mut c, change(3, used.clone()));
+    assert_eq!(state(&c)["economy"], used);
+    assert!(
+        c.campaigns[0].encounters[0].participants[1]
+            .economy
+            .is_none()
+    );
+    let mut bad = used.clone();
+    bad["movement_used"] = json!(36);
+    reject(&mut c, change(3, bad));
+    let mut bad = used.clone();
+    bad["movement_limit"] = json!(1001);
+    reject(&mut c, change(3, bad));
+    reject(&mut c, change(99, used.clone()));
+    apply(
+        &mut c,
+        json!({"operation":"undo_combat_edit","campaign":1,"encounter":2}),
+    );
+    assert!(state(&c).get("economy").is_none());
+    apply(
+        &mut c,
+        json!({"operation":"redo_combat_edit","campaign":1,"encounter":2}),
+    );
+    assert_eq!(state(&c)["economy"], used);
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"next","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"previous","campaign":1,"encounter":2}),
+    );
+    assert_eq!(state(&c)["economy"], used);
+    let reset = json!({"action":false,"bonus":false,"reaction":false,"movement_limit":35,"movement_used":0});
+    apply(&mut c, change(3, reset.clone()));
+    assert_eq!(state(&c)["economy"], reset);
+    let mut corrupt = serde_json::to_value(&c).unwrap();
+    corrupt["campaigns"][0]["encounters"][0]["undo_edit"]["economy"]["movement_used"] = json!(99);
+    let corrupt: Campaigns = serde_json::from_value(corrupt).unwrap();
+    assert!(corrupt.validate().is_err());
+    apply(&mut c, change(3, Value::Null));
+    assert!(state(&c).get("economy").is_none());
+    apply(&mut c, change(3, used.clone()));
+    let saved = serde_json::to_vec(&c).unwrap();
+    assert_eq!(serde_json::from_slice::<Campaigns>(&saved).unwrap(), c);
+    let mut corrupt = serde_json::to_value(&c).unwrap();
+    corrupt["campaigns"][0]["encounters"][0]["participants"][0]["economy"]["movement_used"] =
+        json!(99);
+    let corrupt: Campaigns = serde_json::from_value(corrupt).unwrap();
+    assert!(corrupt.validate().is_err());
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    );
+    assert!(
+        c.campaigns[0].templates[0].participants[0]
+            .economy
+            .is_none()
+    );
+    assert_eq!(state(&c)["economy"], used);
+    let mut corrupt = serde_json::to_value(&c).unwrap();
+    corrupt["campaigns"][0]["templates"][0]["participants"][0]["economy"] = used.clone();
+    let corrupt: Campaigns = serde_json::from_value(corrupt).unwrap();
+    assert!(corrupt.validate().is_err());
+    apply(
+        &mut c,
+        json!({"operation":"reset_encounter","campaign":1,"encounter":2}),
+    );
+    assert!(state(&c).get("economy").is_none());
+}

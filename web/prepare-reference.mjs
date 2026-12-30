@@ -16,7 +16,8 @@ for(const name of ['srd-creatures','srd-spells']){
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readdir,unlink} from 'node:fs/promises';
-const catalog={};
+import {loadErrorCatalog} from './error-catalog-build.mjs';
+const catalog={errors:await loadErrorCatalog()};
 for(const [action,field] of [['subclass_catalog','subclasses'],['rule_catalog','rules'],['spell_catalog','spells'],['weapon_catalog','weapons']]){
  const result=JSON.parse(execFileSync('cargo',['run','--quiet','--locked','--manifest-path','../Cargo.toml','-p','wayfarer-cli'],{input:JSON.stringify({action}),maxBuffer:4*1024*1024}));
  if(result.kind!==action||!Array.isArray(result[field])||!result[field].length)throw Error('Incomplete native catalog: '+action);

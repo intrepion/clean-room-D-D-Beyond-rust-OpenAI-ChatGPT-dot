@@ -2,6 +2,10 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","action economy movement allowance bound","self.movement_limit <= 1000","self.movement_limit <= 1001"),
+ ("campaign.rs","action economy movement remaining bound","self.movement_used <= self.movement_limit","self.movement_used <= 1000"),
+ ("campaign.rs","action economy undo restores exact flags","p.economy = undo.economy;","p.economy = redo.economy;"),
+
  ("combat.rs","guided charge partial recovery","(resource.remaining + 1).min(resource.maximum)","resource.maximum"),
  ("combat.rs","guided charge level reconciliation","maximum.saturating_sub(spent)","maximum"),
  ("combat.rs","guided charge Fighter Second Wind level","u16::from(level >= 4)","u16::from(level >= 5)"),
@@ -69,10 +73,10 @@ mutations=[
  ("collection.rs","party rest rejects duplicate selections","chosen.len() != recipients.len() || chosen.is_empty()","chosen.is_empty()"),
  ("spellcasting/mod.rs","bulk preparation rejects duplicates or unavailable spells","next.spellbook.entries[i].prepared || !eligible(&next, lookup(&name)?)","!eligible(&next, lookup(&name)?)"),
  ("spellcasting/mod.rs","bulk preparation clears previous selection","entry.prepared = false;","entry.prepared = true;"),
- ("spellcasting/mod.rs","bulk preparation enforces separate cantrip quota","if p > pl || k > kl {\n                return Err(Error::Invalid(\"Prepared spell or cantrip limit exceeded\"));","if p > pl {\n                return Err(Error::Invalid(\"Prepared spell or cantrip limit exceeded\"));"),
+ ("spellcasting/mod.rs","bulk preparation enforces separate cantrip quota","if p > pl || k > kl {\n                return Err(invalid!(\"Prepared spell or cantrip limit exceeded\"));","if p > pl {\n                return Err(invalid!(\"Prepared spell or cantrip limit exceeded\"));"),
  ("combat.rs","Champion superior critical requires Fighter 15","if c.class_level(Class::Fighter) >= 15","if c.class_level(Class::Fighter) >= 14"),
  ("combat.rs","linked attack resource must exist","!c.combat.features.iter().any(|r| &r.name == name)","false"),
- ("combat.rs","edit attack replaces existing slot","*next\n                .combat\n                .attacks\n                .get_mut(index)\n                .ok_or(Error::Invalid(\"Unknown attack\"))? = attack;","let _ = attack;"),
+ ("combat.rs","edit attack replaces existing slot","*next\n                .combat\n                .attacks\n                .get_mut(index)\n                .ok_or(invalid!(\"Unknown attack\"))? = attack;","let _ = attack;"),
  ("lib.rs","inventory weight includes every unit","u64::from(weight) * u64::from(item.quantity)","u64::from(weight)"),
  ("lib.rs","Thief fourth attunement requires Rogue 13","rogue_level >= 13","rogue_level >= 12"),
  ("lib.rs","attunement rejects duplicate named item","old.attuned && old.name.eq_ignore_ascii_case(&item.name)","false"),
@@ -86,7 +90,7 @@ mutations=[
  ("lib.rs","multiclass secondary HP uses average rather than maximum","a.class.hit_die() / 2 + 1 + con","a.class.hit_die() + con"),
  ("progression.rs","feat slot cannot be claimed twice","old.level == decision.level","old.level == 0"),
  ("progression.rs","Grappler prerequisite","next.scores[0].max(next.scores[1]) < 13","next.scores[0].max(next.scores[1]) < 12"),
- ("progression.rs","undo subtracts applied ability gains","score.checked_sub(bonus)","score.checked_add(bonus)"),
+ ("progression.rs","undo subtracts applied ability gains",".checked_sub(bonus)",".checked_add(bonus)"),
  ("combat.rs","inspiration spend clears availability","next.combat.heroic_inspiration = false;","next.combat.heroic_inspiration = true;"),
  ("combat.rs","long rest only resource refresh","long && resource.recharge == Recharge::LongRest","resource.recharge == Recharge::LongRest"),
  ("combat.rs","minimum healing per spent Hit Die","next.change_hp((i16::from(die) + modifier(next.scores[2])).max(1));","next.change_hp(i16::from(die) + modifier(next.scores[2]));"),

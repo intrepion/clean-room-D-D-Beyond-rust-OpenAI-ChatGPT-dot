@@ -559,23 +559,19 @@ pub struct AttackView {
 }
 impl Attack {
     pub fn view(&self, c: &Character) -> Result<AttackView, Error> {
-        let w = WEAPONS
-            .get(self.weapon)
-            .ok_or(Error::Invalid("Unknown weapon"))?;
+        let w = WEAPONS.get(self.weapon).ok_or(invalid!("Unknown weapon"))?;
         if self.magic_bonus > 3
             || self.versatile && w.versatile == 0
             || !w.finesse && self.dexterity != w.ranged
         {
-            return Err(Error::Invalid(
-                "Invalid weapon ability, grip or magic bonus",
-            ));
+            return Err(invalid!("Invalid weapon ability, grip or magic bonus",));
         }
         if self
             .resource
             .as_ref()
             .is_some_and(|name| !c.combat.features.iter().any(|r| &r.name == name))
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Unknown linked attack resource; unlink it before removing the resource",
             ));
         }
@@ -636,14 +632,14 @@ impl Vitality {
     }
     pub fn validate(&self, hp: i16) -> Result<(), Error> {
         if self.temporary_hp > 10000 || self.successes > 2 || self.failures > 3 {
-            return Err(Error::Invalid("Combat resources outside valid range"));
+            return Err(invalid!("Combat resources outside valid range"));
         }
         if (self.dead || self.stable || self.successes > 0 || self.failures > 0) && hp != 0
             || self.stable && (self.dead || self.successes != 0 || self.failures != 0)
             || self.dead != (self.failures == 3)
             || self.dead && self.successes != 0
         {
-            return Err(Error::Invalid("Inconsistent death save state"));
+            return Err(invalid!("Inconsistent death save state"));
         }
         Ok(())
     }
@@ -675,7 +671,7 @@ impl Vitality {
         track: bool,
     ) -> Result<(), Error> {
         if amount > 10000 || self.dead {
-            return Err(Error::Invalid("Invalid damage or character is dead"));
+            return Err(invalid!("Invalid damage or character is dead"));
         }
         let absorbed = amount.min(self.temporary_hp);
         self.temporary_hp -= absorbed;
@@ -703,7 +699,7 @@ impl Vitality {
     }
     pub(crate) fn heal(&mut self, hp: &mut i16, max: i16, amount: u16) -> Result<(), Error> {
         if amount > 10000 || self.dead {
-            return Err(Error::Invalid("Invalid healing or character is dead"));
+            return Err(invalid!("Invalid healing or character is dead"));
         }
         *hp = hp.saturating_add(amount as i16).clamp(0, max);
         if *hp > 0 {
@@ -713,7 +709,7 @@ impl Vitality {
     }
     pub(crate) fn death_save(&mut self, hp: &mut i16, roll: u8) -> Result<(), Error> {
         if *hp != 0 || self.dead || self.stable || !(1..=20).contains(&roll) {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Death save requires a living unstable character at zero HP and a d20 result",
             ));
         }
@@ -736,7 +732,7 @@ impl Vitality {
     }
     pub(crate) fn stabilize(&mut self, hp: i16) -> Result<(), Error> {
         if hp != 0 || self.dead {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Only a living character at zero HP can be stabilized",
             ));
         }
@@ -780,7 +776,7 @@ impl FighterResource {
                 1 + u16::from(level >= 13) + u16::from(level >= 17),
                 Recharge::LongRest,
             )),
-            _ => Err(Error::Invalid(
+            _ => Err(invalid!(
                 "Remove or unlock the guided Fighter resource before changing class levels",
             )),
         }
@@ -824,7 +820,7 @@ impl Combat {
             || self.attacks.len() > 30
             || self.features.len() > 24
         {
-            return Err(Error::Invalid("Combat resources outside valid range"));
+            return Err(invalid!("Combat resources outside valid range"));
         }
         self.vitality().validate(c.hp)?;
         for (i, feature) in self.features.iter().enumerate() {
@@ -836,7 +832,7 @@ impl Combat {
                     .iter()
                     .any(|other| other.name.eq_ignore_ascii_case(&feature.name))
             {
-                return Err(Error::Invalid("Invalid or duplicate feature resource"));
+                return Err(invalid!("Invalid or duplicate feature resource"));
             }
             if let Some(preset) = feature.preset {
                 let (name, maximum, recharge) =
@@ -845,7 +841,7 @@ impl Combat {
                     || feature.maximum != maximum
                     || feature.recharge != recharge
                 {
-                    return Err(Error::Invalid(
+                    return Err(invalid!(
                         "Guided Fighter resource does not match its class level",
                     ));
                 }
@@ -853,7 +849,7 @@ impl Combat {
         }
         for (i, condition) in self.conditions.iter().enumerate() {
             if self.conditions[..i].contains(condition) {
-                return Err(Error::Invalid("Duplicate condition"));
+                return Err(invalid!("Duplicate condition"));
             }
         }
         for a in &self.attacks {
@@ -894,7 +890,7 @@ impl Combat {
         self.features
             .iter_mut()
             .find(|r| r.name == name)
-            .ok_or(Error::Invalid("Unknown feature resource"))
+            .ok_or(invalid!("Unknown feature resource"))
     }
     fn vitality(&self) -> Vitality {
         Vitality {
@@ -956,7 +952,7 @@ pub enum Change {
 }
 fn finish_short_rest(next: &mut Character, dice: &[u8]) -> Result<(), Error> {
     if !dice.is_empty() && next.mixed_hit_dice() {
-        return Err(Error::Invalid(
+        return Err(invalid!(
             "Track mixed Hit Dice manually; finish a rest with no entered dice",
         ));
     }
@@ -966,7 +962,7 @@ fn finish_short_rest(next: &mut Character, dice: &[u8]) -> Result<(), Error> {
             .iter()
             .any(|&die| die == 0 || i16::from(die) > next.class.hit_die())
     {
-        return Err(Error::Invalid(
+        return Err(invalid!(
             "Short rest requires HP and available valid Hit Dice",
         ));
     }
@@ -1009,13 +1005,13 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         Change::ShortRestDice { dice } => finish_short_rest(&mut next, &dice)?,
         Change::GrantInspiration => {
             if next.combat.heroic_inspiration {
-                return Err(Error::Invalid("Heroic Inspiration cannot stack"));
+                return Err(invalid!("Heroic Inspiration cannot stack"));
             }
             next.combat.heroic_inspiration = true;
         }
         Change::SpendInspiration => {
             if !next.combat.heroic_inspiration {
-                return Err(Error::Invalid("No Heroic Inspiration to spend"));
+                return Err(invalid!("No Heroic Inspiration to spend"));
             }
             next.combat.heroic_inspiration = false;
         }
@@ -1036,7 +1032,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             resource.remaining = resource
                 .remaining
                 .checked_sub(1)
-                .ok_or(Error::Invalid("No uses remaining"))?;
+                .ok_or(invalid!("No uses remaining"))?;
         }
         Change::RestoreFeature { name } => {
             let resource = next.combat.resource(&name)?;
@@ -1048,12 +1044,12 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
                 .features
                 .iter()
                 .position(|r| r.name == name)
-                .ok_or(Error::Invalid("Unknown feature resource"))?;
+                .ok_or(invalid!("Unknown feature resource"))?;
             next.combat.features.remove(index);
         }
         Change::LongRest => {
             if next.hp == 0 {
-                return Err(Error::Invalid("Long rest requires at least 1 HP"));
+                return Err(invalid!("Long rest requires at least 1 HP"));
             }
             next.hp = max;
             next.combat.hit_dice_spent = 0;
@@ -1090,26 +1086,26 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
                 .combat
                 .attacks
                 .get_mut(index)
-                .ok_or(Error::Invalid("Unknown attack"))? = attack;
+                .ok_or(invalid!("Unknown attack"))? = attack;
         }
         Change::SpendAttackResource { index } => {
             let name = next
                 .combat
                 .attacks
                 .get(index)
-                .ok_or(Error::Invalid("Unknown attack"))?
+                .ok_or(invalid!("Unknown attack"))?
                 .resource
                 .clone()
-                .ok_or(Error::Invalid("This attack has no linked resource"))?;
+                .ok_or(invalid!("This attack has no linked resource"))?;
             let resource = next.combat.resource(&name)?;
             resource.remaining = resource
                 .remaining
                 .checked_sub(1)
-                .ok_or(Error::Invalid("No uses remaining"))?;
+                .ok_or(invalid!("No uses remaining"))?;
         }
         Change::RemoveAttack { index } => {
             if index >= next.combat.attacks.len() {
-                return Err(Error::Invalid("Unknown attack"));
+                return Err(invalid!("Unknown attack"));
             }
             next.combat.attacks.remove(index);
         }
@@ -1132,7 +1128,7 @@ pub fn attack_roll(
         .combat
         .attacks
         .get(index)
-        .ok_or(Error::Invalid("Unknown attack"))?
+        .ok_or(invalid!("Unknown attack"))?
         .view(c)?;
     roll(20, 1, view.attack_bonus, mode, entropy)
 }
@@ -1147,11 +1143,11 @@ pub fn damage_roll(
         .combat
         .attacks
         .get(index)
-        .ok_or(Error::Invalid("Unknown attack"))?
+        .ok_or(invalid!("Unknown attack"))?
         .view(c)?;
     let mut result = if view.count == 0 {
         if !entropy.is_empty() {
-            return Err(Error::Invalid("Fixed damage consumes no dice"));
+            return Err(invalid!("Fixed damage consumes no dice"));
         }
         Roll {
             dice: Vec::new(),

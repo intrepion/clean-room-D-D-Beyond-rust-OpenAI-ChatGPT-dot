@@ -46,7 +46,7 @@ pub struct TacticalMap {
 }
 fn dimensions(width: u8, height: u8, feet: u8) -> Result<(), Error> {
     if !(4..=40).contains(&width) || !(4..=40).contains(&height) || !(1..=100).contains(&feet) {
-        return Err(Error::Invalid("Map dimensions or scale outside bounds"));
+        return Err(invalid!("Map dimensions or scale outside bounds"));
     }
     Ok(())
 }
@@ -64,16 +64,16 @@ impl TacticalMap {
             vec![0; usize::from(width) * usize::from(height)]
         } else {
             if layout.len() > 1680 {
-                return Err(Error::Invalid("Map text layout exceeds 1680 bytes"));
+                return Err(invalid!("Map text layout exceeds 1680 bytes"));
             }
             let mut cells = Vec::new();
             let rows = layout.lines().collect::<Vec<_>>();
             if rows.len() != usize::from(height) {
-                return Err(Error::Invalid("Map layout must match grid height"));
+                return Err(invalid!("Map layout must match grid height"));
             }
             for row in rows {
                 if row.len() != usize::from(width) {
-                    return Err(Error::Invalid("Map layout must match grid width"));
+                    return Err(invalid!("Map layout must match grid width"));
                 }
                 for byte in row.bytes() {
                     cells.push(match byte {
@@ -81,7 +81,7 @@ impl TacticalMap {
                         b'#' => 1,
                         b'~' => 2,
                         b':' => 3,
-                        _ => return Err(Error::Invalid("Map layout contains an unknown tile")),
+                        _ => return Err(invalid!("Map layout contains an unknown tile")),
                     });
                 }
             }
@@ -107,7 +107,7 @@ impl TacticalMap {
             || self.tokens.len() > 30
             || (!self.fog.is_empty() && self.fog.len() != self.terrain.len())
         {
-            return Err(Error::Invalid("Invalid map or terrain"));
+            return Err(invalid!("Invalid map or terrain"));
         }
         let mut occupied = BTreeSet::new();
         for token in &self.tokens {
@@ -117,14 +117,12 @@ impl TacticalMap {
                 || u16::from(token.x) + u16::from(token.size) > u16::from(self.width)
                 || u16::from(token.y) + u16::from(token.size) > u16::from(self.height)
             {
-                return Err(Error::Invalid(
-                    "Invalid map token or footprint outside grid",
-                ));
+                return Err(invalid!("Invalid map token or footprint outside grid",));
             }
             for y in token.y..token.y + token.size {
                 for x in token.x..token.x + token.size {
                     if !occupied.insert((x, y)) {
-                        return Err(Error::Invalid("Map token footprints overlap"));
+                        return Err(invalid!("Map token footprints overlap"));
                     }
                 }
             }
@@ -141,15 +139,15 @@ impl TacticalMap {
                 encounters
                     .iter()
                     .find(|e| e.id == id)
-                    .ok_or(Error::Invalid("Unknown linked encounter"))
+                    .ok_or(invalid!("Unknown linked encounter"))
             })
             .transpose()?;
         let mut seen = BTreeSet::new();
         for token in &self.tokens {
             if let Some(id) = token.participant {
-                let e = linked.ok_or(Error::Invalid("Link a map encounter first"))?;
+                let e = linked.ok_or(invalid!("Link a map encounter first"))?;
                 if !e.participants.iter().any(|p| p.id == id) || !seen.insert(id) {
-                    return Err(Error::Invalid("Invalid or duplicate linked participant"));
+                    return Err(invalid!("Invalid or duplicate linked participant"));
                 }
             }
         }
@@ -166,7 +164,7 @@ impl TacticalMap {
     pub(crate) fn set_fog(&mut self, cell: Option<[u8; 2]>, hidden: bool) -> Result<(), Error> {
         if let Some([x, y]) = cell {
             if x >= self.width || y >= self.height {
-                return Err(Error::Invalid("Fog square outside grid"));
+                return Err(invalid!("Fog square outside grid"));
             }
             if self.fog.is_empty() {
                 self.fog = vec![false; self.terrain.len()];
@@ -175,7 +173,7 @@ impl TacticalMap {
             *self
                 .fog
                 .get_mut(index)
-                .ok_or(Error::Invalid("Malformed fog mask"))? = hidden;
+                .ok_or(invalid!("Malformed fog mask"))? = hidden;
         } else if hidden {
             self.fog = vec![true; self.terrain.len()];
         } else {
@@ -224,20 +222,20 @@ impl TacticalMap {
     }
     pub(crate) fn paint(&mut self, x: u8, y: u8, tile: u8) -> Result<(), Error> {
         if x >= self.width || y >= self.height || tile > 3 {
-            return Err(Error::Invalid("Invalid map tile or coordinate"));
+            return Err(invalid!("Invalid map tile or coordinate"));
         }
         let index = usize::from(y) * usize::from(self.width) + usize::from(x);
         *self
             .terrain
             .get_mut(index)
-            .ok_or(Error::Invalid("Malformed map terrain"))? = tile;
+            .ok_or(invalid!("Malformed map terrain"))? = tile;
         Ok(())
     }
     pub(crate) fn token(&mut self, id: u32) -> Result<&mut Token, Error> {
         self.tokens
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or(Error::Invalid("Unknown map token"))
+            .ok_or(invalid!("Unknown map token"))
     }
 }
 

@@ -124,6 +124,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <script>
 import {enginePath} from '../generated/engine';
 import {catalogPath} from '../generated/catalog';
+import {decodeResponse} from '../lib/error-catalog.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
@@ -230,8 +231,9 @@ type HomebrewBundle={format:string,version:number,entries:HomebrewEntry[],bookma
 type Library={version:number,next_id:number,bookmarks:RefKey[],homebrew:HomebrewEntry[]};
 type RefEntry={key:RefKey,title:string,meta:string,body:string};
 type Vitality={temporary_hp?:number,successes?:number,failures?:number,stable?:boolean,dead?:boolean};
-type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string,xp?:number,creature?:string,resources?:[string,number][],conditions?:[string,number][],concentration?:string,vitality?:Vitality,death_saves?:boolean};
-type CombatUndo={id:number,hp:number,initiative:number,vitality?:Vitality,death_saves?:boolean};
+type ActionEconomy={action:boolean,bonus:boolean,reaction:boolean,movement_limit:number,movement_used:number};
+type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string,xp?:number,creature?:string,resources?:[string,number][],conditions?:[string,number][],concentration?:string,vitality?:Vitality,death_saves?:boolean,economy?:ActionEconomy};
+type CombatUndo={id:number,hp:number,initiative:number,vitality?:Vitality,death_saves?:boolean,economy?:ActionEconomy};
 type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[],undo_edit?:CombatUndo,redo_edit?:CombatUndo,history?:EncounterEvent[],completion?:EncounterCompletion};
 type EncounterEvent={round:number,text:string,timestamp_ms?:number};
 type EncounterCompletion={notes:string,timestamp_ms?:number};
@@ -1055,13 +1057,13 @@ function renderCampaigns(){
  $('encounter-up-next').textContent=finished?'Reopen the encounter to resume play.':current&&following?'Up next: '+following.name+(i===e.participants.length-1?' (next round)':''):'Start initiative when the roster is ready.';
  const undo=e.undo_edit,edited=undo&&e.participants.find(p=>p.id===undo.id);
  $('encounter-undo').disabled=finished||!edited;$('encounter-redo').disabled=finished||!e.redo_edit;
- $('encounter-undo-detail').textContent=undo&&edited?'Restore '+edited.name+' to '+undo.hp+' HP, '+(undo.vitality?.temporary_hp??0)+' temporary HP and initiative '+undo.initiative+'; prior life state and death tracking are restored too. Only this encounter changes.':'No previous health or initiative edit to undo. Roster changes or a full reset clear this one-step undo/redo slot.';
+ $('encounter-undo-detail').textContent=undo&&edited?'Restore '+edited.name+' to '+undo.hp+' HP, '+(undo.vitality?.temporary_hp??0)+' temporary HP and initiative '+undo.initiative+'; prior life state, death tracking and action economy are restored too. Only this encounter changes.':'No previous health, initiative or economy edit to undo. Roster changes or a full reset clear this one-step undo/redo slot.';
  renderEncounterHistory(e);
 
  selectRows('encounter-character',collection.characters.map(c=>({id:String(c.id),name:c.character.name})));
  selectRows('encounter-homebrew',collection.library.homebrew.filter(h=>h.data.kind==='creature').map(h=>({id:String(h.id),name:h.name})));
  $('character-use').disabled=collection.characters.length===0;$('homebrew-use').disabled=$('encounter-homebrew').disabled;
- const list=$('encounter-roster'),open=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-monster][open]')).map(d=>d.dataset.monster)),openConditions=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-conditions][open]')).map(d=>d.dataset.conditions)),openHealth=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-health][open]')).map(d=>d.dataset.health));list.replaceChildren();
+ const list=$('encounter-roster'),open=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-monster][open]')).map(d=>d.dataset.monster)),openConditions=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-conditions][open]')).map(d=>d.dataset.conditions)),openHealth=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-health][open]')).map(d=>d.dataset.health)),openEconomy=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-economy][open]')).map(d=>d.dataset.economy));list.replaceChildren();
  for(const p of e.participants){
   const row=document.createElement('div');row.className='encounter-row';row.dataset.id=String(p.id);if(p.id===e.turn)row.classList.add('current-turn');
   const title=document.createElement('strong');title.textContent=(p.id===e.turn?'▶ ':'')+p.name;
@@ -1077,7 +1079,7 @@ function renderCampaigns(){
   const xpLabel=document.createElement('label');xpLabel.textContent='Hostile XP';xpLabel.style.flex='0 0 auto';xpLabel.style.minWidth='0';xpLabel.append(xp);
   const damage=button('Damage',()=>health(-1)),heal=button('Heal',()=>health(1));damage.disabled=heal.disabled=Boolean(p.vitality?.dead);
   actions.append(initiative,amount,xpLabel,damage,heal,button('Remove',()=>encounterChange('remove_participant',{id:p.id})));
-  row.append(title,detail,actions,combatHealth(p,openHealth.has(String(p.id)),()=>health(-1,true)),combatConditions(p,openConditions.has(String(p.id))));const monster=creatures.find(c=>c.name===(p.creature??(p.source==='SRD creature'?p.name:null)));if(monster)row.append(monsterActions(p,monster,open.has(String(p.id))));list.append(row);
+  row.append(title,detail,actions,combatHealth(p,openHealth.has(String(p.id)),()=>health(-1,true)),combatConditions(p,openConditions.has(String(p.id))),combatEconomy(p,openEconomy.has(String(p.id))));const monster=creatures.find(c=>c.name===(p.creature??(p.source==='SRD creature'?p.name:null)));if(monster)row.append(monsterActions(p,monster,open.has(String(p.id))));list.append(row);
  }
  if(finished)list.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement>('input,button,select').forEach(el=>el.disabled=true);
  document.querySelectorAll<HTMLInputElement|HTMLButtonElement>('#participant-form input,#participant-form button').forEach(el=>el.disabled=finished);
@@ -1124,6 +1126,23 @@ function combatHealth(p:Participant,open:boolean,critical:()=>void){
  statusSelect.value=v.dead?'dead':v.stable?'stable':hp>0?'active':'unstable';const lifeLabel=document.createElement('label');lifeLabel.textContent='Life status';lifeLabel.append(statusSelect);
  const overrideRow=document.createElement('div');overrideRow.className='roster-row';overrideRow.append(overrideLabel,lifeLabel,btn('Apply health override',()=>{if(override.checkValidity()&&override.value!=='')change({operation:'override_health',hp:Number(override.value),life:statusSelect.value})}));manual.append(overrideRow);panel.append(manual);
  return panel;
+}
+function combatEconomy(p:Participant,open:boolean){
+ const panel=document.createElement('details');panel.dataset.economy=String(p.id);panel.open=open;
+ const summary=document.createElement('summary'),state=p.economy;
+ const labels=[['action','Action'],['bonus','Bonus action'],['reaction','Reaction']] as const;
+ summary.textContent='Action economy · '+p.name+(state?' · '+labels.map(([key,label])=>label+' '+(state[key]?'spent':'ready')).join(', ')+' · '+(state.movement_limit-state.movement_used)+' ft left':' · not tracked');
+ panel.append(summary);
+ const help=document.createElement('p');help.className='helper';help.textContent='GM bookkeeping only. Set the applicable movement allowance; check spent actions. Initiative navigation never changes the tracker. Reset explicitly for a new turn, or override for special effects.';panel.append(help);
+ const value=state??{action:false,bonus:false,reaction:false,movement_limit:0,movement_used:0},form=document.createElement('div');form.className='roster-row';
+ const checks=labels.map(([key,label])=>{const el=document.createElement('input'),wrap=document.createElement('label');el.type='checkbox';el.checked=value[key];el.setAttribute('aria-label',label+' spent for '+p.name);wrap.className='check';wrap.append(el,document.createTextNode(label+' spent'));form.append(wrap);return el});
+ const number=(name:string,n:number)=>{const wrap=document.createElement('label'),el=document.createElement('input');wrap.textContent=name;el.type='number';el.min='0';el.max='1000';el.value=String(n);el.setAttribute('aria-label',name+' for '+p.name);wrap.append(el);form.append(wrap);return el};
+ const limit=number('Movement allowance (ft)',value.movement_limit),used=number('Movement used (ft)',value.movement_used);
+ const save=(economy:ActionEconomy|null)=>encounterChange('set_action_economy',{id:p.id,economy});
+ const button=(label:string,fn:()=>void)=>{const el=document.createElement('button');el.type='button';el.textContent=label;el.setAttribute('aria-label',label+' '+p.name);el.addEventListener('click',fn);form.append(el);return el};
+ button('Apply economy',()=>{if(limit.checkValidity()&&used.checkValidity()&&limit.value!==''&&used.value!=='')save({action:checks[0].checked,bonus:checks[1].checked,reaction:checks[2].checked,movement_limit:Number(limit.value),movement_used:Number(used.value)})});
+ button('Reset economy',()=>{if(state)save({action:false,bonus:false,reaction:false,movement_limit:state.movement_limit,movement_used:0})}).disabled=!state;
+ button('Clear economy',()=>save(null)).disabled=!state;panel.append(form);return panel;
 }
 function combatConditions(p:Participant,open:boolean){
  const panel=document.createElement('details');panel.dataset.conditions=String(p.id);panel.open=open;
@@ -1665,11 +1684,15 @@ function mutate(command:Record<string,unknown>){if(sheet)apply({...command,chara
 async function init(){
  try{
   const response=await fetch(base+enginePath);if(!response.ok)throw new Error('Rules engine unavailable');
-  const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());const ex=instance.exports as unknown as {memory:WebAssembly.Memory,wl_input:(n:number)=>number,wl_execute:()=>number,wl_output_len:()=>number};
-  execute=(cmd)=>{const bytes=encoder.encode(JSON.stringify(encodeCommand(cmd)));const ptr=ex.wl_input(bytes.length);if(!ptr)throw new Error('Document too large');new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);const out=ex.wl_execute();return JSON.parse(decoder.decode(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())))};
+  const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());const ex=instance.exports as unknown as {memory:WebAssembly.Memory,wl_input:(n:number)=>number,wl_execute:()=>number,wl_output_len:()=>number,wl_transport_version:()=>number};
+  if(ex.wl_transport_version()!==3)throw Error('Unsupported rules engine transport');
+  let errorMessages:Record<string,string>={};
+  execute=(cmd)=>{const bytes=encoder.encode(JSON.stringify(encodeCommand(cmd)));const ptr=ex.wl_input(bytes.length);if(!ptr)throw new Error('Document too large');new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);const out=ex.wl_execute();return decodeResponse(JSON.parse(decoder.decode(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len()))),errorMessages)};
   const dataResponse=await fetch(base+catalogPath);if(!dataResponse.ok||!dataResponse.body)throw Error('Reference catalog unavailable');
   const data=await new Response(dataResponse.body.pipeThrough(new DecompressionStream('gzip'))).json();
   if(!['subclasses','rules','spells','weapons'].every(k=>Array.isArray(data[k])&&data[k].length))throw Error('Incomplete reference catalog');
+  if(!data.errors||typeof data.errors!=='object'||!Object.keys(data.errors).length)throw Error('Incomplete rules diagnostics');
+  errorMessages=data.errors;
   subclassCatalog=data.subclasses;rules=data.rules;spells=data.spells;weapons=data.weapons;
   selectRows('subclass-reference',subclassCatalog.map(d=>({id:d.id,name:d.name+' · '+titleClass(d.class)})));renderSubclassReference();
   const select=$('weapon');weapons.forEach((w,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=w.name;select.append(o)});weaponDetails();renderGearCatalog();

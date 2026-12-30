@@ -1,6 +1,32 @@
 //! Original, deterministic level-one character calculations. SRD attribution in NOTICE.md.
 use serde::{Deserialize, Serialize};
 
+// Compile the diagnostic literal to a stable identifier in the compact
+// browser engine only. Native callers retain the existing Error API.
+macro_rules! invalid {
+    ($message:literal $(,)?) => {{
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        {
+            crate::Error::Invalid(const { crate::error_id($message) })
+        }
+        #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+        {
+            crate::Error::Invalid($message)
+        }
+    }};
+}
+#[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+const fn error_id(message: &str) -> u32 {
+    let mut value = 2166136261u32;
+    let mut i = 0;
+    let bytes = message.as_bytes();
+    while i < bytes.len() {
+        value = (value ^ bytes[i] as u32).wrapping_mul(16777619);
+        i += 1;
+    }
+    value
+}
+
 pub mod campaign;
 pub mod collection;
 pub mod combat;
@@ -215,13 +241,19 @@ pub struct Sheet {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     Invalid(&'static str),
+    #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+    Invalid(u32),
     Entropy,
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             Self::Invalid(s) => f.write_str(s),
+            #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+            Self::Invalid(id) => write!(f, "WL:{id}"),
             Self::Entropy => f.write_str("One or more dice require fresh entropy"),
         }
     }
@@ -343,9 +375,7 @@ impl Character {
         if self.inventory.iter().filter(|i| i.attuned).count()
             > self.attunement_capacity(rogue_level)
         {
-            return Err(Error::Invalid(
-                "Too many attuned items; unattune an item first",
-            ));
+            return Err(invalid!("Too many attuned items; unattune an item first",));
         }
         for (index, item) in self.inventory.iter().enumerate() {
             if item.attuned
@@ -355,7 +385,7 @@ impl Character {
                         .iter()
                         .any(|old| old.attuned && old.name.eq_ignore_ascii_case(&item.name)))
             {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Attune only one unit of an eligible item, with no duplicate named item",
                 ));
             }
@@ -460,7 +490,7 @@ impl Character {
                     .as_ref()
                     .is_some_and(|png| !handout_image::valid_png(png)))
         {
-            return Err(Error::Invalid("Invalid character biography"));
+            return Err(invalid!("Invalid character biography"));
         }
         self.progression.validate()?;
         progression::validate_allocation(self)?;
@@ -475,27 +505,27 @@ impl Character {
             if self.ancestry != origin.species.label()
                 || self.background != origin.background.label()
             {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Clear or reapply the guided origin before changing its labels",
                 ));
             }
         }
         if self.version != 1 {
-            return Err(Error::Invalid("Unsupported character version"));
+            return Err(invalid!("Unsupported character version"));
         }
         if !text_ok(&self.name, 80)
             || !text_ok(&self.ancestry, 80)
             || !text_ok(&self.background, 80)
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Name, ancestry and background must contain 1–80 printable characters",
             ));
         }
         if self.scores.iter().any(|&s| !(3..=20).contains(&s)) {
-            return Err(Error::Invalid("Ability scores must be 3–20"));
+            return Err(invalid!("Ability scores must be 3–20"));
         }
         if self.hp < 0 || self.hp > self.derived().max_hp {
-            return Err(Error::Invalid("HP outside valid range"));
+            return Err(invalid!("HP outside valid range"));
         }
         if self.inventory.len() > 100
             || self.inventory.iter().any(|i| {
@@ -504,7 +534,7 @@ impl Character {
                     || i.weight_hundredths.is_some_and(|w| w > 10_000_000)
             })
         {
-            return Err(Error::Invalid("Invalid inventory item or quantity"));
+            return Err(invalid!("Invalid inventory item or quantity"));
         }
         self.validate_attunement(self.class_level(Class::Rogue))?;
         Ok(())
@@ -533,7 +563,7 @@ impl Character {
     pub fn set_progression(&mut self, progression: progression::Progression) -> Result<(), Error> {
         progression.validate()?;
         if !self.secondary_classes.is_empty() && progression.level != self.progression.level {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Adjust multiclass levels together using the allocation form",
             ));
         }
@@ -547,7 +577,7 @@ impl Character {
                 .iter()
                 .any(|s| s.definition().class == self.class)
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Remove subclass before lowering its class below level 3",
             ));
         }
@@ -591,7 +621,7 @@ impl Character {
         next.name = name;
         if next.class != class {
             if !next.secondary_classes.is_empty() {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Clear multiclass allocation before changing the starting class",
                 ));
             }
@@ -629,12 +659,12 @@ pub(crate) fn dice_samples(
     mode: &RollMode,
 ) -> Result<usize, Error> {
     if !DIE_SIDES.contains(&sides) || !(1..=20).contains(&count) || !(-100..=100).contains(&bonus) {
-        return Err(Error::Invalid("Invalid dice expression"));
+        return Err(invalid!("Invalid dice expression"));
     }
     Ok(match mode {
         RollMode::Normal => usize::from(count),
         _ if sides == 20 && count == 1 => 2,
-        _ => return Err(Error::Invalid("Advantage/disadvantage requires one d20")),
+        _ => return Err(invalid!("Advantage/disadvantage requires one d20")),
     })
 }
 pub fn roll(
@@ -646,7 +676,7 @@ pub fn roll(
 ) -> Result<Roll, Error> {
     let needed = dice_samples(sides, count, bonus, &mode)?;
     if entropy.len() != needed {
-        return Err(Error::Invalid("Wrong number of entropy samples"));
+        return Err(invalid!("Wrong number of entropy samples"));
     }
     let limit = (1u64 << 32) / u64::from(sides) * u64::from(sides);
     let dice = entropy
@@ -925,7 +955,7 @@ pub fn execute(command: Command) -> Result<Response, Error> {
         Command::SubclassCatalog
         | Command::RuleCatalog
         | Command::SpellCatalog
-        | Command::WeaponCatalog => Err(Error::Invalid("Use the bundled web reference catalog")),
+        | Command::WeaponCatalog => Err(invalid!("Use the bundled web reference catalog")),
         #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
         Command::SubclassCatalog => Ok(Response::SubclassCatalog {
             subclasses: subclasses::CATALOG,
@@ -1081,7 +1111,7 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             *character
                 .proficient
                 .get_mut(index)
-                .ok_or(Error::Invalid("Unknown skill"))? = enabled;
+                .ok_or(invalid!("Unknown skill"))? = enabled;
             sheet(character)
         }
         Command::AddItem {
@@ -1101,7 +1131,7 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             *character
                 .inventory
                 .get_mut(index)
-                .ok_or(Error::Invalid("Unknown item"))? = item;
+                .ok_or(invalid!("Unknown item"))? = item;
             sheet(character)
         }
         Command::RemoveItem {
@@ -1110,7 +1140,7 @@ pub fn execute(command: Command) -> Result<Response, Error> {
         } => {
             character.validate()?;
             if index >= character.inventory.len() {
-                return Err(Error::Invalid("Unknown item"));
+                return Err(invalid!("Unknown item"));
             }
             character.inventory.remove(index);
             sheet(character)
@@ -1128,10 +1158,10 @@ pub fn execute(command: Command) -> Result<Response, Error> {
 }
 pub fn execute_json(input: &[u8]) -> Vec<u8> {
     let result = if input.len() > MAX_DOCUMENT {
-        Err(Error::Invalid("Document too large"))
+        Err(invalid!("Document too large"))
     } else {
         serde_json::from_slice(input)
-            .map_err(|_| Error::Invalid("Invalid command or character document"))
+            .map_err(|_| invalid!("Invalid command or character document"))
             .and_then(execute)
     };
     let response = result.unwrap_or_else(|e| Response::Error {

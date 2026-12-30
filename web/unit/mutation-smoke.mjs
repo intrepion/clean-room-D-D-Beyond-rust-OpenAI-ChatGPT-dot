@@ -4,7 +4,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['sheet-layout',[
+const groups=[['error-catalog',[
+ ['diagnostic collision rejection','messages[id]!==message','false'],
+ ['unknown diagnostic fallback','Object.hasOwn(messages,id)?messages[id]','false?messages[id]'],
+]],['sheet-layout',[
  ['reconcile omitted panels','if(!order.includes(key))order.push(key)','if(false)order.push(key)'],
  ['bound panel movement','other>=layout.order.length','other>layout.order.length'],
  ['respect explicit collapsed state','if(collapsed)values.add(key);else values.delete(key)','if(!collapsed)values.add(key);else values.delete(key)'],

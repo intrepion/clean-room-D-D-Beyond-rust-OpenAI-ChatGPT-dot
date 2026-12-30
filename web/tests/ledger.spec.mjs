@@ -1524,3 +1524,20 @@ test('guided Fighter charges use class levels and partial short-rest recovery of
  await page.locator('#level').fill('1');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#status')).toContainText('guided Fighter resource');await expect(list).toContainText('Second Wind · 3 / 3 uses');
  }finally{await context.setOffline(false)}
 });
+
+test('DM action economy is explicitly tracked, reversible, offline and encounter-local',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');
+ await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const name of ['Mira','Rowan']){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill('10');await page.getByRole('button',{name:'Add participant'}).click();}
+ const panel=page.locator('details[data-economy]').first();await panel.locator('summary').click();
+ await page.getByRole('checkbox',{name:'Action spent for Mira',exact:true}).check();await page.getByRole('checkbox',{name:'Reaction spent for Mira'}).check();
+ await page.getByRole('spinbutton',{name:'Movement allowance (ft) for Mira'}).fill('35');await page.getByRole('spinbutton',{name:'Movement used (ft) for Mira'}).fill('20');
+ await page.getByRole('button',{name:'Apply economy Mira'}).click();await expect(panel.locator('summary')).toContainText('Action spent, Bonus action ready, Reaction spent · 15 ft left');await expect(page.locator('details[data-economy]').nth(1).locator('summary')).toContainText('not tracked');
+ await page.getByRole('spinbutton',{name:'Movement used (ft) for Mira'}).fill('36');await page.getByRole('button',{name:'Apply economy Mira'}).click();await expect(page.locator('#status')).toContainText('Invalid');await expect(panel.locator('summary')).toContainText('15 ft left');
+ await page.getByRole('button',{name:'Undo last combat edit'}).click();await expect(panel.locator('summary')).toContainText('not tracked');
+ await page.getByRole('button',{name:'Redo last combat edit'}).click();await expect(panel.locator('summary')).toContainText('15 ft left');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(panel.locator('summary')).toContainText('15 ft left');await panel.locator('summary').click();await page.getByRole('button',{name:'Reset economy Mira'}).click();await expect(panel.locator('summary')).toContainText('Action ready, Bonus action ready, Reaction ready · 35 ft left');await page.getByRole('button',{name:'Clear economy Mira'}).click();await expect(panel.locator('summary')).toContainText('not tracked');}finally{await context.setOffline(false)}
+});

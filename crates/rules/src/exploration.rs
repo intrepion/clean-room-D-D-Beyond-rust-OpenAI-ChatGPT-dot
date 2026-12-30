@@ -63,11 +63,11 @@ pub fn plan(j: Journey) -> Result<Plan, Error> {
         Unit::Day => (30, "miles", [18, 24, 30]),
     };
     if !(1..=max).contains(&j.amount) {
-        return Err(Error::Invalid("Travel duration outside supported range"));
+        return Err(invalid!("Travel duration outside supported range"));
     }
     let count = j.travelers.iter().map(|&n| u16::from(n)).sum::<u16>();
     if !(1..=20).contains(&count) {
-        return Err(Error::Invalid("Select 1–20 travelers"));
+        return Err(invalid!("Select 1–20 travelers"));
     }
     let (mut cap, dcs) = match j.terrain {
         Terrain::Unspecified => (Pace::Fast, None),
@@ -95,7 +95,7 @@ pub fn plan(j: Journey) -> Result<Plan, Error> {
         cap = Pace::Slow;
     }
     if j.pace > cap {
-        return Err(Error::Invalid("Pace exceeds terrain or traveler limit"));
+        return Err(invalid!("Pace exceeds terrain or traveler limit"));
     }
     let days = if j.unit == Unit::Day { j.amount } else { 1 };
     // Food pounds and water gallons share the same size multipliers.

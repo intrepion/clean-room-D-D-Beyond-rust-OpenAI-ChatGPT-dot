@@ -1,3 +1,5 @@
+import {decodeResponse,errorId} from './src/lib/error-catalog.mjs';
+import {loadErrorCatalog} from './error-catalog-build.mjs';
 // Fail CI on missing, stale, incomplete or modified generated catalog data.
 import assert from 'node:assert/strict';
 import {encodeCommand} from './src/lib/command-transport.mjs';
@@ -13,12 +15,13 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),2);
+assert.equal(ex.wl_transport_version(),3);
+assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
  const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
- return JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString());
+ return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
 }
 for(const [action,field] of [['subclass_catalog','subclasses'],['rule_catalog','rules'],['spell_catalog','spells'],['weapon_catalog','weapons']]){
  const ordinary=JSON.parse(execFileSync('cargo',['run','--quiet','--locked','--manifest-path','../Cargo.toml','-p','wayfarer-cli'],{input:JSON.stringify({action}),maxBuffer:4*1024*1024}));
@@ -27,6 +30,16 @@ for(const [action,field] of [['subclass_catalog','subclasses'],['rule_catalog','
  assert.deepEqual(execute({action}),{kind:'error',error:'Use the bundled web reference catalog'});
 }
 assert.deepEqual(execute({action:'roll',sides:20,count:1,bonus:2,mode:'normal',entropy:[19]}),{kind:'roll',roll:{dice:[20],total:22}});
+for(const cmd of [
+ {action:'roll',sides:1,count:1,bonus:0,mode:'normal',entropy:[0]},
+ {action:'roll',sides:20,count:0,bonus:0,mode:'normal',entropy:[]},
+ {action:'create',name:'',class:'fighter',ancestry:'Human',background:'Sage',scores:[14,14,14,14,14,14]},
+ {action:'collection',collection:{version:9,next_id:1,active:null,characters:[]},change:{operation:'inspect'}}
+]){
+ const ordinary=JSON.parse(execFileSync('cargo',['run','--quiet','--locked','--manifest-path','../Cargo.toml','-p','wayfarer-cli'],{input:JSON.stringify(cmd)}));
+ assert.equal(ordinary.kind,'error');assert.deepEqual(execute(cmd),ordinary);
+}
+
 console.log('All four compressed catalogs exactly match the native Rust API; compact WASM uses bundled data.');
 // Exhaustive mechanical eligibility parity for compact class masks (the
 // native catalog is the independent source). Level 20 exposes all base slots.
@@ -68,5 +81,7 @@ for(const input of [
  '{"collection":{"collection":{"version":1,"next_id":1,"active":null,"characters":[]},"change":{"inspect":{"extra":true}}}}',
  '{"action":"roll","sides":20,"count":1,"bonus":0,"mode":"normal","entropy":[0]}'
 ])assert.equal(raw(input).kind,'error',input);
-console.log('155 glossary keys and exact provenance; malformed external commands rejected.');
+assert.equal(raw('{}').error,'WL:'+errorId('Invalid command or character document'));
+assert.equal(decodeResponse(raw('{}'),catalog.errors).error,'Invalid command or character document');
+console.log('155 glossary keys and exact provenance; malformed external commands rejected; compact error catalog matches all literals.');
 console.log(checked+' spell/class eligibility checks and '+creatures.length+' compact creature identities passed.');

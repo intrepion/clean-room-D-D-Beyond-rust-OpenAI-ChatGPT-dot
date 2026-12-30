@@ -187,13 +187,13 @@ pub struct OriginSummary {
 impl Origin {
     pub fn validate(&self) -> Result<[u8; 6], Error> {
         if !self.species.accepts_size(self.size) {
-            return Err(Error::Invalid("Size is not valid for this species"));
+            return Err(invalid!("Size is not valid for this species"));
         }
         if (self.species == Species::Elf) != self.elf_lineage.is_some() {
-            return Err(Error::Invalid("Choose an elf lineage only for an elf"));
+            return Err(invalid!("Choose an elf lineage only for an elf"));
         }
         if self.languages[0] == self.languages[1] {
-            return Err(Error::Invalid("Choose two different additional languages"));
+            return Err(invalid!("Choose two different additional languages"));
         }
         if self.feature_notes.len() > 30
             || self
@@ -201,7 +201,7 @@ impl Origin {
                 .iter()
                 .any(|note| !super::text_ok(note, 200))
         {
-            return Err(Error::Invalid("Invalid feature notes"));
+            return Err(invalid!("Invalid feature notes"));
         }
         let allowed = self.background.abilities();
         if self
@@ -211,16 +211,14 @@ impl Origin {
             .any(|(i, &v)| v > 2 || v > 0 && !allowed.contains(&i))
             || self.bonuses.iter().map(|&x| u16::from(x)).sum::<u16>() != 3
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Allocate +2 and +1, or three +1s, among background abilities",
             ));
         }
         let mut scores = self.base_scores;
         for (i, s) in scores.iter_mut().enumerate() {
             if !(3..=20).contains(s) || u16::from(*s) + u16::from(self.bonuses[i]) > 20 {
-                return Err(Error::Invalid(
-                    "Base or adjusted ability score outside 3–20",
-                ));
+                return Err(invalid!("Base or adjusted ability score outside 3–20",));
             }
             *s += self.bonuses[i];
         }
@@ -277,7 +275,7 @@ pub fn validate_training(
     }
     let (count, choices) = class_skill_options(class);
     if training.len() != count {
-        return Err(Error::Invalid("Choose the required number of class skills"));
+        return Err(invalid!("Choose the required number of class skills"));
     }
     let mut seen = std::collections::BTreeSet::new();
     for &index in training {
@@ -285,7 +283,7 @@ pub fn validate_training(
             || !seen.insert(index)
             || origin.is_some_and(|o| o.background.skills().contains(&index))
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Pick distinct eligible class skills not already granted by the background",
             ));
         }

@@ -23,7 +23,7 @@ impl Default for Progression {
 impl Progression {
     pub fn validate(self) -> Result<(), Error> {
         if !(1..=20).contains(&self.level) {
-            return Err(Error::Invalid("Level must be 1–20"));
+            return Err(invalid!("Level must be 1–20"));
         }
         Ok(())
     }
@@ -57,7 +57,7 @@ pub fn ability_budget(mode: AbilityMode, mut scores: [u8; 6]) -> Result<Budget, 
         AbilityMode::StandardArray => {
             scores.sort_unstable();
             if scores != [8, 10, 12, 13, 14, 15] {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Standard array must contain 15, 14, 13, 12, 10, 8 exactly once",
                 ));
             }
@@ -71,12 +71,12 @@ pub fn ability_budget(mode: AbilityMode, mut scores: [u8; 6]) -> Result<Budget, 
             let mut spent = 0;
             for score in scores {
                 if !(8..=15).contains(&score) {
-                    return Err(Error::Invalid("Point-buy scores must be 8–15"));
+                    return Err(invalid!("Point-buy scores must be 8–15"));
                 }
                 spent += costs[usize::from(score - 8)];
             }
             if spent > 27 {
-                return Err(Error::Invalid("Point buy exceeds 27 points"));
+                return Err(invalid!("Point buy exceeds 27 points"));
             }
             Ok(Budget {
                 remaining: 27 - spent,
@@ -109,13 +109,13 @@ impl FeatChoice {
                 if bonuses.iter().any(|&n| n > 2)
                     || bonuses.iter().map(|&n| u16::from(n)).sum::<u16>() != 2
                 {
-                    return Err(Error::Invalid("Choose +2 to one ability or +1 to two"));
+                    return Err(invalid!("Choose +2 to one ability or +1 to two"));
                 }
                 Ok(*bonuses)
             }
             Self::Grappler { ability } => {
                 if *ability > 1 {
-                    return Err(Error::Invalid("Grappler increases Strength or Dexterity"));
+                    return Err(invalid!("Grappler increases Strength or Dexterity"));
                 }
                 let mut bonuses = [0; 6];
                 bonuses[*ability] = 1;
@@ -124,17 +124,13 @@ impl FeatChoice {
             Self::Alert | Self::SavageAttacker => Ok([0; 6]),
             Self::Skilled { skills: [a, b, c] } => {
                 if *a >= 18 || *b >= 18 || *c >= 18 || a == b || a == c || b == c {
-                    return Err(Error::Invalid(
-                        "Skilled requires three different known skills",
-                    ));
+                    return Err(invalid!("Skilled requires three different known skills",));
                 }
                 Ok([0; 6])
             }
             Self::Manual { name } => {
                 if !crate::text_ok(name, 80) {
-                    return Err(Error::Invalid(
-                        "Enter the GM-confirmed feat or existing choice",
-                    ));
+                    return Err(invalid!("Enter the GM-confirmed feat or existing choice",));
                 }
                 Ok([0; 6])
             }
@@ -161,34 +157,34 @@ pub(crate) fn validate_decisions(
             || !feat_slot(class, decision.level)
             || decisions[..i].iter().any(|old| old.level == decision.level)
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Unavailable or already claimed feat level; undo conflicting decisions first",
             ));
         }
         decision.choice.bonuses()?;
         if matches!(decision.choice, FeatChoice::Grappler { .. }) {
             if grappler {
-                return Err(Error::Invalid("Grappler is not repeatable"));
+                return Err(invalid!("Grappler is not repeatable"));
             }
             grappler = true;
         }
         match &decision.choice {
             FeatChoice::Alert => {
                 if alert {
-                    return Err(Error::Invalid("Alert is not repeatable"));
+                    return Err(invalid!("Alert is not repeatable"));
                 }
                 alert = true;
             }
             FeatChoice::SavageAttacker => {
                 if savage {
-                    return Err(Error::Invalid("Savage Attacker is not repeatable"));
+                    return Err(invalid!("Savage Attacker is not repeatable"));
                 }
                 savage = true;
             }
             FeatChoice::Skilled { skills } => {
                 for &skill in skills {
                     if skilled[skill] {
-                        return Err(Error::Invalid("Skill already granted by Skilled"));
+                        return Err(invalid!("Skill already granted by Skilled"));
                     }
                     skilled[skill] = true;
                 }
@@ -215,12 +211,12 @@ pub(crate) fn validate_feat_context(c: &crate::Character) -> Result<(), Error> {
     for d in &c.feat_decisions {
         match &d.choice {
             FeatChoice::Alert if background == Some(crate::origin::Background::Criminal) => {
-                return Err(Error::Invalid("Alert already granted by guided background"));
+                return Err(invalid!("Alert already granted by guided background"));
             }
             FeatChoice::SavageAttacker
                 if background == Some(crate::origin::Background::Soldier) =>
             {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Savage Attacker already granted by guided background",
                 ));
             }
@@ -230,7 +226,7 @@ pub(crate) fn validate_feat_context(c: &crate::Character) -> Result<(), Error> {
                         || c.class_training.contains(&i)
                         || background.is_some_and(|b| b.skills().contains(&i))
                     {
-                        return Err(Error::Invalid(
+                        return Err(invalid!(
                             "Skilled selection overlaps another proficiency; undo or choose different skills",
                         ));
                     }
@@ -262,9 +258,7 @@ pub fn apply_choice(
             if matches!(choice, FeatChoice::Grappler { .. })
                 && next.scores[0].max(next.scores[1]) < 13
             {
-                return Err(Error::Invalid(
-                    "Grappler requires Strength or Dexterity 13+",
-                ));
+                return Err(invalid!("Grappler requires Strength or Dexterity 13+",));
             }
             let bonuses = choice.bonuses()?;
             for (score, bonus) in next.scores.iter_mut().zip(bonuses) {
@@ -276,11 +270,11 @@ pub fn apply_choice(
             let decision = next
                 .feat_decisions
                 .pop()
-                .ok_or(Error::Invalid("No feat decision to undo"))?;
+                .ok_or(invalid!("No feat decision to undo"))?;
             for (score, bonus) in next.scores.iter_mut().zip(decision.choice.bonuses()?) {
-                *score = score.checked_sub(bonus).ok_or(Error::Invalid(
-                    "Cannot reverse the recorded ability increase",
-                ))?;
+                *score = score
+                    .checked_sub(bonus)
+                    .ok_or(invalid!("Cannot reverse the recorded ability increase",))?;
             }
         }
     }
@@ -324,9 +318,7 @@ pub fn qualifies(class: Class, scores: [u8; 6]) -> bool {
 }
 pub(crate) fn validate_allocation(c: &crate::Character) -> Result<(), Error> {
     if c.secondary_classes.len() > 11 || c.primary_level() == 0 {
-        return Err(Error::Invalid(
-            "At least one starting-class level is required",
-        ));
+        return Err(invalid!("At least one starting-class level is required",));
     }
     for (i, allocation) in c.secondary_classes.iter().enumerate() {
         if allocation.level == 0
@@ -335,13 +327,13 @@ pub(crate) fn validate_allocation(c: &crate::Character) -> Result<(), Error> {
                 .iter()
                 .any(|old| old.class == allocation.class)
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Additional class levels must be positive and unique",
             ));
         }
     }
     if c.mixed_hit_dice() && c.combat.hit_dice_spent != 0 {
-        return Err(Error::Invalid(
+        return Err(invalid!(
             "Finish a long rest before switching to mixed Hit Dice",
         ));
     }
@@ -367,7 +359,7 @@ pub fn allocate(
                 .iter()
                 .any(|a| !qualifies(a.class, next.scores)))
     {
-        return Err(Error::Invalid(
+        return Err(invalid!(
             "Multiclass requires primary ability scores of 13+ for every class",
         ));
     }

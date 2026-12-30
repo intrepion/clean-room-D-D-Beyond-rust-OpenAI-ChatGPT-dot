@@ -196,7 +196,7 @@ fn lookup(name: &str) -> Result<&'static SpellDef, Error> {
     SPELLS
         .iter()
         .find(|s| s.name == name)
-        .ok_or(Error::Invalid("Unknown SRD spell"))
+        .ok_or(invalid!("Unknown SRD spell"))
 }
 fn highest_slot(casting: Casting) -> u8 {
     casting
@@ -256,23 +256,23 @@ pub fn view(c: &Character) -> Option<SpellView> {
 pub fn validate(c: &Character) -> Result<(), Error> {
     let b = &c.spellbook;
     if b.entries.len() > SPELLS.len() {
-        return Err(Error::Invalid("Spellbook is too large"));
+        return Err(invalid!("Spellbook is too large"));
     }
     let mut names = std::collections::BTreeSet::new();
     for e in &b.entries {
         lookup(&e.name)?;
         if !names.insert(&e.name) {
-            return Err(Error::Invalid("Duplicate spellbook entry"));
+            return Err(invalid!("Duplicate spellbook entry"));
         }
     }
     let slots = casting(c).map_or([0; 9], |s| s.slots);
     if b.spent.iter().zip(slots).any(|(&spent, max)| spent > max) {
-        return Err(Error::Invalid("Spell slots spent exceed capacity"));
+        return Err(invalid!("Spell slots spent exceed capacity"));
     }
     if let Some(name) = &b.concentration {
         let spell = lookup(name)?;
         if c.hp == 0 || !spell.concentration || !eligible(c, spell) || !names.contains(name) {
-            return Err(Error::Invalid("Invalid concentration spell"));
+            return Err(invalid!("Invalid concentration spell"));
         }
     }
     Ok(())
@@ -351,7 +351,7 @@ fn entry_index(c: &Character, name: &str) -> Result<usize, Error> {
         .entries
         .iter()
         .position(|e| e.name == name)
-        .ok_or(Error::Invalid("Spell is not in the ledger"))
+        .ok_or(invalid!("Spell is not in the ledger"))
 }
 pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
     c.validate()?;
@@ -360,12 +360,10 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         Change::Add { name } => {
             let s = lookup(&name)?;
             if !eligible(&next, s) {
-                return Err(Error::Invalid(
-                    "Spell is not available for this class and level",
-                ));
+                return Err(invalid!("Spell is not available for this class and level",));
             }
             if next.spellbook.entries.iter().any(|e| e.name == name) {
-                return Err(Error::Invalid("Spell is already in the ledger"));
+                return Err(invalid!("Spell is already in the ledger"));
             }
             next.spellbook.entries.push(SpellChoice {
                 name,
@@ -383,15 +381,13 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             let i = entry_index(&next, &name)?;
             let s = lookup(&name)?;
             if prepared && !eligible(&next, s) {
-                return Err(Error::Invalid(
-                    "Spell is not available for this class and level",
-                ));
+                return Err(invalid!("Spell is not available for this class and level",));
             }
             next.spellbook.entries[i].prepared = prepared;
             let (p, k) = counts(&next);
             let (pl, kl) = quotas(next.class, next.primary_level());
             if prepared && (p > pl || k > kl) {
-                return Err(Error::Invalid("Prepared spell or cantrip limit exceeded"));
+                return Err(invalid!("Prepared spell or cantrip limit exceeded"));
             }
         }
         Change::SetPrepared { names } => {
@@ -401,14 +397,14 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             for name in names {
                 let i = entry_index(&next, &name)?;
                 if next.spellbook.entries[i].prepared || !eligible(&next, lookup(&name)?) {
-                    return Err(Error::Invalid("Duplicate or unavailable prepared spell"));
+                    return Err(invalid!("Duplicate or unavailable prepared spell"));
                 }
                 next.spellbook.entries[i].prepared = true;
             }
             let (p, k) = counts(&next);
             let (pl, kl) = quotas(next.class, next.primary_level());
             if p > pl || k > kl {
-                return Err(Error::Invalid("Prepared spell or cantrip limit exceeded"));
+                return Err(invalid!("Prepared spell or cantrip limit exceeded"));
             }
         }
         Change::Cast {
@@ -419,44 +415,40 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         } => {
             let i = entry_index(&next, &name)?;
             let s = lookup(&name)?;
-            let profile = casting(&next).ok_or(Error::Invalid("Class has no base spellcasting"))?;
+            let profile = casting(&next).ok_or(invalid!("Class has no base spellcasting"))?;
             if next.hp == 0 || !eligible(&next, s) {
-                return Err(Error::Invalid(
-                    "Spell cannot be cast at this class, level or HP",
-                ));
+                return Err(invalid!("Spell cannot be cast at this class, level or HP",));
             }
             let (p, k) = counts(&next);
             let (pl, kl) = quotas(next.class, next.primary_level());
             if p > pl || k > kl {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Adjust prepared spells to the current class limits",
                 ));
             }
             if !next.spellbook.entries[i].prepared && !(ritual && next.class == Class::Wizard) {
-                return Err(Error::Invalid("Spell is not prepared"));
+                return Err(invalid!("Spell is not prepared"));
             }
             if s.concentration && next.spellbook.concentration.is_some() && !replace_concentration {
-                return Err(Error::Invalid(
+                return Err(invalid!(
                     "Confirm replacement of the active concentration spell",
                 ));
             }
             if ritual {
                 if !s.ritual || slot != 0 {
-                    return Err(Error::Invalid(
-                        "Ritual requires a ritual spell and no spell slot",
-                    ));
+                    return Err(invalid!("Ritual requires a ritual spell and no spell slot",));
                 }
             } else if s.level == 0 {
                 if slot != 0 {
-                    return Err(Error::Invalid("Cantrips use no spell slot"));
+                    return Err(invalid!("Cantrips use no spell slot"));
                 }
             } else {
                 if !(s.level..=9).contains(&slot) {
-                    return Err(Error::Invalid("Choose an eligible spell slot"));
+                    return Err(invalid!("Choose an eligible spell slot"));
                 }
                 let index = usize::from(slot - 1);
                 if next.spellbook.spent[index] >= profile.slots[index] {
-                    return Err(Error::Invalid("No slot remaining at this level"));
+                    return Err(invalid!("No slot remaining at this level"));
                 }
                 next.spellbook.spent[index] += 1;
             }
@@ -467,7 +459,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         Change::EndConcentration => next.spellbook.concentration = None,
         Change::FinishShortRest => {
             if next.hp == 0 {
-                return Err(Error::Invalid("Short rest requires at least 1 HP"));
+                return Err(invalid!("Short rest requires at least 1 HP"));
             }
             rest(&mut next, false);
         }

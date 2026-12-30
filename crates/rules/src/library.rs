@@ -130,7 +130,7 @@ impl CreatureDetails {
             || self.abilities.iter().any(|n| !(1..=30).contains(n))
             || self.actions.len() > 12
         {
-            return Err(Error::Invalid("Invalid structured creature details"));
+            return Err(invalid!("Invalid structured creature details"));
         }
         let mut names = std::collections::BTreeSet::new();
         for action in &self.actions {
@@ -145,7 +145,7 @@ impl CreatureDetails {
                     .as_ref()
                     .is_some_and(|s| s.ability > 5 || !(1..=40).contains(&s.dc))
             {
-                return Err(Error::Invalid("Invalid or duplicate creature action"));
+                return Err(invalid!("Invalid or duplicate creature action"));
             }
             if let Some(d) = &action.damage {
                 crate::dice_samples(d.sides, d.count, d.bonus, &crate::RollMode::Normal)?;
@@ -172,7 +172,7 @@ impl HomebrewEntry {
                 .chars()
                 .any(|c| c.is_control() && c != '\n' && c != '\t' && c != '\r')
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Homebrew name or description outside valid bounds",
             ));
         }
@@ -180,14 +180,14 @@ impl HomebrewEntry {
             HomebrewData::Spell { level, school, .. }
                 if *level > 9 || !crate::text_ok(school, 40) =>
             {
-                Err(Error::Invalid("Invalid homebrew spell"))
+                Err(invalid!("Invalid homebrew spell"))
             }
             HomebrewData::Item {
                 weight_quarters,
                 cost_cp,
                 ..
             } if *weight_quarters > 40000 || *cost_cp > 100000000 => {
-                Err(Error::Invalid("Invalid homebrew item"))
+                Err(invalid!("Invalid homebrew item"))
             }
             HomebrewData::Creature {
                 ac, hp, initiative, ..
@@ -195,7 +195,7 @@ impl HomebrewEntry {
                 || !(1..=10000).contains(hp)
                 || !(-30..=30).contains(initiative) =>
             {
-                Err(Error::Invalid("Invalid homebrew creature"))
+                Err(invalid!("Invalid homebrew creature"))
             }
             HomebrewData::Spell {
                 details: Some(d), ..
@@ -204,12 +204,12 @@ impl HomebrewEntry {
                 || !crate::text_ok(&d.duration, 80)
                 || !crate::text_ok(&d.components, 160) =>
             {
-                Err(Error::Invalid("Invalid structured spell details"))
+                Err(invalid!("Invalid structured spell details"))
             }
             HomebrewData::Item {
                 details: Some(d), ..
             } if !crate::text_ok(&d.category, 80) => {
-                Err(Error::Invalid("Invalid structured item category"))
+                Err(invalid!("Invalid structured item category"))
             }
             HomebrewData::Creature {
                 details: Some(d), ..
@@ -217,7 +217,7 @@ impl HomebrewEntry {
             HomebrewData::Feat { prerequisite, .. }
                 if !prerequisite.is_empty() && !crate::text_ok(prerequisite, 160) =>
             {
-                Err(Error::Invalid("Invalid feat prerequisite"))
+                Err(invalid!("Invalid feat prerequisite"))
             }
             HomebrewData::Roll {
                 sides,
@@ -237,7 +237,7 @@ impl HomebrewEntry {
                             .lines()
                             .any(|line| !crate::text_ok(line, 100)))
                 {
-                    return Err(Error::Invalid(
+                    return Err(invalid!(
                         "A random table needs one nonblank outcome per face of one unmodified normal die",
                     ));
                 }
@@ -282,12 +282,12 @@ impl HomebrewBundle {
             || self.entries.len() > 100
             || self.bookmarked.len() > 100
         {
-            return Err(Error::Invalid("Invalid homebrew bundle format or capacity"));
+            return Err(invalid!("Invalid homebrew bundle format or capacity"));
         }
         let mut ids = std::collections::BTreeSet::new();
         for entry in &self.entries {
             if entry.id == 0 || !ids.insert(entry.id) {
-                return Err(Error::Invalid("Invalid or duplicate bundle ID"));
+                return Err(invalid!("Invalid or duplicate bundle ID"));
             }
             entry.validate()?;
         }
@@ -297,7 +297,7 @@ impl HomebrewBundle {
             .iter()
             .any(|id| !ids.contains(id) || !bookmarks.insert(id))
         {
-            return Err(Error::Invalid("Invalid or duplicate bundle bookmark"));
+            return Err(invalid!("Invalid or duplicate bundle bookmark"));
         }
         Ok(())
     }
@@ -336,18 +336,18 @@ impl Library {
             || self.bookmarks.len() > 500
             || self.homebrew.len() > 100
         {
-            return Err(Error::Invalid("Library version or capacity invalid"));
+            return Err(invalid!("Library version or capacity invalid"));
         }
         let mut ids = std::collections::BTreeSet::new();
         for e in &self.homebrew {
             if e.id == 0 || e.id >= self.next_id || !ids.insert(e.id) {
-                return Err(Error::Invalid("Invalid or duplicate homebrew ID"));
+                return Err(invalid!("Invalid or duplicate homebrew ID"));
             }
             e.validate()?;
         }
         for (i, key) in self.bookmarks.iter().enumerate() {
             if !self.contains(key) || self.bookmarks[..i].contains(key) {
-                return Err(Error::Invalid("Invalid or duplicate bookmark"));
+                return Err(invalid!("Invalid or duplicate bookmark"));
             }
         }
         Ok(())
@@ -356,7 +356,7 @@ impl Library {
         let id = self.next_id;
         self.next_id = id
             .checked_add(1)
-            .ok_or(Error::Invalid("Homebrew ID space exhausted"))?;
+            .ok_or(invalid!("Homebrew ID space exhausted"))?;
         Ok(id)
     }
     pub fn apply(&mut self, change: Change) -> Result<(), Error> {
@@ -375,7 +375,7 @@ impl Library {
             }
             Change::Bookmark { key, enabled } => {
                 if !next.contains(&key) {
-                    return Err(Error::Invalid("Unknown reference"));
+                    return Err(invalid!("Unknown reference"));
                 }
                 if enabled {
                     if !next.bookmarks.contains(&key) {
@@ -408,7 +408,7 @@ impl Library {
                     .homebrew
                     .iter_mut()
                     .find(|e| e.id == id)
-                    .ok_or(Error::Invalid("Unknown homebrew entry"))?;
+                    .ok_or(invalid!("Unknown homebrew entry"))?;
                 *e = HomebrewEntry {
                     id,
                     name,
@@ -421,7 +421,7 @@ impl Library {
                     .homebrew
                     .iter()
                     .position(|e| e.id == id)
-                    .ok_or(Error::Invalid("Unknown homebrew entry"))?;
+                    .ok_or(invalid!("Unknown homebrew entry"))?;
                 next.homebrew.remove(index);
                 next.bookmarks
                     .retain(|k| *k != ReferenceKey::Homebrew { id });

@@ -76,13 +76,13 @@ impl Collection {
             .campaigns
             .iter()
             .find(|c| c.id == campaign)
-            .ok_or(Error::Invalid("Unknown campaign ID"))?;
+            .ok_or(invalid!("Unknown campaign ID"))?;
         let member = c.linked_member(character)?;
         let s = c
             .sessions
             .iter()
             .find(|s| s.id == session)
-            .ok_or(Error::Invalid("Unknown session"))?;
+            .ok_or(invalid!("Unknown session"))?;
         Ok(s.journal_projection(member))
     }
     /// A preview is available to the local DM; the player view/export requires
@@ -103,7 +103,7 @@ impl Collection {
             .and_then(|c| c.sessions.iter().find(|s| s.id == session))
             .and_then(|s| s.handouts.iter().find(|h| h.id == id))
             .filter(|h| preview || h.shared)
-            .ok_or(Error::Invalid("Handout unavailable"))?;
+            .ok_or(invalid!("Handout unavailable"))?;
         Ok(h.player_projection())
     }
     pub fn player_map(&self, campaign: u32, map: u32) -> Result<crate::maps::PlayerMap, Error> {
@@ -113,12 +113,12 @@ impl Collection {
             .campaigns
             .iter()
             .find(|c| c.id == campaign)
-            .ok_or(Error::Invalid("Unknown campaign ID"))?;
+            .ok_or(invalid!("Unknown campaign ID"))?;
         let m = c
             .maps
             .iter()
             .find(|m| m.id == map)
-            .ok_or(Error::Invalid("Unknown tactical map"))?;
+            .ok_or(invalid!("Unknown tactical map"))?;
         Ok(m.player_view())
     }
     pub fn player_snapshot(
@@ -132,14 +132,14 @@ impl Collection {
             .campaigns
             .iter()
             .find(|c| c.id == campaign)
-            .ok_or(Error::Invalid("Unknown campaign ID"))?;
+            .ok_or(invalid!("Unknown campaign ID"))?;
         let c = &self.characters[self.index(character_id)?].character;
         if !campaign
             .party
             .iter()
             .any(|member| member.character_id == Some(character_id))
         {
-            return Err(Error::Invalid("Character is not linked to this campaign"));
+            return Err(invalid!("Character is not linked to this campaign"));
         }
         let d = c.derived();
         Ok(PlayerSnapshot {
@@ -163,47 +163,45 @@ impl Collection {
     }
     pub fn validate(&self) -> Result<(), Error> {
         if self.version != 1 || self.next_id == 0 || self.characters.len() > MAX_CHARACTERS {
-            return Err(Error::Invalid(
-                "Invalid collection version, size or next ID",
-            ));
+            return Err(invalid!("Invalid collection version, size or next ID",));
         }
         self.library.validate()?;
         self.campaigns.validate()?;
         for campaign in &self.campaigns.campaigns {
             for reward in &campaign.rewards {
                 if reward.shares.iter().any(|s| s.character_id >= self.next_id) {
-                    return Err(Error::Invalid("Invalid reward character identity"));
+                    return Err(invalid!("Invalid reward character identity"));
                 }
             }
         }
         let mut seen = BTreeSet::new();
         for e in &self.characters {
             if e.id == 0 || e.id >= self.next_id || !seen.insert(e.id) {
-                return Err(Error::Invalid("Invalid or duplicate character ID"));
+                return Err(invalid!("Invalid or duplicate character ID"));
             }
             e.character.validate()?;
         }
         match self.active {
             None if self.characters.is_empty() => Ok(()),
             Some(id) if seen.contains(&id) => Ok(()),
-            _ => Err(Error::Invalid("Invalid active character")),
+            _ => Err(invalid!("Invalid active character")),
         }
     }
     fn index(&self, id: u32) -> Result<usize, Error> {
         self.characters
             .iter()
             .position(|e| e.id == id)
-            .ok_or(Error::Invalid("Unknown character ID"))
+            .ok_or(invalid!("Unknown character ID"))
     }
     fn add(&mut self, character: Character) -> Result<(), Error> {
         if self.characters.len() >= MAX_CHARACTERS {
-            return Err(Error::Invalid("Character collection is full"));
+            return Err(invalid!("Character collection is full"));
         }
         character.validate()?;
         let id = self.next_id;
         self.next_id = id
             .checked_add(1)
-            .ok_or(Error::Invalid("Character ID space exhausted"))?;
+            .ok_or(invalid!("Character ID space exhausted"))?;
         self.characters.push(Entry { id, character });
         self.active = Some(id);
         Ok(())
@@ -213,7 +211,7 @@ impl Collection {
         if bundle.campaigns.campaigns.len() != 1
             || bundle.library != crate::library::Library::default()
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Expected a single campaign bundle with no global library",
             ));
         }
@@ -233,7 +231,7 @@ impl Collection {
                 .iter()
                 .any(|entry| !linked.contains(&entry.id))
         {
-            return Err(Error::Invalid("Invalid campaign character references"));
+            return Err(invalid!("Invalid campaign character references"));
         }
         let active = self.active;
         let mut characters = BTreeMap::new();
@@ -251,7 +249,7 @@ impl Collection {
             let id = self.next_id;
             self.next_id = id
                 .checked_add(1)
-                .ok_or(Error::Invalid("Character ID space exhausted"))?;
+                .ok_or(invalid!("Character ID space exhausted"))?;
             characters.insert(old, id);
             Ok(id)
         };
@@ -300,7 +298,7 @@ impl Collection {
                 } else {
                     current.checked_add(delta)
                 }
-                .ok_or(Error::Invalid("Reward exceeds available balance"))
+                .ok_or(invalid!("Reward exceeds available balance"))
             };
             character.progression.experience = adjust(character.progression.experience, share.xp)?;
             for (balance, delta) in character.combat.coins.iter_mut().zip(share.coins) {
@@ -313,7 +311,7 @@ impl Collection {
     fn selected_party(&mut self, campaign: u32, recipients: &[u32]) -> Result<Vec<u32>, Error> {
         let chosen = recipients.iter().copied().collect::<BTreeSet<_>>();
         if chosen.len() != recipients.len() || chosen.is_empty() || chosen.len() > 10 {
-            return Err(Error::Invalid("Select unique linked adventurers"));
+            return Err(invalid!("Select unique linked adventurers"));
         }
         let c = self.campaigns.campaign(campaign)?;
         let ordered = c
@@ -323,9 +321,7 @@ impl Collection {
             .filter(|id| chosen.contains(id))
             .collect::<Vec<_>>();
         if ordered.len() != chosen.len() {
-            return Err(Error::Invalid(
-                "Selected adventurers must belong to this party",
-            ));
+            return Err(invalid!("Selected adventurers must belong to this party",));
         }
         Ok(ordered)
     }
@@ -352,7 +348,7 @@ impl Collection {
             coins,
         } = grant;
         if expected_id != self.campaigns.next_id {
-            return Err(Error::Invalid("Reward preview is stale or already granted"));
+            return Err(invalid!("Reward preview is stale or already granted"));
         }
         let ordered = self.selected_party(campaign, &recipients)?;
         let count = ordered.len() as u32;
@@ -389,9 +385,9 @@ impl Collection {
             .rewards
             .iter_mut()
             .find(|r| r.id == id)
-            .ok_or(Error::Invalid("Unknown reward"))?;
+            .ok_or(invalid!("Unknown reward"))?;
         if reward.reversed {
-            return Err(Error::Invalid("Reward already reversed"));
+            return Err(invalid!("Reward already reversed"));
         }
         reward.reversed = true;
         let reward = reward.clone();
@@ -448,7 +444,7 @@ impl Collection {
             .expect("serializable collection")
             .len();
         if after > MAX_SAVED_BYTES && after > before {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Ledger storage budget reached; export a backup and remove unused records",
             ));
         }

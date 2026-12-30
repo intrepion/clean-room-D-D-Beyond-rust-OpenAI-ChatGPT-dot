@@ -72,19 +72,19 @@ pub enum DmPin {
 }
 fn validate_dm_pins(pins: &[DmPin]) -> Result<(), Error> {
     if pins.len() > 12 {
-        return Err(Error::Invalid("DM screen limit exceeded"));
+        return Err(invalid!("DM screen limit exceeded"));
     }
     let mut rules = BTreeSet::new();
     for pin in pins {
         match pin {
             DmPin::Note { title, body } => {
                 if !crate::text_ok(title, 80) || body.trim().is_empty() || !notes_ok(body, 1200) {
-                    return Err(Error::Invalid("Invalid DM screen note"));
+                    return Err(invalid!("Invalid DM screen note"));
                 }
             }
             DmPin::Rule { key } => {
                 if !crate::library::RULES.iter().any(|r| r.key == key) || !rules.insert(key) {
-                    return Err(Error::Invalid("Unknown or duplicate pinned rule"));
+                    return Err(invalid!("Unknown or duplicate pinned rule"));
                 }
             }
             DmPin::Roll {
@@ -95,7 +95,7 @@ fn validate_dm_pins(pins: &[DmPin]) -> Result<(), Error> {
                 mode,
             } => {
                 if !crate::text_ok(title, 80) {
-                    return Err(Error::Invalid("Invalid DM roll name"));
+                    return Err(invalid!("Invalid DM roll name"));
                 }
                 crate::dice_samples(*sides, *count, *bonus, mode)?;
             }
@@ -128,7 +128,7 @@ impl Reward {
             || self.shares.is_empty()
             || self.shares.len() > 10
         {
-            return Err(Error::Invalid("Invalid reward"));
+            return Err(invalid!("Invalid reward"));
         }
         let mut recipients = BTreeSet::new();
         for share in &self.shares {
@@ -137,12 +137,12 @@ impl Reward {
                 || !crate::text_ok(&share.name, 80)
                 || share.coins.iter().any(|&n| n > 999999)
             {
-                return Err(Error::Invalid("Invalid reward recipient"));
+                return Err(invalid!("Invalid reward recipient"));
             }
         }
         if self.loot.trim().is_empty() && self.shares.iter().all(|s| s.xp == 0 && s.coins == [0; 5])
         {
-            return Err(Error::Invalid("Reward has no XP, coins or loot"));
+            return Err(invalid!("Reward has no XP, coins or loot"));
         }
         Ok(())
     }
@@ -312,7 +312,7 @@ impl Campaign {
             .iter()
             .find(|m| m.character_id == Some(character))
             .map(|m| m.id)
-            .ok_or(Error::Invalid("Character is not linked to this campaign"))
+            .ok_or(invalid!("Character is not linked to this campaign"))
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -446,6 +446,21 @@ pub struct EncounterCompletion {
 fn valid_timestamp(value: Option<u64>) -> bool {
     value.is_none_or(|ms| ms <= MAX_TIMESTAMP)
 }
+/// Explicit GM bookkeeping only; no implicit attacks, movement or turn reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionEconomy {
+    pub action: bool,
+    pub bonus: bool,
+    pub reaction: bool,
+    pub movement_limit: u16,
+    pub movement_used: u16,
+}
+impl ActionEconomy {
+    fn valid(self) -> bool {
+        self.movement_limit <= 1000 && self.movement_used <= self.movement_limit
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CombatUndo {
@@ -456,6 +471,8 @@ pub struct CombatUndo {
     pub vitality: Vitality,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub death_saves: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy: Option<ActionEconomy>,
 }
 impl From<&Participant> for CombatUndo {
     fn from(p: &Participant) -> Self {
@@ -465,6 +482,7 @@ impl From<&Participant> for CombatUndo {
             initiative: p.initiative,
             vitality: p.vitality,
             death_saves: p.death_saves,
+            economy: p.economy,
         }
     }
 }
@@ -493,6 +511,8 @@ pub struct Participant {
     pub vitality: Vitality,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub death_saves: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy: Option<ActionEconomy>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -534,19 +554,19 @@ impl Participant {
             VitalityChange::TemporaryHp { amount } => self.vitality.temporary_hp = amount,
             VitalityChange::DeathSave { roll } => {
                 if !track {
-                    return Err(Error::Invalid("Enable death save tracking first"));
+                    return Err(invalid!("Enable death save tracking first"));
                 }
                 self.vitality.death_save(&mut hp, roll)?;
             }
             VitalityChange::Stabilize => {
                 if !track {
-                    return Err(Error::Invalid("Enable death save tracking first"));
+                    return Err(invalid!("Enable death save tracking first"));
                 }
                 self.vitality.stabilize(hp)?;
             }
             VitalityChange::OverrideHealth { hp: value, life } => {
                 if value > self.max_hp || (value > 0) != (life == LifeStatus::Active) {
-                    return Err(Error::Invalid("Manual life status must match HP"));
+                    return Err(invalid!("Manual life status must match HP"));
                 }
                 hp = value as i16;
                 self.vitality.reset_death();
@@ -592,12 +612,12 @@ impl Encounter {
             .participants
             .iter()
             .position(|p| Some(p.id) == self.turn)
-            .ok_or(Error::Invalid("Start encounter first"))?;
+            .ok_or(invalid!("Start encounter first"))?;
         let previous = if i != 0 {
             i - 1
         } else {
             if self.round == 1 {
-                return Err(Error::Invalid("Already at first turn"));
+                return Err(invalid!("Already at first turn"));
             }
             self.round -= 1;
             self.participants.len() - 1
@@ -609,7 +629,7 @@ impl Encounter {
         self.participants
             .iter_mut()
             .find(|p| p.id == id)
-            .ok_or(Error::Invalid("Unknown participant"))
+            .ok_or(invalid!("Unknown participant"))
     }
     fn edit_participant(
         &mut self,
@@ -629,13 +649,14 @@ impl Encounter {
         let undo = self
             .undo_edit
             .take()
-            .ok_or(Error::Invalid("No combat edit to undo"))?;
+            .ok_or(invalid!("No combat edit to undo"))?;
         let p = self.participant_mut(undo.id)?;
         let redo = CombatUndo::from(&*p);
         p.hp = undo.hp;
         p.initiative = undo.initiative;
         p.vitality = undo.vitality;
         p.death_saves = undo.death_saves;
+        p.economy = undo.economy;
         self.redo_edit = Some(redo);
         self.sort();
         Ok(())
@@ -644,13 +665,14 @@ impl Encounter {
         let redo = self
             .redo_edit
             .take()
-            .ok_or(Error::Invalid("No combat edit to redo"))?;
+            .ok_or(invalid!("No combat edit to redo"))?;
         let p = self.participant_mut(redo.id)?;
         let undo = CombatUndo::from(&*p);
         p.hp = redo.hp;
         p.initiative = redo.initiative;
         p.vitality = redo.vitality;
         p.death_saves = redo.death_saves;
+        p.economy = redo.economy;
         self.undo_edit = Some(undo);
         self.sort();
         Ok(())
@@ -659,6 +681,7 @@ impl Encounter {
         edit.is_none_or(|undo| {
             (-100..=100).contains(&undo.initiative)
                 && undo.vitality.validate(undo.hp as i16).is_ok()
+                && undo.economy.is_none_or(ActionEconomy::valid)
                 && self
                     .participants
                     .iter()
@@ -679,7 +702,7 @@ impl Encounter {
 impl Campaigns {
     pub fn validate(&self) -> Result<(), Error> {
         if self.next_id == 0 || self.campaigns.len() > 10 {
-            return Err(Error::Invalid("Campaign capacity or ID invalid"));
+            return Err(invalid!("Campaign capacity or ID invalid"));
         }
         let mut ids = BTreeSet::new();
         let mut id = |n| n > 0 && n < self.next_id && ids.insert(n);
@@ -690,14 +713,14 @@ impl Campaigns {
                 || c.notes.chars().count() > 1000
                 || c.encounters.len() > 4
             {
-                return Err(Error::Invalid("Invalid campaign"));
+                return Err(invalid!("Invalid campaign"));
             }
             if c.maps.len() > 4 {
-                return Err(Error::Invalid("Map capacity exceeded"));
+                return Err(invalid!("Map capacity exceeded"));
             }
             for map in &c.maps {
                 if !id(map.id) {
-                    return Err(Error::Invalid("Invalid map ID"));
+                    return Err(invalid!("Invalid map ID"));
                 }
                 map.validate(&mut id)?;
                 map.validate_links(&c.encounters)?;
@@ -707,7 +730,7 @@ impl Campaigns {
                     .windows(2)
                     .any(|p| session_order(&p[0]) > session_order(&p[1]))
             {
-                return Err(Error::Invalid("Invalid session journal"));
+                return Err(invalid!("Invalid session journal"));
             }
             for session in &c.sessions {
                 if !id(session.id)
@@ -719,7 +742,7 @@ impl Campaigns {
                     || session.handouts.len() > 12
                     || session.journals.len() > 10
                 {
-                    return Err(Error::Invalid("Invalid session entry"));
+                    return Err(invalid!("Invalid session entry"));
                 }
                 let revision = session.recap.as_ref().map_or(0, |r| r.revision);
                 if session
@@ -727,7 +750,7 @@ impl Campaigns {
                     .as_ref()
                     .is_some_and(|r| r.revision == 0 || !notes_ok(&r.text, 1200))
                 {
-                    return Err(Error::Invalid("Invalid player recap"));
+                    return Err(invalid!("Invalid player recap"));
                 }
                 let mut members = BTreeSet::new();
                 for entry in &session.journals {
@@ -736,7 +759,7 @@ impl Campaigns {
                         || !notes_ok(&entry.notes, 1200)
                         || entry.acknowledged.is_some_and(|r| r == 0 || r > revision)
                     {
-                        return Err(Error::Invalid("Invalid player journal"));
+                        return Err(invalid!("Invalid player journal"));
                     }
                 }
                 for handout in &session.handouts {
@@ -750,7 +773,7 @@ impl Campaigns {
                             .as_ref()
                             .is_some_and(|png| !crate::handout_image::valid_png(png))
                     {
-                        return Err(Error::Invalid("Invalid handout"));
+                        return Err(invalid!("Invalid handout"));
                     }
                 }
                 for scene in &session.scenes {
@@ -762,7 +785,7 @@ impl Campaigns {
                         || p.encounter
                             .is_some_and(|id| !c.encounters.iter().any(|e| e.id == id))
                     {
-                        return Err(Error::Invalid("Invalid planned scene"));
+                        return Err(invalid!("Invalid planned scene"));
                     }
                 }
                 for event in &session.events {
@@ -776,12 +799,12 @@ impl Campaigns {
                         || p.encounter
                             .is_some_and(|id| !c.encounters.iter().any(|e| e.id == id))
                     {
-                        return Err(Error::Invalid("Invalid timeline event"));
+                        return Err(invalid!("Invalid timeline event"));
                     }
                 }
             }
             if c.party.len() > 10 {
-                return Err(Error::Invalid("Party capacity exceeded"));
+                return Err(invalid!("Party capacity exceeded"));
             }
             let mut linked = BTreeSet::new();
             for member in &c.party {
@@ -791,20 +814,20 @@ impl Campaigns {
                         .character_id
                         .is_some_and(|n| n == 0 || !linked.insert(n))
                 {
-                    return Err(Error::Invalid("Invalid or duplicate party member"));
+                    return Err(invalid!("Invalid or duplicate party member"));
                 }
             }
             if c.rewards.len() > 80 {
-                return Err(Error::Invalid("Reward ledger is full"));
+                return Err(invalid!("Reward ledger is full"));
             }
             for reward in &c.rewards {
                 if !id(reward.id) {
-                    return Err(Error::Invalid("Invalid reward ID"));
+                    return Err(invalid!("Invalid reward ID"));
                 }
                 reward.validate()?;
             }
             if c.quests.len() > 40 {
-                return Err(Error::Invalid("Quest capacity exceeded"));
+                return Err(invalid!("Quest capacity exceeded"));
             }
             for q in &c.quests {
                 let p = &q.profile;
@@ -814,16 +837,16 @@ impl Campaigns {
                     || !notes_ok(&p.reward, 1024)
                     || q.objectives.len() > 20
                 {
-                    return Err(Error::Invalid("Invalid quest"));
+                    return Err(invalid!("Invalid quest"));
                 }
                 for objective in &q.objectives {
                     if !id(objective.id) || !crate::text_ok(&objective.title, 80) {
-                        return Err(Error::Invalid("Invalid objective"));
+                        return Err(invalid!("Invalid objective"));
                     }
                 }
             }
             if c.world.len() > 60 {
-                return Err(Error::Invalid("World directory is full"));
+                return Err(invalid!("World directory is full"));
             }
             for w in &c.world {
                 let p = &w.profile;
@@ -835,11 +858,11 @@ impl Campaigns {
                         other == w.id || !c.world.iter().any(|entry| entry.id == other)
                     })
                 {
-                    return Err(Error::Invalid("Invalid world entry"));
+                    return Err(invalid!("Invalid world entry"));
                 }
             }
             if c.npcs.len() > 50 {
-                return Err(Error::Invalid("NPC directory is full"));
+                return Err(invalid!("NPC directory is full"));
             }
             for n in &c.npcs {
                 let p = &n.profile;
@@ -861,7 +884,7 @@ impl Campaigns {
                             .any(|w| w.id == id && w.profile.kind == WorldKind::Faction)
                     })
                 {
-                    return Err(Error::Invalid("Invalid NPC profile"));
+                    return Err(invalid!("Invalid NPC profile"));
                 }
             }
             if let Some(prep) = &c.prep {
@@ -869,11 +892,11 @@ impl Campaigns {
                     || !notes_ok(&prep.brief, 8192)
                     || prep.tasks.len() > 20
                 {
-                    return Err(Error::Invalid("Invalid session preparation"));
+                    return Err(invalid!("Invalid session preparation"));
                 }
                 for task in &prep.tasks {
                     if !id(task.id) || !crate::text_ok(&task.title, 80) {
-                        return Err(Error::Invalid("Invalid preparation task"));
+                        return Err(invalid!("Invalid preparation task"));
                     }
                 }
             }
@@ -891,10 +914,11 @@ impl Campaigns {
                                 || !p.resources.is_empty()
                                 || !p.conditions.is_empty()
                                 || p.concentration.is_some()
+                                || p.economy.is_some()
                         })
                 })
             {
-                return Err(Error::Invalid("Invalid encounter template"));
+                return Err(invalid!("Invalid encounter template"));
             }
             for e in c.encounters.iter().chain(&c.templates) {
                 if !id(e.id)
@@ -920,7 +944,7 @@ impl Campaigns {
                         .windows(2)
                         .any(|p| order(&p[0]) > order(&p[1]))
                 {
-                    return Err(Error::Invalid("Invalid encounter"));
+                    return Err(invalid!("Invalid encounter"));
                 }
                 for p in &e.participants {
                     if !id(p.id)
@@ -930,6 +954,7 @@ impl Campaigns {
                         || !(1..=10000).contains(&p.max_hp)
                         || p.hp > p.max_hp
                         || p.vitality.validate(p.hp as i16).is_err()
+                        || p.economy.is_some_and(|economy| !economy.valid())
                         || !(-100..=100).contains(&p.initiative)
                         || p.xp.is_some_and(|xp| xp > MAX_THREAT_XP)
                         || p.creature
@@ -958,7 +983,7 @@ impl Campaigns {
                                     || p.resources[..i].iter().any(|(other, _)| name == other)
                             })
                     {
-                        return Err(Error::Invalid("Invalid participant"));
+                        return Err(invalid!("Invalid participant"));
                     }
                 }
             }
@@ -969,7 +994,7 @@ impl Campaigns {
         let id = self.next_id;
         self.next_id = id
             .checked_add(1)
-            .ok_or(Error::Invalid("Campaign ID space exhausted"))?;
+            .ok_or(invalid!("Campaign ID space exhausted"))?;
         Ok(id)
     }
     // Only called with a validated standalone campaign.
@@ -1078,35 +1103,35 @@ impl Campaigns {
         self.campaigns
             .iter_mut()
             .find(|c| c.id == id)
-            .ok_or(Error::Invalid("Unknown campaign"))
+            .ok_or(invalid!("Unknown campaign"))
     }
     fn map(&mut self, campaign: u32, map: u32) -> Result<&mut crate::maps::TacticalMap, Error> {
         self.campaign(campaign)?
             .maps
             .iter_mut()
             .find(|m| m.id == map)
-            .ok_or(Error::Invalid("Unknown tactical map"))
+            .ok_or(invalid!("Unknown tactical map"))
     }
     fn session(&mut self, campaign: u32, id: u32) -> Result<&mut Session, Error> {
         self.campaign(campaign)?
             .sessions
             .iter_mut()
             .find(|s| s.id == id)
-            .ok_or(Error::Invalid("Unknown session"))
+            .ok_or(invalid!("Unknown session"))
     }
     fn quest(&mut self, campaign: u32, id: u32) -> Result<&mut Quest, Error> {
         self.campaign(campaign)?
             .quests
             .iter_mut()
             .find(|q| q.id == id)
-            .ok_or(Error::Invalid("Unknown quest"))
+            .ok_or(invalid!("Unknown quest"))
     }
     fn encounter(&mut self, campaign: u32, id: u32) -> Result<&mut Encounter, Error> {
         self.campaign(campaign)?
             .encounters
             .iter_mut()
             .find(|e| e.id == id)
-            .ok_or(Error::Invalid("Unknown encounter"))
+            .ok_or(invalid!("Unknown encounter"))
     }
     pub fn apply(&mut self, change: Change) -> Result<(), Error> {
         self.apply_internal(change, None)
@@ -1116,7 +1141,7 @@ impl Campaigns {
     }
     fn apply_internal(&mut self, change: Change, timestamp_ms: Option<u64>) -> Result<(), Error> {
         if !valid_timestamp(timestamp_ms) {
-            return Err(Error::Invalid("Invalid encounter timestamp"));
+            return Err(invalid!("Invalid encounter timestamp"));
         }
         let info = change.history_info();
         let before = if let Some(info) = &info {
@@ -1125,11 +1150,9 @@ impl Campaigns {
                 .iter()
                 .find(|c| c.id == info.campaign)
                 .and_then(|c| c.encounters.iter().find(|e| e.id == info.encounter))
-                .ok_or(Error::Invalid("Unknown encounter"))?;
+                .ok_or(invalid!("Unknown encounter"))?;
             if e.completion.is_some() && !info.allow_finished {
-                return Err(Error::Invalid(
-                    "Encounter is finished; reopen it to make changes",
-                ));
+                return Err(invalid!("Encounter is finished; reopen it to make changes",));
             }
             Some(e)
         } else {
@@ -1280,7 +1303,7 @@ impl Campaigns {
                     .quests
                     .iter()
                     .position(|q| q.id == id)
-                    .ok_or(Error::Invalid("Unknown quest"))?;
+                    .ok_or(invalid!("Unknown quest"))?;
                 c.quests.remove(index);
                 for event in c.sessions.iter_mut().flat_map(|s| &mut s.events) {
                     if event.profile.quest == Some(id) {
@@ -1301,7 +1324,7 @@ impl Campaigns {
                         .objectives
                         .iter_mut()
                         .find(|t| t.id == id)
-                        .ok_or(Error::Invalid("Unknown objective"))?;
+                        .ok_or(invalid!("Unknown objective"))?;
                     *objective = PrepTask { id, title, done };
                 } else {
                     let id = next.allocate()?;
@@ -1320,7 +1343,7 @@ impl Campaigns {
                     .objectives
                     .iter()
                     .position(|t| t.id == id)
-                    .ok_or(Error::Invalid("Unknown objective"))?;
+                    .ok_or(invalid!("Unknown objective"))?;
                 q.objectives.remove(index);
             }
             Change::SetWorldEntry {
@@ -1333,7 +1356,7 @@ impl Campaigns {
                         .world
                         .iter_mut()
                         .find(|w| w.id == id)
-                        .ok_or(Error::Invalid("Unknown world entry"))?
+                        .ok_or(invalid!("Unknown world entry"))?
                         .profile = profile;
                 } else {
                     let id = next.allocate()?;
@@ -1348,7 +1371,7 @@ impl Campaigns {
                     .world
                     .iter()
                     .position(|w| w.id == id)
-                    .ok_or(Error::Invalid("Unknown world entry"))?;
+                    .ok_or(invalid!("Unknown world entry"))?;
                 c.world.remove(index);
                 for w in &mut c.world {
                     if w.profile.related == Some(id) {
@@ -1374,7 +1397,7 @@ impl Campaigns {
                         .npcs
                         .iter_mut()
                         .find(|n| n.id == id)
-                        .ok_or(Error::Invalid("Unknown NPC"))?
+                        .ok_or(invalid!("Unknown NPC"))?
                         .profile = profile;
                 } else {
                     let id = next.allocate()?;
@@ -1387,7 +1410,7 @@ impl Campaigns {
                     .npcs
                     .iter()
                     .position(|n| n.id == id)
-                    .ok_or(Error::Invalid("Unknown NPC"))?;
+                    .ok_or(invalid!("Unknown NPC"))?;
                 c.npcs.remove(index);
             }
             Change::SetPrep {
@@ -1420,7 +1443,7 @@ impl Campaigns {
                     .prep
                     .as_mut()
                     .and_then(|p| p.tasks.iter_mut().find(|t| t.id == id))
-                    .ok_or(Error::Invalid("Unknown preparation task"))?;
+                    .ok_or(invalid!("Unknown preparation task"))?;
                 task.done = done;
             }
             Change::RemovePrepTask { campaign, id } => {
@@ -1428,12 +1451,12 @@ impl Campaigns {
                     .campaign(campaign)?
                     .prep
                     .as_mut()
-                    .ok_or(Error::Invalid("Unknown preparation task"))?;
+                    .ok_or(invalid!("Unknown preparation task"))?;
                 let index = p
                     .tasks
                     .iter()
                     .position(|t| t.id == id)
-                    .ok_or(Error::Invalid("Unknown preparation task"))?;
+                    .ok_or(invalid!("Unknown preparation task"))?;
                 p.tasks.remove(index);
             }
             Change::AddPartyMember {
@@ -1454,7 +1477,7 @@ impl Campaigns {
                     .party
                     .iter()
                     .position(|m| m.id == id)
-                    .ok_or(Error::Invalid("Unknown party member"))?;
+                    .ok_or(invalid!("Unknown party member"))?;
                 c.party.remove(index);
                 for s in &mut c.sessions {
                     s.journals.retain(|j| j.member != id);
@@ -1477,7 +1500,7 @@ impl Campaigns {
                         .as_ref()
                         .map_or(0, |r| r.revision)
                         .checked_add(1)
-                        .ok_or(Error::Invalid("Recap revision limit exceeded"))?;
+                        .ok_or(invalid!("Recap revision limit exceeded"))?;
                     s.recap = Some(PlayerRecap { text, revision });
                 }
             }
@@ -1503,7 +1526,7 @@ impl Campaigns {
                     .as_ref()
                     .is_some_and(|r| r.revision == revision && !r.text.trim().is_empty())
                 {
-                    return Err(Error::Invalid("Player recap changed or is unavailable"));
+                    return Err(invalid!("Player recap changed or is unavailable"));
                 }
                 s.journal_mut(member).acknowledged = Some(revision);
             }
@@ -1519,7 +1542,7 @@ impl Campaigns {
                         .handouts
                         .iter_mut()
                         .find(|h| h.id == id)
-                        .ok_or(Error::Invalid("Unknown handout"))?;
+                        .ok_or(invalid!("Unknown handout"))?;
                     h.profile = profile;
                     h.shared = false;
                 } else {
@@ -1541,7 +1564,7 @@ impl Campaigns {
                     .handouts
                     .iter_mut()
                     .find(|h| h.id == id)
-                    .ok_or(Error::Invalid("Unknown handout"))?
+                    .ok_or(invalid!("Unknown handout"))?
                     .shared = shared;
             }
             Change::DeleteHandout {
@@ -1553,7 +1576,7 @@ impl Campaigns {
                 let index = list
                     .iter()
                     .position(|h| h.id == id)
-                    .ok_or(Error::Invalid("Unknown handout"))?;
+                    .ok_or(invalid!("Unknown handout"))?;
                 list.remove(index);
             }
             Change::SetScene {
@@ -1567,7 +1590,7 @@ impl Campaigns {
                         .scenes
                         .iter_mut()
                         .find(|s| s.id == id)
-                        .ok_or(Error::Invalid("Unknown planned scene"))?
+                        .ok_or(invalid!("Unknown planned scene"))?
                         .profile = profile;
                 } else {
                     let id = next.allocate()?;
@@ -1588,7 +1611,7 @@ impl Campaigns {
                     .scenes
                     .iter_mut()
                     .find(|s| s.id == id)
-                    .ok_or(Error::Invalid("Unknown planned scene"))?
+                    .ok_or(invalid!("Unknown planned scene"))?
                     .done = done;
             }
             Change::MoveScene {
@@ -1601,14 +1624,14 @@ impl Campaigns {
                 let index = scenes
                     .iter()
                     .position(|s| s.id == id)
-                    .ok_or(Error::Invalid("Unknown planned scene"))?;
+                    .ok_or(invalid!("Unknown planned scene"))?;
                 let other = if earlier {
                     index.checked_sub(1)
                 } else {
                     Some(index + 1)
                 }
                 .filter(|&i| i < scenes.len())
-                .ok_or(Error::Invalid("Scene is already at the edge of the plan"))?;
+                .ok_or(invalid!("Scene is already at the edge of the plan"))?;
                 scenes.swap(index, other);
             }
             Change::DeleteScene {
@@ -1620,7 +1643,7 @@ impl Campaigns {
                 let index = scenes
                     .iter()
                     .position(|s| s.id == id)
-                    .ok_or(Error::Invalid("Unknown planned scene"))?;
+                    .ok_or(invalid!("Unknown planned scene"))?;
                 scenes.remove(index);
             }
             Change::SetEvent {
@@ -1634,7 +1657,7 @@ impl Campaigns {
                         .events
                         .iter_mut()
                         .find(|e| e.id == id)
-                        .ok_or(Error::Invalid("Unknown event"))?
+                        .ok_or(invalid!("Unknown event"))?
                         .profile = profile;
                 } else {
                     let id = next.allocate()?;
@@ -1653,7 +1676,7 @@ impl Campaigns {
                     .events
                     .iter()
                     .position(|e| e.id == id)
-                    .ok_or(Error::Invalid("Unknown event"))?;
+                    .ok_or(invalid!("Unknown event"))?;
                 s.events.remove(index);
             }
             Change::AddSession {
@@ -1690,7 +1713,7 @@ impl Campaigns {
                     .sessions
                     .iter_mut()
                     .find(|s| s.id == id)
-                    .ok_or(Error::Invalid("Unknown session"))?;
+                    .ok_or(invalid!("Unknown session"))?;
                 entry.date = date;
                 entry.title = title;
                 entry.notes = notes;
@@ -1703,7 +1726,7 @@ impl Campaigns {
                     .sessions
                     .iter()
                     .position(|s| s.id == id)
-                    .ok_or(Error::Invalid("Unknown session"))?;
+                    .ok_or(invalid!("Unknown session"))?;
                 c.sessions.remove(index);
             }
             Change::CopyEncounter {
@@ -1718,7 +1741,7 @@ impl Campaigns {
                         .templates
                         .iter()
                         .find(|e| e.id == source)
-                        .ok_or(Error::Invalid("Unknown template"))?
+                        .ok_or(invalid!("Unknown template"))?
                         .clone()
                 } else {
                     next.encounter(campaign, source)?.clone()
@@ -1742,6 +1765,7 @@ impl Campaigns {
                     p.conditions.clear();
                     p.concentration = None;
                     p.vitality = Vitality::default();
+                    p.economy = None;
                 }
                 let c = next.campaign(campaign)?;
                 if to_template {
@@ -1756,7 +1780,7 @@ impl Campaigns {
                     .templates
                     .iter()
                     .position(|e| e.id == id)
-                    .ok_or(Error::Invalid("Unknown template"))?;
+                    .ok_or(invalid!("Unknown template"))?;
                 c.templates.remove(index);
             }
             Change::ResetEncounter {
@@ -1775,6 +1799,7 @@ impl Campaigns {
                     p.conditions.clear();
                     p.concentration = None;
                     p.vitality = Vitality::default();
+                    p.economy = None;
                 }
             }
             Change::AddEncounter { campaign, name } => {
@@ -1842,8 +1867,21 @@ impl Campaigns {
                     concentration: None,
                     vitality: Vitality::default(),
                     death_saves: None,
+                    economy: None,
                 });
                 e.sort();
+            }
+            Change::SetActionEconomy {
+                campaign,
+                encounter,
+                id,
+                economy,
+            } => {
+                next.encounter(campaign, encounter)?
+                    .edit_participant(id, |p| {
+                        p.economy = economy;
+                        Ok(())
+                    })?;
             }
             Change::SetResource {
                 campaign,
@@ -1952,7 +1990,7 @@ impl Campaigns {
                     .participants
                     .iter()
                     .position(|p| p.id == id)
-                    .ok_or(Error::Invalid("Unknown participant"))?;
+                    .ok_or(invalid!("Unknown participant"))?;
                 if e.turn == Some(id) {
                     if e.participants.len() == 1 {
                         e.turn = None;
@@ -1982,7 +2020,7 @@ impl Campaigns {
                 e.turn = Some(
                     e.participants
                         .first()
-                        .ok_or(Error::Invalid("Add participants before starting"))?
+                        .ok_or(invalid!("Add participants before starting"))?
                         .id,
                 );
             }
@@ -2011,7 +2049,7 @@ impl Campaigns {
             } => {
                 let e = next.encounter(campaign, encounter)?;
                 if e.completion.is_some() {
-                    return Err(Error::Invalid("Encounter is already finished"));
+                    return Err(invalid!("Encounter is already finished"));
                 }
                 e.completion = Some(EncounterCompletion {
                     notes,
@@ -2024,7 +2062,7 @@ impl Campaigns {
             } => {
                 let e = next.encounter(campaign, encounter)?;
                 if e.completion.take().is_none() {
-                    return Err(Error::Invalid("Encounter is not finished"));
+                    return Err(invalid!("Encounter is not finished"));
                 }
             }
             Change::Next {
@@ -2033,7 +2071,7 @@ impl Campaigns {
             } => {
                 let e = next.encounter(campaign, encounter)?;
                 if e.turn.is_none() {
-                    return Err(Error::Invalid("Start encounter first"));
+                    return Err(invalid!("Start encounter first"));
                 }
                 e.advance();
             }
@@ -2327,6 +2365,12 @@ pub enum Change {
         #[serde(default)]
         creature: Option<String>,
     },
+    SetActionEconomy {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+        economy: Option<ActionEconomy>,
+    },
     SetResource {
         campaign: u32,
         encounter: u32,
@@ -2540,6 +2584,18 @@ impl Change {
                 Actor(*id),
                 false,
             ),
+            SetActionEconomy {
+                campaign,
+                encounter,
+                id,
+                ..
+            } => (
+                *campaign,
+                *encounter,
+                "Action economy updated".into(),
+                Actor(*id),
+                false,
+            ),
             SetResource {
                 campaign,
                 encounter,
@@ -2712,14 +2768,12 @@ pub struct EncounterBudget {
 }
 pub fn encounter_budget(levels: &[u8], xp: &[Option<u32>]) -> Result<EncounterBudget, Error> {
     if levels.is_empty() || levels.len() > 10 || xp.len() > 30 {
-        return Err(Error::Invalid(
-            "Use 1–10 party levels and up to 30 participants",
-        ));
+        return Err(invalid!("Use 1–10 party levels and up to 30 participants",));
     }
     let mut targets = [0; 3];
     for &level in levels {
         if !(1..=20).contains(&level) {
-            return Err(Error::Invalid("Party levels must be 1–20"));
+            return Err(invalid!("Party levels must be 1–20"));
         }
         for (total, amount) in targets.iter_mut().zip(XP_TARGETS[usize::from(level) - 1]) {
             *total += amount;
@@ -2730,7 +2784,7 @@ pub fn encounter_budget(levels: &[u8], xp: &[Option<u32>]) -> Result<EncounterBu
     for value in xp {
         if let Some(value) = value {
             if *value > MAX_THREAT_XP {
-                return Err(Error::Invalid("Participant XP exceeds limit"));
+                return Err(invalid!("Participant XP exceeds limit"));
             }
             known_xp += value;
         } else {

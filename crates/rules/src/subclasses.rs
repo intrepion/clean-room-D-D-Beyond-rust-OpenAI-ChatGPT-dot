@@ -483,7 +483,7 @@ pub(crate) fn validate(c: &Character) -> Result<(), Error> {
                 .iter()
                 .any(|old| old.definition().class == class)
         {
-            return Err(Error::Invalid(
+            return Err(invalid!(
                 "Choose at most one subclass per class with at least three class levels",
             ));
         }
@@ -510,7 +510,7 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
                 .subclasses
                 .iter()
                 .position(|&s| s == subclass)
-                .ok_or(Error::Invalid("Subclass not selected"))?;
+                .ok_or(invalid!("Subclass not selected"))?;
             next.subclasses.remove(index);
         }
     }
