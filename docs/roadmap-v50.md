@@ -1,6 +1,6 @@
 # Wayfarer Ledger: v0.11–v0.50
 
-Goal: run an actual tabletop campaign, from private prep to a live session and its aftermath. Build one tested increment at a time on codex/v11-v50, commit/push checkpoints, and open exactly one integration PR only after v0.50 passes. v0.10 remains the public live baseline until then. No downloadable release without approval. Prioritize the browser/tablet experience, offline saves and user-controlled exports, and preserve compatibility with existing backups. Do not claim proprietary D&D Beyond content, accounts, purchases, or exact parity. Use only the CC BY 4.0 SRD 5.2.1 with attribution or original content; rule overrides remain visible.
+Goal: run an actual tabletop campaign, from private prep to a live session and its aftermath. Build one tested increment at a time on codex/v11-v50, commit/push checkpoints, and open exactly one integration PR only after v0.100 passes (see [continued roadmap](roadmap-v100.md)); v0.50 is a local checkpoint. v0.10 remains the public live baseline until then. No downloadable release without approval. Prioritize the browser/tablet experience, offline saves and user-controlled exports, and preserve compatibility with existing backups. Do not claim proprietary D&D Beyond content, accounts, purchases, or exact parity. Use only the CC BY 4.0 SRD 5.2.1 with attribution or original content; rule overrides remain visible.
 
 | Version | Deliverable | Acceptance |
 |---|---|---|
@@ -43,6 +43,6 @@ Goal: run an actual tabletop campaign, from private prep to a live session and i
 | 0.47 | Touch/mobile tabletop UX | Responsive player/DM navigation, keyboard accessibility, tablet and phone workflows |
 | 0.48 | Native clients and portability | Extend tested native views/operations; disclose scope and untested platforms |
 | 0.49 | Campaign rehearsal | Full original sample adventure and reproducible multi-session DM/player workflow |
-| 0.50 | Integration and polish | Migration from live v0.10; bug fixing, exact-test quality and performance gates, end-to-end rehearsal, one PR and live byte-exact verification |
+| 0.50 | Integration and polish | Migration from live v0.10; bug fixing, exact-test quality and performance gates, end-to-end rehearsal, local integration and rehearsal; no PR or deployment |
 
 Every increment must have real functional acceptance tests, regressions, deterministic rules and safe bounds. Do not increment version solely for documentation or placeholders. Revisit sequencing if a prerequisite needs to move earlier, preserving all 40 functional milestones. No system installs, public sync endpoint or releases without separate approval. User data stays local/private unless explicitly shared. Keep performance budgets and coverage gates intact; document limitations, not speculative parity claims.
