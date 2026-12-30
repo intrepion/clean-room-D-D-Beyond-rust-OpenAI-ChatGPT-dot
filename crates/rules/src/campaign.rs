@@ -699,11 +699,9 @@ impl Campaigns {
                         || p.vitality.validate(p.hp as i16).is_err()
                         || !(-100..=100).contains(&p.initiative)
                         || p.xp.is_some_and(|xp| xp > MAX_THREAT_XP)
-                        || p.creature.as_ref().is_some_and(|name| {
-                            crate::creature_names::CREATURE_NAMES
-                                .binary_search(&name.as_str())
-                                .is_err()
-                        })
+                        || p.creature
+                            .as_ref()
+                            .is_some_and(|name| !crate::creature_names::contains(name))
                         || p.concentration
                             .as_ref()
                             .is_some_and(|name| !crate::text_ok(name, 100))

@@ -134,3 +134,22 @@ optimized engine file. From repo root, build the ordinary comparison with
 optimize that binary using the exact flags in `web/prepare-wasm.mjs` into a
 separate output file (do not copy it into the distribution). Run
 `node scripts/benchmark-wasm.mjs ordinary.optimized.wasm web/dist/generated/engine-*.wasm`.
+
+## v0.38 compact mechanical identities
+
+Before adding saved rolls, keep the v0.37 feature set and replace compact
+spell class slices with a const-generated internal 12-bit class mask, and
+creature name pointers with a single concatenated string and checked 16-bit
+byte ranges. The ordinary spell catalog still has the complete class lists;
+no serialized category/identity changed. Creature membership still uses
+binary search. The intermediate optimized engine was 894,683 B versus v0.37
+897,437 B (2,754 B saved). The new validated homebrew roll variant and shared
+dice expression validation bring the shipped v0.38 engine to 899,586 B.
+The exact Pages offline payload is 1,298,024 B (10 files). All gates remain
+unchanged. An exhaustive compact engine test checks 4,044 spell/class
+eligibility pairs and 330 creature bookmark identities against canonical
+native reference data.
+
+Serial warmed benchmark using the same fixture, Omarchy ARM64 / Node 26:
+50,000 rolls median 77.40 ms and 1,000 campaign edits median 262.28 ms. Both
+response digests match the v0.37 compact and ordinary benchmarks.

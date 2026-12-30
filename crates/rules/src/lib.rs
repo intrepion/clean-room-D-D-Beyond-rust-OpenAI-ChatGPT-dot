@@ -573,6 +573,21 @@ pub struct Roll {
     pub dice: Vec<u32>,
     pub total: i64,
 }
+pub(crate) fn dice_samples(
+    sides: u32,
+    count: u8,
+    bonus: i16,
+    mode: &RollMode,
+) -> Result<usize, Error> {
+    if !DIE_SIDES.contains(&sides) || !(1..=20).contains(&count) || !(-100..=100).contains(&bonus) {
+        return Err(Error::Invalid("Invalid dice expression"));
+    }
+    Ok(match mode {
+        RollMode::Normal => usize::from(count),
+        _ if sides == 20 && count == 1 => 2,
+        _ => return Err(Error::Invalid("Advantage/disadvantage requires one d20")),
+    })
+}
 pub fn roll(
     sides: u32,
     count: u8,
@@ -580,14 +595,7 @@ pub fn roll(
     mode: RollMode,
     entropy: &[u32],
 ) -> Result<Roll, Error> {
-    if !DIE_SIDES.contains(&sides) || !(1..=20).contains(&count) || !(-100..=100).contains(&bonus) {
-        return Err(Error::Invalid("Invalid dice expression"));
-    }
-    let needed = match mode {
-        RollMode::Normal => usize::from(count),
-        _ if sides == 20 && count == 1 => 2,
-        _ => return Err(Error::Invalid("Advantage/disadvantage requires one d20")),
-    };
+    let needed = dice_samples(sides, count, bonus, &mode)?;
     if entropy.len() != needed {
         return Err(Error::Invalid("Wrong number of entropy samples"));
     }

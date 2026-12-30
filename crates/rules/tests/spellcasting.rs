@@ -74,6 +74,22 @@ fn srd_index_and_all_class_slot_profiles() {
         assert!(names.insert(s.name));
         assert!(s.level <= 9);
         assert!(!s.classes.is_empty());
+        for class in [
+            Class::Barbarian,
+            Class::Bard,
+            Class::Cleric,
+            Class::Druid,
+            Class::Fighter,
+            Class::Monk,
+            Class::Paladin,
+            Class::Ranger,
+            Class::Rogue,
+            Class::Sorcerer,
+            Class::Warlock,
+            Class::Wizard,
+        ] {
+            assert_eq!(s.supports_class(class), s.classes.contains(&class));
+        }
     }
     for (class, count) in classes.into_iter().zip(expected) {
         assert_eq!(

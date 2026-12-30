@@ -155,6 +155,14 @@ pub enum HomebrewData {
         initiative: i16,
     },
     Rule,
+    /// A checked dice expression, optionally mapping a single die to one outcome per line.
+    Roll {
+        sides: u32,
+        count: u8,
+        bonus: i16,
+        mode: crate::RollMode,
+        table: bool,
+    },
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -197,6 +205,30 @@ impl HomebrewEntry {
             {
                 Err(Error::Invalid("Invalid homebrew creature"))
             }
+            HomebrewData::Roll {
+                sides,
+                count,
+                bonus,
+                mode,
+                table,
+            } => {
+                crate::dice_samples(*sides, *count, *bonus, mode)?;
+                if *table
+                    && (*count != 1
+                        || *bonus != 0
+                        || *mode != crate::RollMode::Normal
+                        || self.description.lines().count() != *sides as usize
+                        || self
+                            .description
+                            .lines()
+                            .any(|line| !crate::text_ok(line, 100)))
+                {
+                    return Err(Error::Invalid(
+                        "A random table needs one nonblank outcome per face of one unmodified normal die",
+                    ));
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -223,9 +255,7 @@ impl Library {
     pub fn contains(&self, key: &ReferenceKey) -> bool {
         match key {
             ReferenceKey::Spell { name } => SPELLS.iter().any(|s| s.name == name),
-            ReferenceKey::Creature { name } => crate::creature_names::CREATURE_NAMES
-                .binary_search(&name.as_str())
-                .is_ok(),
+            ReferenceKey::Creature { name } => crate::creature_names::contains(name),
             ReferenceKey::Weapon { index } => *index < WEAPONS.len(),
             ReferenceKey::Rule { key } => RULES.iter().any(|r| r.key == key),
             ReferenceKey::Homebrew { id } => self.homebrew.iter().any(|e| e.id == *id),

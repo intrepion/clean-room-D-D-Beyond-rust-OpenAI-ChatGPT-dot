@@ -103,6 +103,47 @@ dest.parent.mkdir(parents=True, exist_ok=True)
 dest.write_text(json.dumps(sorted(rows, key=lambda r: r['name'].casefold()), ensure_ascii=False, separators=(',', ':'))+'\n')
 names = sorted(r['name'] for r in rows)
 rust = root/'crates/rules/src/creature_names.rs'
-rust.write_text("//! Generated canonical names from the attributed SRD index.\n" +
-                "pub const CREATURE_NAMES: &[&str] = &[\n" +
-                "".join("    " + json.dumps(name, ensure_ascii=False) + ",\n" for name in names) + "];\n")
+rust.write_text("""//! Generated canonical names from the attributed SRD index.
+const fn ranges<const N: usize>(names: &[&str; N]) -> [(u16, u16); N] {
+    let mut result = [(0, 0); N];
+    let mut offset = 0usize;
+    let mut i = 0;
+    while i < N {
+        let end = offset + names[i].len();
+        assert!(end <= u16::MAX as usize);
+        result[i] = (offset as u16, end as u16);
+        offset = end;
+        i += 1;
+    }
+    result
+}
+macro_rules! names {
+    ($($name:literal),+ $(,)?) => {
+        const TEXT: &str = concat!($($name),+);
+        const RANGES: &[(u16, u16)] = &ranges(&[$($name),+]);
+    };
+}
+names!(
+""" + "".join("    " + json.dumps(name, ensure_ascii=False) + ",\n" for name in names) + """);
+pub(crate) fn contains(name: &str) -> bool {
+    RANGES
+        .binary_search_by(|&(start, end)| TEXT[usize::from(start)..usize::from(end)].cmp(name))
+        .is_ok()
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn indexed_names_round_trip() {
+        assert_eq!(ranges(std::hint::black_box(&["é", "abc", ""])), [(0,2),(2,5),(5,5)]);
+        assert_eq!(RANGES.len(), 330);
+        for &(start, end) in RANGES {
+            assert!(contains(&TEXT[usize::from(start)..usize::from(end)]));
+        }
+        for missing in ["", "Abolep", "aboleth", "Aboleth ", "ZZZZ"] {
+            assert!(!contains(missing));
+        }
+    }
+}
+""")
+subprocess.run(['rustfmt','--edition','2024',str(rust)],check=True)

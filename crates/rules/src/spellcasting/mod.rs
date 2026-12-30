@@ -14,7 +14,29 @@ pub struct SpellDef {
     pub ritual: bool,
     #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub material: bool,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
     pub classes: &'static [Class],
+    #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+    classes_mask: u16,
+}
+// This bitset is internal to one compiled version, never serialized.
+const fn class_mask(classes: &[Class]) -> u16 {
+    let mut mask = 0;
+    let mut i = 0;
+    while i < classes.len() {
+        mask |= 1u16 << classes[i] as u8;
+        i += 1;
+    }
+    mask
+}
+impl SpellDef {
+    pub fn supports_class(&self, class: Class) -> bool {
+        #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+        let mask = class_mask(self.classes);
+        #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+        let mask = self.classes_mask;
+        mask & (1u16 << class as u8) != 0
+    }
 }
 pub const FULL_SLOTS: [[u8; 9]; 20] = [
     [2, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -153,7 +175,7 @@ fn quotas(class: Class, level: u8) -> (u8, u8) {
 }
 fn eligible(c: &Character, spell: &SpellDef) -> bool {
     casting(c).is_some_and(|profile| {
-        spell.classes.contains(&c.class) && spell.level <= highest_slot(profile)
+        spell.supports_class(c.class) && spell.level <= highest_slot(profile)
     })
 }
 fn counts(c: &Character) -> (u8, u8) {

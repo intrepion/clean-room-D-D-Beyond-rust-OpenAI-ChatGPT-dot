@@ -26,3 +26,27 @@ for(const [action,field] of [['subclass_catalog','subclasses'],['rule_catalog','
 }
 assert.deepEqual(execute({action:'roll',sides:20,count:1,bonus:2,mode:'normal',entropy:[19]}),{kind:'roll',roll:{dice:[20],total:22}});
 console.log('All four compressed catalogs exactly match the native Rust API; compact WASM uses bundled data.');
+// Exhaustive mechanical eligibility parity for compact class masks (the
+// native catalog is the independent source). Level 20 exposes all base slots.
+let checked=0;
+for(const cls of ['barbarian','bard','cleric','druid','fighter','monk','paladin','ranger','rogue','sorcerer','warlock','wizard']){
+ const initial=execute({action:'create',name:'Catalog verifier',class:cls,ancestry:'Human',background:'Sage',scores:[14,14,14,14,14,14]});
+ assert.equal(initial.kind,'sheet');
+ const raised=execute({action:'progression',character:initial.sheet.character,progression:{level:20,experience:355000}});
+ assert.equal(raised.kind,'sheet');
+ const {character,derived}=raised.sheet;
+ for(const spell of catalog.spells){
+  const result=execute({action:'spellbook',character,change:{operation:'add',name:spell.name}});
+  const expected=!!derived.spellcasting&&spell.classes.includes(cls)&&spell.level<=derived.spellcasting.highest_slot;
+  assert.equal(result.kind==='sheet',expected,cls+' · '+spell.name);
+  checked++;
+ }
+}
+const creatures=JSON.parse(await readFile('reference/srd-creatures.json','utf8'));
+for(const {name} of creatures){
+ const result=execute({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'library',change:{operation:'bookmark',key:{kind:'creature',name},enabled:true}}});
+ assert.equal(result.kind,'collection',name);
+}
+const absent=execute({action:'collection',collection:{version:1,next_id:1,active:null,characters:[]},change:{operation:'library',change:{operation:'bookmark',key:{kind:'creature',name:'Aboleth '},enabled:true}}});
+assert.equal(absent.kind,'error');
+console.log(checked+' spell/class eligibility checks and '+creatures.length+' compact creature identities passed.');

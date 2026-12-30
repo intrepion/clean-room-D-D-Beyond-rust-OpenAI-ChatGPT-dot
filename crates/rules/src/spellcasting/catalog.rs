@@ -8,7 +8,10 @@ macro_rules! spell {
             level: $level,
             concentration: $concentration,
             ritual: $ritual,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             classes: $classes,
+            #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+            classes_mask: super::class_mask($classes),
             #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             school: $school,
             #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]

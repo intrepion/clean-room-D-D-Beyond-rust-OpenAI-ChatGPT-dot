@@ -15,7 +15,11 @@ assert len(entries)==337
 lines=['//! Generated SRD 5.2.1 spell index. CC BY 4.0; see NOTICE.md.','use super::SpellDef;','use crate::Class;', '''macro_rules! spell {
     (name: $name:literal, level: $level:literal, school: $school:literal, concentration: $concentration:literal, ritual: $ritual:literal, material: $material:literal, classes: $classes:expr $(,)?) => {
         SpellDef {
-            name: $name, level: $level, concentration: $concentration, ritual: $ritual, classes: $classes,
+            name: $name, level: $level, concentration: $concentration, ritual: $ritual,
+            #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
+            classes: $classes,
+            #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
+            classes_mask: super::class_mask($classes),
             #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]
             school: $school,
             #[cfg(not(all(target_arch = "wasm32", feature = "web-catalog-assets")))]

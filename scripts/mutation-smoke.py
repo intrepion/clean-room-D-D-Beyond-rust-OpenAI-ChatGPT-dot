@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("library.rs","random table requires one outcome per face","self.description.lines().count() != *sides as usize","false"),
+ ("library.rs","random table forbids modifiers","|| *bonus != 0","|| false"),
+ ("spellcasting/mod.rs","compact class membership uses the chosen class","mask & (1u16 << class as u8) != 0","mask & (1u16 << Class::Wizard as u8) != 0"),
  ("exploration.rs","travel day distances use the printed table","[18, 24, 30]","[16, 24, 32]"),
  ("exploration.rs","travel rejects faster pace than terrain cap","if j.pace > cap","if false"),
  ("exploration.rs","extended travel starts at DC 11","(11..=j.amount + 2).collect()","(10..=j.amount + 2).collect()"),
@@ -75,7 +78,7 @@ mutations=[
  ("campaign.rs","session capacity","c.sessions.len() > 24","c.sessions.len() > 25"),
  ("campaign.rs","session chronology","(&s.date, s.id)","(&s.date, u32::MAX-s.id)"),
  ("campaign.rs","leap-year validation","y.is_multiple_of(400)","!y.is_multiple_of(400)"),
- ("library.rs","creature bookmark identity","CREATURE_NAMES\n                .binary_search(&name.as_str())\n                .is_ok()","CREATURE_NAMES\n                .binary_search(&name.as_str())\n                .is_err()"),
+ ("library.rs","creature bookmark identity","crate::creature_names::contains(name)","!crate::creature_names::contains(name)"),
  ("campaign.rs","initiative order","std::cmp::Reverse(p.initiative)","std::cmp::Reverse(-p.initiative)"),
  ("campaign.rs","round advancement","self.round.saturating_add(1)","self.round.saturating_add(0)"),
  ("campaign.rs","active participant removal","if e.turn == Some(id)","if e.turn != Some(id)"),

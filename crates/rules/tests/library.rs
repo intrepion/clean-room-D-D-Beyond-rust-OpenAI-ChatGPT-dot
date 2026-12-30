@@ -286,3 +286,74 @@ fn creature_bookmarks_are_canonical_and_portable() {
     restored.validate().unwrap();
     assert_eq!(restored, collection);
 }
+
+#[test]
+fn saved_dice_and_tables_are_validated_and_backed_up() {
+    use wayfarer_rules::RollMode;
+    let mut l = Library::default();
+    let data = HomebrewData::Roll {
+        sides: 20,
+        count: 1,
+        bonus: -2,
+        mode: RollMode::Advantage,
+        table: false,
+    };
+    add(&mut l, data.clone());
+    let saved = l.clone();
+    let table = |sides, count, bonus, mode, description: &str| Change::Add {
+        name: "Random encounter".into(),
+        description: description.into(),
+        data: HomebrewData::Roll {
+            sides,
+            count,
+            bonus,
+            mode,
+            table: true,
+        },
+    };
+    for change in [
+        table(4, 2, 0, RollMode::Normal, "A\nB\nC\nD"),
+        table(4, 1, 1, RollMode::Normal, "A\nB\nC\nD"),
+        table(20, 1, 0, RollMode::Advantage, "A\nB\nC\nD"),
+        table(4, 1, 0, RollMode::Normal, "A\nB\nC"),
+        table(4, 1, 0, RollMode::Normal, "A\n \nC\nD"),
+        table(3, 1, 0, RollMode::Normal, "A\nB\nC"),
+    ] {
+        assert!(l.apply(change).is_err());
+        assert_eq!(l, saved);
+    }
+    l.apply(table(4, 1, 0, RollMode::Normal, "A\r\nB\nC\nD\n"))
+        .unwrap();
+    assert_eq!(l.homebrew[1].description.lines().nth(3), Some("D"));
+    l.apply(Change::Bookmark {
+        key: ReferenceKey::Homebrew { id: 2 },
+        enabled: true,
+    })
+    .unwrap();
+    let c = Collection {
+        library: l.clone(),
+        ..Collection::default()
+    };
+    let bytes = serde_json::to_vec(&c).unwrap();
+    let decoded: Collection = serde_json::from_slice(&bytes).unwrap();
+    assert!(decoded.validate().is_ok());
+    assert_eq!(decoded.library, l);
+    let mut bad: Value = serde_json::from_slice(&bytes).unwrap();
+    bad["library"]["homebrew"][0]["data"]["count"] = serde_json::json!(2);
+    assert!(
+        serde_json::from_value::<Collection>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    let mut bad = l.clone();
+    bad.homebrew[1].data = HomebrewData::Roll {
+        sides: 4,
+        count: 1,
+        bonus: 0,
+        mode: RollMode::Normal,
+        table: true,
+    };
+    bad.homebrew[1].description = format!("{}\nB\nC\nD", "x".repeat(101));
+    assert!(bad.validate().is_err());
+}

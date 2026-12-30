@@ -915,3 +915,26 @@ test('content-addressed compact catalog is cached and all four reference familie
   await page.locator('#weapon').selectOption({label:'Longsword'});await page.getByRole('button',{name:'Add attack'}).click();await expect(page.locator('#attack-list')).toContainText('Longsword');
  }finally{await context.setOffline(false)}
 });
+
+test('saved dice presets and tables validate, roll deterministically, and log actual outcomes without changing sheets',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Road');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#session-date').fill('2026-12-29');await page.locator('#session-title').fill('Road camp');await page.getByRole('button',{name:'Add session'}).click();
+ await page.locator('#saved-roll-panel summary').click();
+ await page.locator('#sides').selectOption('20');await page.locator('#count').fill('1');await page.locator('#bonus').fill('3');await page.locator('#mode').selectOption('advantage');
+ await page.getByRole('button',{name:'New saved roll or table'}).click();await page.locator('#homebrew-name').fill('Scout check');await page.getByRole('button',{name:'Save homebrew'}).click();
+ await expect(page.locator('#saved-roll-description')).toContainText('1d20+3 · advantage');
+ await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(2);if(a.length===2)a[1]=18;return a}});
+ await page.getByRole('button',{name:'Roll saved entry'}).click();await expect(page.locator('#saved-roll-result')).toContainText('Dice: 3, 19 · Total: 22');
+ await page.locator('#saved-roll-time').fill('Day 2, dawn');await page.getByRole('button',{name:'Record last saved roll'}).click();await expect(page.locator('#timeline-list')).toContainText('Scout check');await expect(page.locator('#timeline-list')).toContainText('Total: 22');await expect(page.getByRole('button',{name:'Record last saved roll'})).toBeDisabled();
+ await page.getByRole('button',{name:'New saved roll or table'}).click();await page.locator('#homebrew-name').fill('Road encounters');await page.locator('#homebrew-table').check();await page.locator('#homebrew-roll-sides').selectOption('4');
+ await page.locator('#homebrew-description').fill('A\nB\nC');await page.getByRole('button',{name:'Save homebrew'}).click();await expect(page.locator('#status')).toContainText('one nonblank outcome');
+ await page.locator('#homebrew-description').fill('A traveler\nAn abandoned cart\n<b>Quiet night</b>\nA distant bell');await page.getByRole('button',{name:'Save homebrew'}).click();await expect(page.locator('#saved-roll-description')).toContainText('d4 table · 4 equally likely outcomes');
+ const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters[0].character);
+ await page.getByRole('button',{name:'Roll saved entry'}).click();await expect(page.locator('#saved-roll-result')).toContainText('Dice: 3 · Total: 3 · Outcome: <b>Quiet night</b>');await expect(page.locator('#saved-roll-result b')).toHaveCount(0);
+ await page.locator('#saved-roll-time').fill('Day 2, night');await page.getByRole('button',{name:'Record last saved roll'}).click();await expect(page.locator('#timeline-list')).toContainText('Outcome: <b>Quiet night</b>');await expect(page.locator('#timeline-list b')).toHaveCount(0);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).characters[0].character)).toEqual(before);
+ await page.getByRole('button',{name:'Edit saved entry'}).click();await page.locator('#homebrew-description').fill('A traveler\nAn abandoned cart\nChanged row\nA distant bell');await page.getByRole('button',{name:'Update homebrew'}).click();await expect(page.locator('#timeline-list')).toContainText('Outcome: <b>Quiet night</b>');
+ const backup=await page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));expect(backup.library.homebrew.filter(h=>h.data.kind==='roll')).toHaveLength(2);
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.locator('#saved-roll-panel summary').click();await page.locator('#saved-roll-select').selectOption({label:'Road encounters'});await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(2);return a}});await page.getByRole('button',{name:'Roll saved entry'}).click();await expect(page.locator('#saved-roll-result')).toContainText('Changed row');await expect(page.locator('#timeline-list')).toContainText('Quiet night');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();}finally{await context.setOffline(false)}
+});
