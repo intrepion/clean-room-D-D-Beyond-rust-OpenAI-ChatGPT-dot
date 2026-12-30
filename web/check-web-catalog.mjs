@@ -116,6 +116,12 @@ changeTagged({operation:'campaign',change:{operation:'add_party_member',campaign
 for(const data of [{kind:'spell',level:1,school:'Evocation',ritual:false,concentration:false},{kind:'item',weight_quarters:4,cost_cp:1},{kind:'creature',ac:12,hp:3,initiative:0},{kind:'feat',category:'general',prerequisite:'Level 4+',repeatable:false},{kind:'rule'},{kind:'roll',sides:20,count:1,bonus:0,mode:'normal',table:false}]){
  changeTagged({operation:'library',change:{operation:'add',name:'Example '+data.kind,description:'Original example',data}});
 }
+const typedDetails={size:'Medium',creature_type:'Construct',speed:30,abilities:[12,14,13,10,11,9],legendary_uses:3,lair_legendary_uses:4,actions:[{name:'Ward',effect:'Original trait.',kind:'trait',uses_per_day:2,attack_bonus:null,save:null,damage:null},{name:'Spore',effect:'Original action.',recharge_min:5,attack_bonus:null,save:null,damage:null},{name:'Regrow',effect:'Original legendary action.',kind:'legendary_action',attack_bonus:null,save:null,damage:null}]};
+changeTagged({operation:'library',change:{operation:'add',name:'Typed guardian',description:'Original typed example',data:{kind:'creature',ac:14,hp:20,initiative:1,details:typedDetails}}});
+changeTagged({operation:'campaign',change:{operation:'add_encounter',campaign:cid,name:'Typed encounter'}});
+const encounterId=tagged.campaigns.campaigns[0].encounters[0].id;
+changeTagged({operation:'campaign',change:{operation:'add_participant',campaign:cid,encounter:encounterId,name:'Guardian',ac:14,max_hp:20,hp:20,initiative:1,source:'Homebrew snapshot',homebrew_snapshot:{name:'Typed guardian',description:'Original typed example',details:typedDetails}}});
+assert.deepEqual(tagged.campaigns.campaigns[0].encounters[0].participants[0].homebrew_snapshot.details,typedDetails);
 for(const key of [{kind:'spell',name:'Fire Bolt'},{kind:'creature',name:'Aboleth'},{kind:'weapon',index:0},{kind:'rule',key:'ability-check'},{kind:'homebrew',id:tagged.library.homebrew[0].id}]){
  changeTagged({operation:'library',change:{operation:'bookmark',key,enabled:true}});
 }

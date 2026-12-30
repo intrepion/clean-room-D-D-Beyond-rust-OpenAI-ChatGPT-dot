@@ -81,6 +81,11 @@ mutations=[
 
  ("library.rs","bundle entries receive fresh identities","entry.id = next.allocate_id()?;","let _ = next.allocate_id()?;"),
  ("library.rs","bundle bookmarks remap to copies","if bundle.bookmarked.contains(&old)","if false"),
+ ("library.rs","monster metadata recharge range","!(2..=6).contains(&n)","!(1..=7).contains(&n)"),
+ ("library.rs","monster metadata daily range","!(1..=99).contains(&n)","!(0..=100).contains(&n)"),
+ ("library.rs","monster metadata usage is exclusive","(action.recharge_min.is_some() && action.uses_per_day.is_some())","false"),
+ ("library.rs","monster metadata legendary pool requires action","Some(n)\n                if has_legendary","Some(n)\n                if true"),
+ ("library.rs","monster metadata lair pool lower bound","(n..=20).contains(&m)","(1..=20).contains(&m)"),
  ("library.rs","creature actions reject duplicate names","!names.insert(action.name.to_lowercase())","!names.insert(action.name.clone())"),
  ("library.rs","random table requires one outcome per face","self.description.lines().count() != *sides as usize","false"),
  ("library.rs","random table forbids modifiers","|| *bonus != 0","|| false"),

@@ -99,6 +99,10 @@ pub struct CreatureDetails {
     pub speed: u16,
     pub abilities: [u8; 6],
     pub actions: Vec<CreatureAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legendary_uses: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lair_legendary_uses: Option<u8>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,6 +112,27 @@ pub struct CreatureAction {
     pub attack_bonus: Option<i16>,
     pub save: Option<SavePrompt>,
     pub damage: Option<DamagePrompt>,
+    #[serde(default, skip_serializing_if = "CreatureActionKind::is_action")]
+    pub kind: CreatureActionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recharge_min: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses_per_day: Option<u8>,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CreatureActionKind {
+    #[default]
+    Action,
+    Trait,
+    BonusAction,
+    Reaction,
+    LegendaryAction,
+}
+impl CreatureActionKind {
+    fn is_action(&self) -> bool {
+        *self == Self::Action
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -132,6 +157,20 @@ impl CreatureDetails {
         {
             return Err(invalid!("Invalid structured creature details"));
         }
+        let has_legendary = self
+            .actions
+            .iter()
+            .any(|a| a.kind == CreatureActionKind::LegendaryAction);
+        match self.legendary_uses {
+            Some(n)
+                if has_legendary
+                    && (1..=20).contains(&n)
+                    && self
+                        .lair_legendary_uses
+                        .is_none_or(|m| (n..=20).contains(&m)) => {}
+            None if !has_legendary && self.lair_legendary_uses.is_none() => {}
+            _ => return Err(invalid!("Invalid legendary action pool")),
+        }
         let mut names = std::collections::BTreeSet::new();
         for action in &self.actions {
             if !crate::text_ok(&action.name, 80)
@@ -146,6 +185,12 @@ impl CreatureDetails {
                     .is_some_and(|s| s.ability > 5 || !(1..=40).contains(&s.dc))
             {
                 return Err(invalid!("Invalid or duplicate creature action"));
+            }
+            if action.recharge_min.is_some_and(|n| !(2..=6).contains(&n))
+                || action.uses_per_day.is_some_and(|n| !(1..=99).contains(&n))
+                || (action.recharge_min.is_some() && action.uses_per_day.is_some())
+            {
+                return Err(invalid!("Invalid creature action usage limit"));
             }
             if let Some(d) = &action.damage {
                 crate::dice_samples(d.sides, d.count, d.bonus, &crate::RollMode::Normal)?;

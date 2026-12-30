@@ -614,3 +614,83 @@ fn author_details_and_portable_bundle_are_atomic() {
     let parsed: HomebrewData = serde_json::from_value(old_data.clone()).unwrap();
     assert_eq!(serde_json::to_value(parsed).unwrap(), old_data);
 }
+
+#[test]
+fn authored_monster_timing_and_usage_metadata_are_bounded_and_portable() {
+    use serde_json::json;
+    let action = |name, kind| json!({"name":name,"effect":"GM adjudicates.","kind":kind,"attack_bonus":null,"save":null,"damage":null});
+    let mut details = json!({"size":"Medium","creature_type":"Construct","speed":30,"abilities":[14,13,12,10,10,8],
+       "legendary_uses":3,"lair_legendary_uses":4,
+       "actions":[action("Bite","action"),action("Shield","trait"),action("Dash","bonus_action"),action("Counter","reaction"),action("Roar","legendary_action")]});
+    details["actions"][1]["uses_per_day"] = json!(3);
+    details["actions"][2]["recharge_min"] = json!(5);
+    let data = json!({"kind":"creature","ac":14,"hp":35,"initiative":2,"details":details});
+    let change = |data: Value| {
+        serde_json::from_value::<Change>(json!({"operation":"add","name":"Clockwork Guardian","description":"Original.","data":data})).unwrap()
+    };
+    let mut l = Library::default();
+    l.apply(change(data.clone())).unwrap();
+    let stored = serde_json::to_value(&l.homebrew[0]).unwrap();
+    // Default action is omitted (legacy serialized data stays unchanged).
+    assert!(
+        stored["data"]["details"]["actions"][0]
+            .get("kind")
+            .is_none()
+    );
+    assert_eq!(stored["data"]["details"]["actions"][1]["kind"], "trait");
+    assert_eq!(stored["data"]["details"]["actions"][2]["recharge_min"], 5);
+    assert_eq!(stored["data"]["details"]["actions"][3]["kind"], "reaction");
+    assert_eq!(
+        stored["data"]["details"]["actions"][4]["kind"],
+        "legendary_action"
+    );
+    assert_eq!(stored["data"]["details"]["actions"][1]["uses_per_day"], 3);
+    assert_eq!(stored["data"]["details"]["legendary_uses"], 3);
+    assert_eq!(stored["data"]["details"]["lair_legendary_uses"], 4);
+    let bundle = l.export_homebrew().unwrap();
+    let mut other = Library::default();
+    other.apply(Change::Import { bundle }).unwrap();
+    assert_eq!(other.homebrew[0].data, l.homebrew[0].data);
+    let old = other.clone();
+    for (key, value) in [
+        ("legendary_uses", json!(null)),
+        ("legendary_uses", json!(0)),
+        ("legendary_uses", json!(21)),
+        ("lair_legendary_uses", json!(2)),
+        ("lair_legendary_uses", json!(21)),
+    ] {
+        let mut d = data.clone();
+        d["details"][key] = value;
+        assert!(other.apply(change(d)).is_err());
+        assert_eq!(other, old);
+    }
+    let mut d = data.clone();
+    d["details"]["actions"][4]["kind"] = json!("action");
+    assert!(other.apply(change(d)).is_err());
+    for (idx, key, value) in [
+        (2, "recharge_min", json!(1)),
+        (2, "recharge_min", json!(7)),
+        (1, "uses_per_day", json!(0)),
+        (1, "uses_per_day", json!(100)),
+        (1, "recharge_min", json!(6)),
+    ] {
+        let mut d = data.clone();
+        d["details"]["actions"][idx][key] = value;
+        assert!(other.apply(change(d)).is_err());
+        assert_eq!(other, old);
+    }
+    let mut d = data.clone();
+    d["details"]["lair_legendary_uses"] = Value::Null;
+    other.apply(change(d)).unwrap();
+    let mut d = data.clone();
+    d["details"]["actions"][4]["kind"] = json!("action");
+    d["details"]["legendary_uses"] = Value::Null;
+    d["details"]["lair_legendary_uses"] = Value::Null;
+    other.apply(change(d.clone())).unwrap();
+    let mut invalid = d;
+    invalid["details"]["lair_legendary_uses"] = json!(2);
+    assert!(other.apply(change(invalid)).is_err());
+    let mut bad = data;
+    bad["details"]["actions"][0]["kind"] = json!("unknown");
+    assert!(serde_json::from_value::<HomebrewData>(bad).is_err());
+}

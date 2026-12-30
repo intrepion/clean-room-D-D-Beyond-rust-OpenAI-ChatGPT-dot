@@ -1715,3 +1715,29 @@ test('encounter what-if comparisons and copied original homebrew stat references
  await page.getByText('Copy or reset this encounter',{exact:true}).click();await page.locator('#enc-copy-name').fill('Gate copy');await page.getByRole('button',{name:'Duplicate encounter'}).click();await expect(panel).toHaveCount(1);await panel.locator('summary').click();await expect(panel).toContainText('Target is marked.');
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await expect(panel).toHaveCount(1);await panel.locator('summary').click();await expect(panel).toContainText('Secret gate <b>clue</b>.');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('authored monster action categories and recovery metadata persist in library and private snapshot',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.getByText('Create or edit a homebrew record').click();
+ await page.locator('#homebrew-kind').selectOption('creature');await page.locator('#homebrew-name').fill('Moss Guardian');await page.locator('#homebrew-description').fill('Original guardian.');
+ await page.locator('#homebrew-creature-detailed').check();
+ const rows=page.locator('#homebrew-actions .encounter-row'),save=page.getByRole('button',{name:'Save homebrew'});
+ async function action(name,kind,daily='',recharge=''){
+   await page.getByRole('button',{name:'Add creature action'}).click();const row=rows.last();
+   await row.getByLabel('Action type',{exact:true}).selectOption(kind);await row.getByLabel('Action name',{exact:true}).fill(name);await row.getByLabel('Action effect',{exact:true}).fill('Manual '+name+'.');
+   if(daily)await row.getByLabel('Uses per day (optional)',{exact:true}).fill(daily);
+   if(recharge)await row.getByLabel('Recharge minimum (optional)',{exact:true}).fill(recharge);
+ }
+ await action('Root Guard','trait','3');await action('Spore','action','','5');await action('Quick Step','bonus_action');await action('Shield','reaction');await action('Regrow','legendary_action');
+ await save.click();await expect(page.locator('#status')).toContainText('Invalid legendary action pool');
+ await page.locator('#homebrew-legendary-uses').fill('3');await page.locator('#homebrew-lair-uses').fill('2');await save.click();await expect(page.locator('#status')).toContainText('Invalid legendary action pool');
+ await page.locator('#homebrew-lair-uses').fill('4');await rows.first().getByLabel('Recharge minimum (optional)',{exact:true}).fill('6');await save.click();await expect(page.locator('#status')).toContainText('Invalid creature action usage limit');await rows.first().getByLabel('Recharge minimum (optional)',{exact:true}).fill('');
+ await save.click();await expect(page.locator('#reference-title')).toHaveText('Moss Guardian');await expect(page.locator('#reference-body')).toContainText('Legendary action uses: 3 (4 in lair)');await expect(page.locator('#reference-body')).toContainText('Root Guard · Trait · 3/day');
+ await expect(page.locator('#reference-body')).toContainText('Spore · Recharge 5–6');await expect(page.locator('#reference-body')).toContainText('Quick Step · Bonus action');await expect(page.locator('#reference-body')).toContainText('Shield · Reaction');await expect(page.locator('#reference-body')).toContainText('Regrow · Legendary action');
+ await page.getByRole('button',{name:'Edit homebrew'}).click();await expect(rows.first().getByLabel('Action type',{exact:true})).toHaveValue('trait');await expect(rows.nth(1).getByLabel('Recharge minimum (optional)',{exact:true})).toHaveValue('5');await expect(page.locator('#homebrew-lair-uses')).toHaveValue('4');await page.getByRole('button',{name:'Update homebrew'}).click();
+ await page.locator('#campaign-name').fill('Forest');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Guard');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.locator('#encounter-homebrew').selectOption({label:'Moss Guardian'});await page.getByRole('button',{name:'Use homebrew stats'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ const snapshot=page.locator('.homebrew-creature-reference');await snapshot.locator('summary').click();await expect(snapshot).toContainText('Legendary action uses: 3 (4 in lair)');await expect(snapshot).toContainText('Spore · Recharge 5–6');
+ const downloading=page.waitForEvent('download');await page.locator('#homebrew-portability summary').click();await page.getByRole('button',{name:'Export homebrew library'}).click();const stream=await (await downloading).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const bundle=JSON.parse(Buffer.concat(chunks));expect(bundle.entries[0].data.details.actions[0].kind).toBe('trait');expect(bundle.entries[0].data.details.actions[1].kind).toBeUndefined();expect(bundle.entries[0].data.details.legendary_uses).toBe(3);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await snapshot.locator('summary').click();await expect(snapshot).toContainText('Root Guard · Trait · 3/day');await expect(snapshot).toContainText('Regrow · Legendary action');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
