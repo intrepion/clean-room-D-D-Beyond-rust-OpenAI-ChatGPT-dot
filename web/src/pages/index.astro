@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.16 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.17 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -70,6 +70,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <hr/><section aria-labelledby="quest-heading"><h3 id="quest-heading">Quests & objectives</h3><p class="helper">Track open quests, completion or failure, and rewards. Completing a quest is a DM decision; rewards are recorded here, not automatically granted.</p><div class="two"><label>Search quests<input id="quest-search" type="search"/></label><label>Quest filter<select id="quest-filter"><option value="">All statuses</option><option value="open">Open</option><option value="completed">Completed</option><option value="failed">Failed</option></select></label></div><div id="quest-list"></div><form id="quest-form"><div class="two"><label>Quest name<input id="quest-name" required maxlength="80"/></label><label>Quest status<select id="quest-status"><option value="open">Open</option><option value="completed">Completed</option><option value="failed">Failed</option></select></label></div><label>Quest notes<textarea id="quest-notes" maxlength="4096" rows="3"></textarea></label><label>Promised rewards<textarea id="quest-reward" maxlength="1024" rows="2"></textarea></label><button id="quest-save" type="submit">Add quest</button> <button id="quest-cancel" type="button" hidden>Cancel quest edit</button></form></section>
 <hr/><section aria-labelledby="session-heading"><h3 id="session-heading">Session journal</h3><p class="helper">Keep private dated notes for this campaign. Up to 24 entries, 1,200 UTF-8 bytes per entry. Export your ledger to back them up.</p>
 <div id="session-list"></div><form id="session-form"><div class="two"><label>Session date<input id="session-date" type="date" required min="0001-01-01" max="9999-12-31"/></label><label>Session title<input id="session-title" required maxlength="80"/></label></div><label>Session recap<textarea id="session-recap" maxlength="1200" rows="4"></textarea></label><button id="session-save" type="submit">Add session</button> <button id="session-cancel" type="button" hidden>Cancel edit</button></form></section>
+<hr/><section aria-labelledby="timeline-heading"><h3 id="timeline-heading">Session timeline</h3><p class="helper">Record events in play order, with your world's date or time and optional quest/encounter links. Sessions appear by real-world date.</p><div id="timeline-list"></div><form id="timeline-form"><div class="two"><label>Timeline session<select id="timeline-session" required></select></label><label>Event title<input id="timeline-title" maxlength="80" required/></label><label>In-world date / time<input id="timeline-time" maxlength="80" placeholder="Day 12, dusk" required/></label><label>Linked quest<select id="timeline-quest"></select></label><label>Linked encounter<select id="timeline-encounter"></select></label></div><label>Event notes<textarea id="timeline-notes" maxlength="2048" rows="3"></textarea></label><button id="timeline-save" type="submit">Add event</button> <button id="timeline-cancel" type="button" hidden>Cancel event edit</button></form></section>
 <hr/><div class="two"><label>Encounter<select id="encounter-select"></select></label><form id="encounter-add-form"><label>New encounter name<input id="encounter-name" required maxlength="80"/></label><button type="submit">Create encounter</button></form></div>
 <div id="encounter-body" hidden><div class="roster-row"><p id="encounter-round" role="status">Round 1 · not started</p><button id="encounter-start">Start / reset initiative</button><button id="encounter-next">Next turn</button><button id="encounter-delete">Delete encounter</button></div><div id="encounter-roster"></div>
 <details open><summary>Add participants</summary><p class="helper">Use a licensed SRD creature, a saved adventurer, a homebrew creature or custom stats. Starting initiative is a manually entered total, or roll a d20 plus the source modifier.</p>
@@ -105,7 +106,9 @@ type Library={version:number,next_id:number,bookmarks:RefKey[],homebrew:Homebrew
 type RefEntry={key:RefKey,title:string,meta:string,body:string};
 type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string};
 type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[]};
-type JournalSession={id:number,date:string,title:string,notes:string};
+type EventProfile={title:string,world_time:string,notes:string,quest:number|null,encounter:number|null};
+type TimelineEvent={id:number,profile:EventProfile};
+type JournalSession={id:number,date:string,title:string,notes:string,events?:TimelineEvent[]};
 type PartyMember={id:number,name:string,character_id:number|null};
 type PrepTask={id:number,title:string,done:boolean};
 type Preparation={agenda:string,brief:string,tasks:PrepTask[]};
@@ -191,7 +194,7 @@ function renderJournal(c:Campaign){
   const edit=document.createElement('button');edit.type='button';edit.textContent='Edit session';edit.setAttribute('aria-label','Edit session '+entry.title);
   edit.addEventListener('click',()=>{sessionEdit=entry.id;$('session-date').value=entry.date;$('session-title').value=entry.title;$('session-recap').value=entry.notes;$('session-save').textContent='Save session';$('session-cancel').hidden=false;$('session-title').focus()});
   const del=document.createElement('button');del.type='button';del.textContent='Delete session';del.setAttribute('aria-label','Delete session '+entry.title);
-  del.addEventListener('click',()=>{if(confirm('Delete this session entry?')&&campaignChange({operation:'delete_session',campaign:c.id,id:entry.id})&&sessionEdit===entry.id)clearSessionForm()});
+  del.addEventListener('click',()=>{if(confirm('Delete this session entry and its timeline events?')&&campaignChange({operation:'delete_session',campaign:c.id,id:entry.id})&&sessionEdit===entry.id)clearSessionForm()});
   actions.append(edit,del);row.append(title,recap,actions);list.append(row);
  }
 }
@@ -199,6 +202,38 @@ $('session-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId
  if(campaignChange(sessionEdit===null?{operation:'add_session',...fields}:{operation:'edit_session',id:sessionEdit,...fields}))clearSessionForm();
 });
 $('session-cancel').addEventListener('click',clearSessionForm);
+let timelineFor:number|null=null,eventEdit:number|null=null,eventSession:number|null=null;
+function clearTimelineForm(){eventEdit=null;eventSession=null;($('timeline-form') as unknown as HTMLFormElement).reset();$('timeline-session').disabled=false;$('timeline-save').textContent='Add event';$('timeline-cancel').hidden=true}
+function renderTimeline(c:Campaign){
+ if(timelineFor!==c.id){timelineFor=c.id;clearTimelineForm()}
+ const sessions=c.sessions??[],quests=c.quests??[],list=$('timeline-list');list.replaceChildren();
+ if(eventSession!==null&&!sessions.some(s=>s.id===eventSession))clearTimelineForm();
+ $('timeline-form').hidden=!sessions.length;
+ selectRows('timeline-session',sessions.map(s=>({id:String(s.id),name:s.date+' · '+s.title})),eventSession===null?null:String(eventSession));
+ $('timeline-session').disabled=eventEdit!==null||!sessions.length;
+ selectRows('timeline-quest',[{id:'',name:'No link'},...quests.map(q=>({id:String(q.id),name:q.profile.name}))]);
+ selectRows('timeline-encounter',[{id:'',name:'No link'},...c.encounters.map(e=>({id:String(e.id),name:e.name}))]);
+ for(const session of sessions){
+  const events=session.events??[];if(!events.length)continue;
+  const h=document.createElement('h4');h.textContent=session.date+' · '+session.title;list.append(h);
+  for(const ev of events){
+   const p=ev.profile,quest=quests.find(q=>q.id===p.quest),enc=c.encounters.find(e=>e.id===p.encounter);
+   const row=document.createElement('article');row.className='encounter-row';const title=document.createElement('strong');title.textContent=p.world_time+' · '+p.title;
+   const meta=document.createElement('span');meta.className='helper';meta.textContent=[quest?'Quest: '+quest.profile.name:'',enc?'Encounter: '+enc.name:''].filter(Boolean).join(' · ');
+   const notes=document.createElement('p');notes.textContent=p.notes;notes.style.whiteSpace='pre-wrap';notes.style.overflowWrap='anywhere';
+   const actions=document.createElement('div');actions.className='roster-row';
+   const btn=(label:string,fn:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',fn);return b};
+   actions.append(btn('Edit event '+p.title,()=>{eventEdit=ev.id;eventSession=session.id;$('timeline-session').value=String(session.id);$('timeline-session').disabled=true;$('timeline-title').value=p.title;$('timeline-time').value=p.world_time;$('timeline-notes').value=p.notes;$('timeline-quest').value=p.quest===null?'':String(p.quest);$('timeline-encounter').value=p.encounter===null?'':String(p.encounter);$('timeline-save').textContent='Save event';$('timeline-cancel').hidden=false;$('timeline-title').focus()}),
+    btn('Delete event '+p.title,()=>{if(confirm('Delete this timeline event?')&&campaignChange({operation:'delete_event',campaign:c.id,session:session.id,id:ev.id})&&eventEdit===ev.id)clearTimelineForm()}));
+   row.append(title,meta,notes,actions);list.append(row);
+  }
+ }
+ if(!list.children.length){const p=document.createElement('p');p.className='helper';p.textContent=sessions.length?'No events recorded yet.':'Create a dated session above to add timeline events.';list.append(p)}
+}
+$('timeline-form').addEventListener('submit',e=>{e.preventDefault();if(campaignId===null)return;const q=$('timeline-quest').value,enc=$('timeline-encounter').value;
+ if(campaignChange({operation:'set_event',campaign:campaignId,session:Number($('timeline-session').value),id:eventEdit,profile:{title:$('timeline-title').value,world_time:$('timeline-time').value,notes:$('timeline-notes').value,quest:q===''?null:Number(q),encounter:enc===''?null:Number(enc)}}))clearTimelineForm()
+});
+$('timeline-cancel').addEventListener('click',clearTimelineForm);
 function renderParty(c:Campaign){
  const members=c.party??[],list=$('party-list');list.replaceChildren();
  let linked=0,totalLevel=0;
@@ -319,8 +354,8 @@ $('quest-cancel').addEventListener('click',clearQuestForm);
 function renderCampaigns(){
  const campaigns=collection.campaigns.campaigns;if(!campaign())campaignId=campaigns[0]?.id??null;
  selectRows('campaign-select',campaigns.map(c=>({id:String(c.id),name:c.name})),String(campaignId));
- const c=campaign();$('campaign-body').hidden=!c;if(!c){notesFor=null;encounterId=null;journalCampaign=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;clearSessionForm();clearNpcForm();clearWorldForm();clearQuestForm();return;}
- renderJournal(c);renderParty(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);
+ const c=campaign();$('campaign-body').hidden=!c;if(!c){notesFor=null;encounterId=null;journalCampaign=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;clearSessionForm();clearNpcForm();clearWorldForm();clearQuestForm();clearTimelineForm();return;}
+ renderJournal(c);renderParty(c);renderPrep(c);renderWorld(c);renderNpcs(c);renderQuests(c);renderTimeline(c);
  if(notesFor!==c.id){$('campaign-edit-name').value=c.name;$('campaign-notes').value=c.notes;notesFor=c.id;}
  if(!encounter())encounterId=c.encounters[0]?.id??null;
  selectRows('encounter-select',c.encounters.map(e=>({id:String(e.id),name:e.name})),String(encounterId));
@@ -545,7 +580,7 @@ $('roster').addEventListener('change',()=>changeCollection({operation:'select',i
 $('duplicate').addEventListener('click',()=>{if(sheet&&collection.active!==null)changeCollection({operation:'duplicate',id:collection.active,name:Array.from(sheet.character.name).slice(0,73).join('')+' (copy)'})});
 $('delete').addEventListener('click',()=>{if(sheet&&collection.active!==null&&confirm('Delete '+sheet.character.name+' from this device? Export a backup first if needed.'))changeCollection({operation:'delete',id:collection.active})});
 $('export-collection').addEventListener('click',()=>{downloadText('wayfarer-collection.json',JSON.stringify(collection));});
-$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;campaignId=null;encounterId=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
+$('import-collection').addEventListener('change',async()=>{const file=$('import-collection').files?.[0];if(!file)return;try{if(file.size>4*1024*1024)throw new Error('Document too large');const view=collectionRequest({operation:'inspect'},JSON.parse(await file.text()));if(confirm('Replace your whole collection with this backup? '+view.collection.characters.length+' characters, '+view.collection.campaigns.campaigns.length+' campaigns.')){notesFor=null;prepFor=null;npcFor=null;worldFor=null;questFor=null;timelineFor=null;campaignId=null;encounterId=null;store(view,true,true)}}catch(e){status(e instanceof Error?e.message:'Invalid collection')}finally{$('import-collection').value=''}});
 $('damage').addEventListener('click',()=>mutate({action:'hp',delta:-1}));$('heal').addEventListener('click',()=>mutate({action:'hp',delta:1}));$('restore').addEventListener('click',()=>combatChange({operation:'long_rest'}));
 $('progression-form').addEventListener('submit',e=>{e.preventDefault();mutate({action:'progression',progression:{level:Number($('level').value),experience:Number($('xp').value)}})});
 function readScores(){return Array.from(document.querySelectorAll<HTMLInputElement>('.ability'),el=>Number(el.value))}

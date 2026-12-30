@@ -30,3 +30,12 @@ Re-ran the same fixture with the linked locations/factions implementation and in
 | z | 754,388 | 80.84 ms | 348.82 ms |
 
 The response digests were identical. Opt-level 3 and 2 exceed the existing 900 KB gate. Use `web-release` (opt-level s) for web WASM only, with approximately 0.204 ms per representative collection edit rather than 0.115 ms. Native release remains opt-level 3; the 900 KB WASM and 1.5 MB payload limits remain unchanged.
+
+## v0.17 profile selection
+
+| opt-level | WASM bytes | 50,000 dice rolls | 1,000 campaign edits |
+|---|---:|---:|---:|
+| s | 903,311 | 65.90 ms | 203.89 ms |
+| z | 805,616 | 80.40 ms | 346.49 ms |
+
+The same deterministic response digests match. Opt-level s now exceeds the budget, so use z for web only. A representative collection edit remains below 0.35 ms on this host, and native release retains opt-level 3. Further growth requires reducing engine serialization/code duplication; do not increase existing budgets silently.

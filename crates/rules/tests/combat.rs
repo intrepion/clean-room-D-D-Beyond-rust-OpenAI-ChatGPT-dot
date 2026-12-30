@@ -439,6 +439,7 @@ fn maximum_collection_payload_fits_protocol() {
                     date: "2026-12-29".into(),
                     title: "🧭".repeat(80),
                     notes: "\n".repeat(1200),
+                    events: Vec::new(),
                 })
                 .collect(),
             encounters: (0..4)

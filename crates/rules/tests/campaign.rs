@@ -937,3 +937,119 @@ fn quest_objectives_status_and_rewards_stay_isolated_and_validated() {
         c
     );
 }
+
+#[test]
+fn timeline_events_follow_session_and_clear_deleted_links() {
+    let mut c = setup();
+    apply(
+        &mut c,
+        json!({"operation":"add_session","campaign":1,"date":"2026-12-29","title":"Bridge session","notes":"Recap"}),
+    );
+    let session = c.campaigns[0].sessions[0].id;
+    apply(
+        &mut c,
+        json!({"operation":"set_quest","campaign":1,"id":null,"profile":{"name":"Key","notes":"","reward":"","status":"open"}}),
+    );
+    let quest = c.campaigns[0].quests[0].id;
+    let event = json!({"title":"Found the key","world_time":"Day 12, dusk","notes":"The guide helps","quest":quest,"encounter":2});
+    apply(
+        &mut c,
+        json!({"operation":"set_event","campaign":1,"session":session,"id":null,"profile":event}),
+    );
+    let id = c.campaigns[0].sessions[0].events[0].id;
+    let mut new = event.clone();
+    new["title"] = json!("Opened the bridge");
+    apply(
+        &mut c,
+        json!({"operation":"set_event","campaign":1,"session":session,"id":id,"profile":new}),
+    );
+    assert_eq!(c.campaigns[0].sessions[0].events[0].id, id);
+    apply(
+        &mut c,
+        json!({"operation":"edit_session","campaign":1,"id":session,"date":"2026-12-30","title":"Edited recap","notes":""}),
+    );
+    assert_eq!(
+        c.campaigns[0].sessions[0].events[0].profile.title,
+        "Opened the bridge"
+    );
+    for (field, value) in [
+        ("title", json!("")),
+        ("world_time", json!("")),
+        ("notes", json!("x".repeat(2049))),
+        ("quest", json!(999)),
+        ("encounter", json!(999)),
+    ] {
+        let mut bad = event.clone();
+        bad[field] = value;
+        reject(
+            &mut c,
+            json!({"operation":"set_event","campaign":1,"session":session,"id":null,"profile":bad}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_event","campaign":1,"session":999,"id":null,"profile":event}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"set_event","campaign":1,"session":session,"id":999,"profile":event}),
+    );
+    reject(
+        &mut c,
+        json!({"operation":"delete_event","campaign":1,"session":session,"id":999}),
+    );
+    let unlinked =
+        json!({"title":"Rest","world_time":"Day 13,dawn","notes":"","quest":null,"encounter":null});
+    apply(
+        &mut c,
+        json!({"operation":"set_event","campaign":1,"session":session,"id":null,"profile":unlinked}),
+    );
+    let unlinked_id = c.campaigns[0].sessions[0].events[1].id;
+    let mut bad = serde_json::to_value(&c).unwrap();
+    bad["campaigns"][0]["sessions"][0]["events"][0]["id"] = json!(session);
+    assert!(
+        serde_json::from_value::<Campaigns>(bad)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_quest","campaign":1,"id":quest}),
+    );
+    assert!(c.campaigns[0].sessions[0].events[0].profile.quest.is_none());
+    assert_eq!(
+        c.campaigns[0].sessions[0].events[0].profile.encounter,
+        Some(2)
+    );
+    apply(
+        &mut c,
+        json!({"operation":"delete_encounter","campaign":1,"id":2}),
+    );
+    assert!(
+        c.campaigns[0].sessions[0].events[0]
+            .profile
+            .encounter
+            .is_none()
+    );
+    assert_eq!(c.campaigns[0].sessions[0].events[1].id, unlinked_id);
+    apply(
+        &mut c,
+        json!({"operation":"delete_event","campaign":1,"session":session,"id":id}),
+    );
+    assert_eq!(c.campaigns[0].sessions[0].events[0].id, unlinked_id);
+    for _ in 1..20 {
+        apply(
+            &mut c,
+            json!({"operation":"set_event","campaign":1,"session":session,"id":null,"profile":unlinked}),
+        );
+    }
+    reject(
+        &mut c,
+        json!({"operation":"set_event","campaign":1,"session":session,"id":null,"profile":unlinked}),
+    );
+    assert_eq!(
+        serde_json::from_value::<Campaigns>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+}

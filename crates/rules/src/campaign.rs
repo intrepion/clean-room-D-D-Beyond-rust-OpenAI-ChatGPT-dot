@@ -141,6 +141,23 @@ pub struct Session {
     pub date: String,
     pub title: String,
     pub notes: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<TimelineEvent>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventProfile {
+    pub title: String,
+    pub world_time: String,
+    pub notes: String,
+    pub quest: Option<u32>,
+    pub encounter: Option<u32>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimelineEvent {
+    pub id: u32,
+    pub profile: EventProfile,
 }
 fn valid_date(date: &str) -> bool {
     let b = date.as_bytes();
@@ -238,8 +255,23 @@ impl Campaigns {
                     || !valid_date(&session.date)
                     || !crate::text_ok(&session.title, 80)
                     || !notes_ok(&session.notes, 1200)
+                    || session.events.len() > 20
                 {
                     return Err(Error::Invalid("Invalid session entry"));
+                }
+                for event in &session.events {
+                    let p = &event.profile;
+                    if !id(event.id)
+                        || !crate::text_ok(&p.title, 80)
+                        || !crate::text_ok(&p.world_time, 80)
+                        || !notes_ok(&p.notes, 2048)
+                        || p.quest
+                            .is_some_and(|id| !c.quests.iter().any(|q| q.id == id))
+                        || p.encounter
+                            .is_some_and(|id| !c.encounters.iter().any(|e| e.id == id))
+                    {
+                        return Err(Error::Invalid("Invalid timeline event"));
+                    }
                 }
             }
             if c.party.len() > 10 {
@@ -372,6 +404,13 @@ impl Campaigns {
             .find(|c| c.id == id)
             .ok_or(Error::Invalid("Unknown campaign"))
     }
+    fn session(&mut self, campaign: u32, id: u32) -> Result<&mut Session, Error> {
+        self.campaign(campaign)?
+            .sessions
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or(Error::Invalid("Unknown session"))
+    }
     fn quest(&mut self, campaign: u32, id: u32) -> Result<&mut Quest, Error> {
         self.campaign(campaign)?
             .quests
@@ -437,6 +476,11 @@ impl Campaigns {
                     .position(|q| q.id == id)
                     .ok_or(Error::Invalid("Unknown quest"))?;
                 c.quests.remove(index);
+                for event in c.sessions.iter_mut().flat_map(|s| &mut s.events) {
+                    if event.profile.quest == Some(id) {
+                        event.profile.quest = None;
+                    }
+                }
             }
             Change::SetObjective {
                 campaign,
@@ -612,6 +656,39 @@ impl Campaigns {
                     }
                 }
             }
+            Change::SetEvent {
+                campaign,
+                session,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    next.session(campaign, session)?
+                        .events
+                        .iter_mut()
+                        .find(|e| e.id == id)
+                        .ok_or(Error::Invalid("Unknown event"))?
+                        .profile = profile;
+                } else {
+                    let id = next.allocate()?;
+                    next.session(campaign, session)?
+                        .events
+                        .push(TimelineEvent { id, profile });
+                }
+            }
+            Change::DeleteEvent {
+                campaign,
+                session,
+                id,
+            } => {
+                let s = next.session(campaign, session)?;
+                let index = s
+                    .events
+                    .iter()
+                    .position(|e| e.id == id)
+                    .ok_or(Error::Invalid("Unknown event"))?;
+                s.events.remove(index);
+            }
             Change::AddSession {
                 campaign,
                 date,
@@ -625,6 +702,7 @@ impl Campaigns {
                     date,
                     title,
                     notes,
+                    events: Vec::new(),
                 });
                 c.sessions
                     .sort_by(|a, b| session_order(a).cmp(&session_order(b)));
@@ -642,12 +720,9 @@ impl Campaigns {
                     .iter_mut()
                     .find(|s| s.id == id)
                     .ok_or(Error::Invalid("Unknown session"))?;
-                *entry = Session {
-                    id,
-                    date,
-                    title,
-                    notes,
-                };
+                entry.date = date;
+                entry.title = title;
+                entry.notes = notes;
                 c.sessions
                     .sort_by(|a, b| session_order(a).cmp(&session_order(b)));
             }
@@ -672,7 +747,13 @@ impl Campaigns {
             }
             Change::DeleteEncounter { campaign, id } => {
                 next.encounter(campaign, id)?;
-                next.campaign(campaign)?.encounters.retain(|e| e.id != id);
+                let c = next.campaign(campaign)?;
+                c.encounters.retain(|e| e.id != id);
+                for event in c.sessions.iter_mut().flat_map(|s| &mut s.events) {
+                    if event.profile.encounter == Some(id) {
+                        event.profile.encounter = None;
+                    }
+                }
             }
             Change::AddParticipant {
                 campaign,
@@ -852,6 +933,17 @@ pub enum Change {
     },
     RemovePartyMember {
         campaign: u32,
+        id: u32,
+    },
+    SetEvent {
+        campaign: u32,
+        session: u32,
+        id: Option<u32>,
+        profile: EventProfile,
+    },
+    DeleteEvent {
+        campaign: u32,
+        session: u32,
         id: u32,
     },
     AddSession {
