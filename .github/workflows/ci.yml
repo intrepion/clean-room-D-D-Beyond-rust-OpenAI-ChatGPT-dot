@@ -24,7 +24,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev mesa-vulkan-drivers libgl1-mesa-dri xvfb
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev mesa-vulkan-drivers libgl1-mesa-dri xvfb
       - run: cargo clippy --locked -p wayfarer-desktop --features native --all-targets -- -D warnings
       - run: cargo build --locked --release -p wayfarer-desktop --features native
       - if: runner.os == 'macOS'
