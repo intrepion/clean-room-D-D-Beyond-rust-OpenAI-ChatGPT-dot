@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {groupDamagePreview,damageTypes} from '../src/lib/group-damage.mjs';
+const encounter=()=>({id:9,round:1,turn:3,participants:[{id:3,name:'Guard',hp:10},{id:4,name:'Guard',hp:10},{id:5,name:'Other',hp:0,vitality:{dead:true}}]});
+const choice=(id,outcome,defenses={})=>({id,outcome,resistant:false,vulnerable:false,immune:false,...defenses});
+test('each explicit outcome is floored before a distinct native mitigation request',()=>{
+ const e=encounter(),before=structuredClone(e),commands=[];
+ const selected=[choice(3,'half',{resistant:true}),choice(4,'full',{vulnerable:true}),choice(5,'none',{immune:true})];
+ const r=groupDamagePreview(1,e,selected,'fire','11',c=>{commands.push(c);return [2,22,0][commands.length-1]});
+ assert.deepEqual(commands,[{action:'damage_preview',damage_type:'fire',amount:5,resistant:true,vulnerable:false,immune:false},{action:'damage_preview',damage_type:'fire',amount:11,resistant:false,vulnerable:true,immune:false},{action:'damage_preview',damage_type:'fire',amount:0,resistant:false,vulnerable:false,immune:true}]);
+ assert.deepEqual(r.rows,[{id:3,name:'Guard',base:11,adjusted:5,amount:2,manual:false},{id:4,name:'Guard',base:11,adjusted:11,amount:22,manual:false},{id:5,name:'Other',base:11,adjusted:0,amount:0,manual:true}]);assert.deepEqual(e,before);
+ const large=groupDamagePreview(1,e,[choice(3,'full')],'fire','10000',()=>20000);assert.equal(large.rows[0].manual,true);
+ assert.equal(groupDamagePreview(1,e,[choice(3,'full')],'fire','0',()=>0).rows[0].amount,0);
+ e.participants[0].hp=8;assert.notEqual(groupDamagePreview(1,e,selected,'fire','11',()=>0).signature,r.signature);
+ assert.equal(damageTypes.length,13);
+});
+test('invalid inputs and failed native previews are rejected without partial result',()=>{
+ const e=encounter(),valid=[choice(3,'full')],mitigate=()=>0,check=(targets=valid,type='fire',base='1',enc=e,fn=mitigate)=>groupDamagePreview(1,enc,targets,type,base,fn);
+ for(const targets of [[],Array.from({length:11},(_,i)=>choice(i,'full'))])assert.throws(()=>check(targets),/Choose/);
+ const mob={id:1,participants:Array.from({length:11},(_,i)=>({id:i+1,name:'Mote'}))};assert.throws(()=>check(mob.participants.map(p=>choice(p.id,'full')),'fire','1',mob),/1–10 targets/);
+ assert.throws(()=>check(valid,'unknown'),/Choose/);assert.throws(()=>check(valid,'fire',''),/Choose/);assert.throws(()=>check(valid,'fire','1',null),/Choose/);assert.throws(()=>check(valid,'fire','1',{...e,completion:{}}),/Choose/);
+ for(const base of ['-1','10001','1.5','NaN'])assert.throws(()=>check(valid,'fire',base),/whole base/);
+ assert.throws(()=>check([choice(3,'full'),choice(3,'half')]),/distinct/);
+ assert.throws(()=>check([choice(99,'full')]),/existing target/);assert.throws(()=>check([choice(3,'maybe')]),/explicit outcome/);
+ for(const amount of [-1,20001,0.5,undefined])assert.throws(()=>check(valid,'fire','1',e,()=>amount),/unavailable/);
+ assert.throws(()=>check(valid,'fire','1',e,()=>{throw Error('Native error')}),/Native error/);
+});

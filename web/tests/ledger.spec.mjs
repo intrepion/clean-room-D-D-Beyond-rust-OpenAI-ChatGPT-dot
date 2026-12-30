@@ -2045,3 +2045,28 @@ test('group condition review imports explicit map targets, disambiguates duplica
  const saved=await read();expect(saved.encounters[0].participants[1].conditions).toEqual([['poisoned',2]]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('multi-target damage preview uses native defenses after independent outcomes, never edits HP or resources',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Area damage');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Crossing');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative] of [['Guard','20'],['Guard','10'],['Other','5']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.getByRole('button',{name:'Add participant'}).click()}
+ await page.locator('#encounter-start').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),initial=await read(),[a,b,c]=initial.campaigns.campaigns[0].encounters[0].participants.map(p=>p.id);
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('Private map');await page.locator('#map-width').fill('6');await page.locator('#map-height').fill('6');await page.locator('#map-create').click();await page.locator('#map-encounter').selectOption({label:'Crossing'});await page.locator('#map-link-encounter').click();
+ for(const [id,name,x,y] of [[a,'Near',2,2],[b,'Far',3,2],[c,'Other',6,6]]){
+  await page.locator('#map-x').fill(String(x));await page.locator('#map-y').fill(String(y));await page.locator('#map-token-name').fill(name);await page.locator('#map-token-add').click();await page.locator('#map-participant').selectOption(String(id));await page.locator('#map-link-token').click();
+ }
+ await page.locator('#map-area-panel summary').click();await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await page.locator('#map-area-length').fill('5');await page.locator('#map-area-origin').click();
+ await page.getByRole('checkbox',{name:'Area target Near (2, 2)',exact:true}).check();await page.getByRole('checkbox',{name:'Area target Far (3, 2)',exact:true}).check();await page.locator('#map-area-confirm').click();
+ await page.locator('#group-damage-panel summary').click();const ca=page.getByRole('checkbox',{name:'Damage target Guard (#'+a+')',exact:true}),cb=page.getByRole('checkbox',{name:'Damage target Guard (#'+b+')',exact:true}),cc=page.getByRole('checkbox',{name:'Damage target Other (#'+c+')',exact:true});
+ const results=page.locator('#group-damage-results'),preview=page.locator('#group-damage-review'),base=page.locator('#group-damage-base'),type=page.locator('#group-damage-type');
+ await expect(preview).toBeDisabled();await page.locator('#group-damage-area').click();await expect(ca).toBeChecked();await expect(cb).toBeChecked();await expect(cc).not.toBeChecked();
+ const half=page.getByRole('combobox',{name:'Damage outcome for Guard (#'+a+')',exact:true});await half.selectOption('half');await page.getByRole('checkbox',{name:'Resistance for Guard (#'+a+')',exact:true}).check();await page.getByRole('checkbox',{name:'Vulnerability for Guard (#'+b+')',exact:true}).check();
+ await cc.check();await page.getByRole('combobox',{name:'Damage outcome for Other (#'+c+')',exact:true}).selectOption('none');await page.getByRole('checkbox',{name:'Immunity for Other (#'+c+')',exact:true}).check();
+ await type.selectOption('fire');await base.fill('10001');await expect(preview).toBeDisabled();await base.fill('11');
+ const before=await read();await preview.click();await expect(results).toContainText('Guard (#'+a+') · 11 fire → 5 after outcome → 2 after defenses');await expect(results).toContainText('Guard (#'+b+') · 11 fire → 11 after outcome → 22 after defenses');await expect(results).toContainText('Other (#'+c+') · 11 fire → 0 after outcome → 0 after defenses');expect(await read()).toEqual(before);
+ await base.fill('10000');await expect(results.locator('li')).toHaveCount(0);await preview.click();await expect(results).toContainText('20000 after defenses · exceeds tracked damage limit');expect(await read()).toEqual(before);
+ await page.locator('#encounter-next').click();await expect(results.locator('li')).toHaveCount(0);await expect(ca).not.toBeChecked();await expect(preview).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#group-damage-panel summary').click();await expect(results.locator('li')).toHaveCount(0);await cb.check();await base.fill('3');await type.selectOption('cold');const offlineBefore=await read();await preview.click();await expect(results).toContainText('3 cold → 3 after outcome → 3 after defenses');expect(await read()).toEqual(offlineBefore);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

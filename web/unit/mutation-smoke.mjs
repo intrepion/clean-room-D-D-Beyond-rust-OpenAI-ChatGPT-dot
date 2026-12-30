@@ -1,10 +1,19 @@
 // Small bounded mutation checks for client arithmetic and command transport.
-import {mkdtemp, mkdir, readFile, writeFile, copyFile, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, writeFile, copyFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['group-condition',[
+const groups=[['group-damage',[
+ ['group damage requires a selection','targets.length===0||',''],
+ ['group damage bound','targets.length>10','targets.length>11'],
+ ['group damage unique identities','new Set(targets.map(t=>t.id)).size!==targets.length','false'],
+ ['group damage respects explicit outcome','effectTotal(base,t.outcome)',"effectTotal(base,'full')"],
+ ['group damage manual cap','amount>10000||',''],
+ ['group damage dead targets manual','Boolean(p.vitality?.dead)','false'],
+ ['group damage full snapshot signature','JSON.stringify([campaign,e,targets,type,base])','JSON.stringify([campaign,e.id,targets,type,base])'],
+ ['group damage native result cap','amount>20000','amount>20001'],
+]],['group-condition',[
  ['condition group cannot be empty','ids.length===0||',''],
  ['condition group rejects duplicate identities','new Set(ids).size!==ids.length','false'],
  ['condition duration bounded','rounds>99','rounds>100'],
@@ -113,6 +122,7 @@ const groups=[['group-condition',[
 const dir=await mkdtemp(join(tmpdir(),'wayfarer-spell-mutants-'));
 try{
  await mkdir(join(dir,'src/lib'),{recursive:true});await mkdir(join(dir,'unit'));
+ for(const name of await readdir(new URL('../src/lib/',import.meta.url)))if(name.endsWith('.mjs'))await copyFile(new URL('../src/lib/'+name,import.meta.url),join(dir,'src/lib',name));
  for(const [module,cases] of groups){
  const source=await readFile(new URL('../src/lib/'+module+'.mjs',import.meta.url),'utf8');
  const testPath=join(dir,'unit',module+'.test.mjs');
@@ -125,5 +135,6 @@ try{
   assert.match(run.stdout,/AssertionError/,'Mutation did not fail a rule assertion: '+name);
   console.log('Killed:',name);
  }
+ await writeFile(join(dir,'src/lib',module+'.mjs'),source);
  }
 }finally{await rm(dir,{recursive:true,force:true})}
