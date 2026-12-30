@@ -2445,3 +2445,17 @@ test('draft class skills use the reviewed character and exclude already granted 
  const saved=await read();expect(saved.characters[0]).toEqual(original.characters[0]);expect(saved.characters[1].character.class_training).toEqual([6,14]);expect(saved.characters[1].character.origin.background).toBe('sage');
  await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Draft scholar');await expect(page.locator('#draft-training-panel')).toBeHidden();expect(await read()).toEqual(saved);await context.setOffline(false);
 });
+
+test('draft equipment preview applies exact manual gear and AC without spending gold or duplicating items',async({page,context})=>{
+ await create(page);const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),original=await read();
+ await page.locator('#name').fill('Sable draft');await page.locator('#new-character-review summary').click();await page.locator('#draft-review-button').click();
+ const commit=page.locator('#draft-create'),review=page.locator('#draft-gear-review'),status=page.locator('#draft-gear-status');
+ await page.locator('#draft-gear-armor').selectOption('chain_mail');await page.locator('#draft-gear-shield').check();await page.locator('.draft-gear-name').nth(0).fill('Rope');await page.locator('.draft-gear-quantity').nth(0).fill('2');await page.locator('.draft-gear-weight').nth(0).fill('5');await page.locator('.draft-gear-name').nth(1).fill('Wooden token');
+ await expect(commit).toBeDisabled();await page.locator('.draft-gear-quantity').nth(0).fill('0');await review.click();await expect(commit).toBeDisabled();await expect(status).toContainText('quantity');
+ await page.locator('.draft-gear-quantity').nth(0).fill('2');await review.click();await expect(commit).toBeEnabled();await expect(status).toContainText('AC 18');await expect(status).toContainText('2 inventory entries');await expect(status).toContainText('10 lb known');await expect(status).toContainText('1 units unknown');
+ const preview=await status.textContent();await review.click();await expect(status).toHaveText(preview);expect(await read()).toEqual(original);
+ await page.locator('#draft-gear-shield').uncheck();await expect(commit).toBeDisabled();await review.click();await expect(status).toContainText('AC 16');await page.locator('#draft-gear-shield').check();await review.click();await expect(status).toContainText('AC 18');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await commit.click();await expect(page.locator('#sheet-name')).toHaveText('Sable draft');await expect(page.locator('#ac')).toHaveText('18');
+ const saved=await read(),newSheet=saved.characters[1].character;expect(saved.characters[0]).toEqual(original.characters[0]);expect(newSheet.inventory).toHaveLength(2);expect(newSheet.inventory[0]).toMatchObject({name:'Rope',quantity:2,weight_hundredths:500});expect(newSheet.combat.coins).toEqual(original.characters[0].character.combat.coins);
+ await page.reload();await expect(page.locator('#sheet-name')).toHaveText('Sable draft');expect(await read()).toEqual(saved);await context.setOffline(false);
+});

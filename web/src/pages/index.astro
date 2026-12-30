@@ -37,7 +37,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div class="two"><label>Class<select id="class">{["Barbarian","Bard","Cleric","Druid","Fighter","Monk","Paladin","Ranger","Rogue","Sorcerer","Warlock","Wizard"].map(name=><option value={name.toLowerCase()} selected={name==="Fighter"}>{name}</option>)}</select></label><label>Level<input id="current-level" readonly value="1" /></label></div>
 <div class="two"><label>Ancestry<input id="ancestry" value="Human" required maxlength="80"/></label><label>Background<input id="background" value="Wanderer" required maxlength="80"/></label></div>
 <fieldset><legend>Ability scores</legend><label>Generation method<select id="ability-mode"><option value="manual">Manual final scores</option><option value="standard_array">Standard array (before adjustments)</option><option value="point_buy">Point buy (before adjustments)</option></select></label><button id="standard-scores" type="button">Fill standard array</button> <button id="point-scores" type="button">Start point buy</button><p id="ability-budget" class="helper" aria-live="polite"></p><p class="helper">Enter final scores after adjustments, or use the guided origin form below to allocate background bonuses. Equipment and special features can be adjudicated manually.</p><div class="abilities">{abilities.map((a,i)=><label><span>{a}</span><input class="ability" type="number" min="3" max="20" required value={[15,14,13,12,10,8][i]}/></label>)}</div></fieldset>
-<button class="primary" id="save-character" type="submit">Create character</button><button id="save-new" type="submit" hidden>Save as new</button><details id="new-character-review"><summary>Guided new character review</summary><p class="helper">Preview these identity and ability choices with the actual rules engine before creating an independent character. Your existing saved sheet is not edited. The manual Create / Update buttons above are unchanged.</p><button type="button" id="draft-review-button">Review new character</button><pre id="draft-review-result" aria-label="New character preview" class="creature-stats" role="status"></pre><button type="button" id="draft-create" disabled>Create reviewed character</button> <button type="button" id="draft-cancel" disabled>Cancel review</button><fieldset id="draft-training-panel" hidden><legend>Optional starting class skills</legend><p class="helper" id="draft-training-hint"></p><div id="draft-training-options" class="skills"></div><button type="button" id="draft-training-review">Review draft training</button> <button type="button" id="draft-training-clear">Skip draft training</button><p id="draft-training-status" role="status" class="helper"></p></fieldset></details>
+<button class="primary" id="save-character" type="submit">Create character</button><button id="save-new" type="submit" hidden>Save as new</button><details id="new-character-review"><summary>Guided new character review</summary><p class="helper">Preview these identity and ability choices with the actual rules engine before creating an independent character. Your existing saved sheet is not edited. The manual Create / Update buttons above are unchanged.</p><button type="button" id="draft-review-button">Review new character</button><pre id="draft-review-result" aria-label="New character preview" class="creature-stats" role="status"></pre><button type="button" id="draft-create" disabled>Create reviewed character</button> <button type="button" id="draft-cancel" disabled>Cancel review</button><fieldset id="draft-training-panel" hidden><legend>Optional starting class skills</legend><p class="helper" id="draft-training-hint"></p><div id="draft-training-options" class="skills"></div><button type="button" id="draft-training-review">Review draft training</button> <button type="button" id="draft-training-clear">Skip draft training</button><p id="draft-training-status" role="status" class="helper"></p></fieldset><fieldset id="draft-gear-panel" hidden><legend>Optional starting equipment</legend><p class="helper">Choose GM-approved gear. No purchase or gold is spent; blank gear rows are skipped.</p><label>Draft armor<select id="draft-gear-armor">{armors.map(a=><option value={a.toLowerCase().replaceAll(' ','_')}>{a}</option>)}</select></label><label class="check"><input type="checkbox" id="draft-gear-shield"/> Draft shield</label>{[1,2,3].map(i=><div><label>Gear {i}<input class="draft-gear-name" maxlength="80"/></label><div class="two"><label>Quantity {i}<input class="draft-gear-quantity" type="number" min="1" max="999" value="1"/></label><label>Weight per unit (lb) {i}<input class="draft-gear-weight" type="number" min="0" step=".01" placeholder="Unknown"/></label></div></div>)}<button type="button" id="draft-gear-review">Review draft equipment</button> <button type="button" id="draft-gear-clear">Skip draft equipment</button><p id="draft-gear-status" role="status" class="helper"></p></fieldset></details>
 </form></article>
 <article data-view="builder" class="card" id="character-readiness"><h2><span>Character readiness</span></h2><p class="helper">Review what is recorded on this saved character. This is guidance, not a rules approval or a requirement to fill optional fields.</p><p id="readiness-empty" class="helper">Create or select a character first.</p><ul id="readiness-list"></ul></article><article data-view="builder" class="card"><h2><span>Guided character origins</span></h2><p class="helper">Choose a species and background from the SRD. Apply the background bonuses to explicit base scores, not to scores that already include them. Species and feat entries are reference notes unless a calculated trait is shown.</p><form id="origin-form"><div class="two"><label>Species<select id="species">{species.map(x=><option value={x.toLowerCase()} selected={x==='Human'}>{x}</option>)}</select></label><label>Size<select id="size"><option value="medium">Medium</option><option value="small">Small</option></select></label><label>Elf lineage<select id="lineage"><option value="">Not an elf</option><option value="drow">Drow</option><option value="high">High Elf</option><option value="wood">Wood Elf</option></select></label><label>SRD background<select id="origin-background">{backgrounds.map(x=><option value={x.toLowerCase()}>{x}</option>)}</select></label></div>
 <div class="two"><label>Additional language 1<select id="language1">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Dwarvish'}>{x}</option>)}</select></label><label>Additional language 2<select id="language2">{languages.map(x=><option value={x.toLowerCase().replaceAll(' ','_')} selected={x==='Elvish'}>{x}</option>)}</select></label></div>
@@ -144,6 +144,7 @@ import {characterReadiness} from '../lib/character-readiness.mjs';
 import {previewNewCharacter,reviewedNewCharacter} from '../lib/new-character-review.mjs';
 import {previewDraftOrigin,reviewedDraftOrigin} from '../lib/new-character-origin.mjs';
 import {previewDraftTraining,reviewedDraftTraining} from '../lib/new-character-training.mjs';
+import {previewDraftGear,reviewedDraftGear} from '../lib/new-character-gear.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
@@ -2510,24 +2511,56 @@ function identityInputs(){return {name:$('name').value,class:$('class').value,an
 let characterDraft:ReturnType<typeof previewNewCharacter>|null=null;
 let characterDraftOrigin:ReturnType<typeof previewDraftOrigin>|null=null,originDraftDirty=false;
 let draftTraining:ReturnType<typeof previewDraftTraining>|null=null,draftTrainingDirty=false;
+let draftGear:ReturnType<typeof previewDraftGear>|null=null,draftGearDirty=false;
+function draftGearPrerequisite(){
+ const base=draftPrerequisite();
+ return draftTrainingDirty?null:draftTraining?reviewedDraftTraining(draftTraining,base,draftSelectedSkills()):base;
+}
+function draftGearInputs(){
+ const quantities=document.querySelectorAll<HTMLInputElement>('.draft-gear-quantity'),weights=document.querySelectorAll<HTMLInputElement>('.draft-gear-weight');
+ const items=Array.from(document.querySelectorAll<HTMLInputElement>('.draft-gear-name')).flatMap((el,i)=>{
+  const name=el.value.trim(),raw=weights[i].value;
+  if(!name)return [];
+  if(raw!==''&&!/^[0-9]+(?:\.[0-9]{1,2})?$/.test(raw))throw Error('Enter a nonnegative weight with up to two decimal places.');
+  return [{name,quantity:Number(quantities[i].value),weight_hundredths:raw===''?null:Math.round(Number(raw)*100)}];
+ });
+ return {armor:$('draft-gear-armor').value,shield:$('draft-gear-shield').checked,items};
+}
+function renderDraftGear(candidate:Sheet|null){
+ draftGear=null;draftGearDirty=false;$('draft-gear-panel').hidden=!candidate;$('draft-gear-status').textContent='';
+ $('draft-gear-armor').value=candidate?.character.armor??'none';$('draft-gear-shield').checked=candidate?.character.shield??false;
+ document.querySelectorAll<HTMLInputElement>('.draft-gear-name,.draft-gear-weight').forEach(el=>el.value='');
+ document.querySelectorAll<HTMLInputElement>('.draft-gear-quantity').forEach(el=>el.value='1');
+}
+$('draft-gear-panel').addEventListener('input',()=>{draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;$('draft-gear-status').textContent='Review these equipment choices or skip.'});
+$('draft-gear-panel').addEventListener('change',()=>{draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;$('draft-gear-status').textContent='Review these equipment choices or skip.'});
+$('draft-gear-review').addEventListener('click',()=>{
+ draftGear=null;draftGearDirty=true;$('draft-create').disabled=true;
+ try{
+  draftGear=previewDraftGear(draftGearPrerequisite(),draftGearInputs(),request);draftGearDirty=false;$('draft-create').disabled=false;
+  const d=draftGear.sheet.derived,c=draftGear.sheet.character;$('draft-gear-status').textContent='Reviewed AC '+d.ac+' · '+c.inventory.length+' inventory entries · '+inventorySummaryText(d.inventory)+' · No purchase made.';
+ }catch(e){$('draft-gear-status').textContent=e instanceof Error?e.message:'Unable to review gear'}
+});
+$('draft-gear-clear').addEventListener('click',()=>{const candidate=draftGearPrerequisite();renderDraftGear(candidate);$('draft-create').disabled=!candidate});
+
 function draftPrerequisite(){
  return originDraftDirty?null:characterDraftOrigin?reviewedDraftOrigin(characterDraftOrigin,characterDraft,identityInputs(),$('ability-mode').value,collection,originInputs()):reviewedNewCharacter(characterDraft,identityInputs(),$('ability-mode').value,collection);
 }
 function draftSkillName(index:number){return skillNames[index]||'Skill '+index}
 function draftSelectedSkills(){return Array.from(document.querySelectorAll<HTMLInputElement>('#draft-training-options input:checked'),el=>Number(el.value))}
 function renderDraftTraining(candidate:Sheet|null){
- draftTraining=null;draftTrainingDirty=false;
+ draftTraining=null;draftTrainingDirty=false;renderDraftGear(candidate);
  const list=$('draft-training-options');list.replaceChildren();$('draft-training-panel').hidden=!candidate;$('draft-training-status').textContent='';
  if(!candidate)return;
  $('draft-training-hint').textContent='Choose '+candidate.derived.class_skill_count+' starting class skills. Background skills are already excluded.';
  for(const i of candidate.derived.class_skill_options){const label=document.createElement('label'),input=document.createElement('input'),name=draftSkillName(i);input.type='checkbox';input.value=String(i);input.setAttribute('aria-label','Draft class skill: '+name);label.append(input,document.createTextNode(name));list.append(label)}
 }
-$('draft-training-options').addEventListener('change',()=>{draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;$('draft-training-status').textContent='Review the exact choices or skip draft training.'});
+$('draft-training-options').addEventListener('change',()=>{draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;$('draft-training-status').textContent='Review the exact choices or skip draft training.';renderDraftGear(null);});
 $('draft-training-review').addEventListener('click',()=>{
- draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;
+ draftTraining=null;draftTrainingDirty=true;$('draft-create').disabled=true;renderDraftGear(null);
  try{
   draftTraining=previewDraftTraining(draftPrerequisite(),draftSelectedSkills(),request);
-  draftTrainingDirty=false;$('draft-create').disabled=false;
+  draftTrainingDirty=false;$('draft-create').disabled=false;renderDraftGear(draftTraining.sheet);
   $('draft-training-status').textContent='Reviewed: '+draftTraining.skills.map(i=>draftSkillName(i)+' '+sign(draftTraining!.sheet.derived.skills[i])).join(', ');
  }catch(e){$('draft-training-status').textContent=e instanceof Error?e.message:'Unable to review class skills'}
 });
@@ -2565,7 +2598,7 @@ $('draft-review-button').addEventListener('click',()=>{
  }catch(e){$('draft-review-result').textContent=e instanceof Error?e.message:'Unable to review character'}
 });
 $('draft-create').addEventListener('click',()=>{
- const prerequisite=draftPrerequisite();const candidate=draftTrainingDirty?null:draftTraining?reviewedDraftTraining(draftTraining,prerequisite,draftSelectedSkills()):prerequisite;
+ let candidate=draftGearPrerequisite();try{candidate=draftGearDirty?null:draftGear?reviewedDraftGear(draftGear,candidate,draftGearInputs()):candidate}catch{candidate=null}
  clearCharacterDraft();
  if(!candidate){status('Review the new character again before creating it.');return}
  try{save(candidate,true,true)}catch(e){status(e instanceof Error?e.message:'Unable to create reviewed character')}

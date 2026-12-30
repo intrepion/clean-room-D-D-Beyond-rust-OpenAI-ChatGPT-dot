@@ -4,7 +4,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['new-character-training',[
+const groups=[['new-character-gear',[
+ ['gear requires bounded lines','selection.items.length>3','false'],
+ ['gear uses exact selected shield','shield:selection.shield','shield:false'],
+ ['gear uses exact native previous candidate','character:result.sheet.character,item','character:candidate.character,item'],
+ ['gear validates armor result',"if(result.kind!=='sheet')throw Error('Unable to review armor')","if(false)throw Error('Unable to review armor')"],
+ ['gear validates item result',"if(result.kind!=='sheet')throw Error('Unable to review gear')","if(false)throw Error('Unable to review gear')"],
+ ['gear binds complete selection','JSON.stringify([candidate,selection])','JSON.stringify([candidate])'],
+ ['gear binds exact prerequisite','JSON.stringify([candidate,selection])','JSON.stringify([selection])'],
+]],['new-character-training',[
  ['training requires exact number','skills.length!==d.class_skill_count','false'],
  ['training rejects duplicate skills','new Set(skills).size!==skills.length','false'],
  ['training excludes invalid background options','!skills.every(i=>d.class_skill_options.includes(i))','false'],

@@ -1,6 +1,6 @@
 # Wayfarer Ledger: v0.51–v0.100
 
-This is the internal v0.100 checkpoint on the [extended v0.1000 roadmap](roadmap-v1000.md). Follow the [first forty milestones](roadmap-v50.md) through v0.50 as a local checkpoint, then continue on the same feature branch. No PR, merge, deployment or public downloadable release during intermediate milestones. Only after v0.1000 passes exact tests, open one PR and pursue approved merge/deployment. No proprietary reference assets, code, or data. Official CC BY 4.0 SRD 5.2.1 plus original materials only.
+This is the internal v0.100 checkpoint on the [v0.128 finishing roadmap](roadmap-v128.md). Follow the [first forty milestones](roadmap-v50.md) through v0.50 as a local checkpoint, then continue on the same feature branch. No PR, merge, deployment or public downloadable release during intermediate milestones. Only after v0.128 passes exact tests, open one PR and pursue approved merge/deployment. No proprietary reference assets, code, or data. Official CC BY 4.0 SRD 5.2.1 plus original materials only.
 
 | Version | Deliverable | Acceptance |
 |---|---|---|
