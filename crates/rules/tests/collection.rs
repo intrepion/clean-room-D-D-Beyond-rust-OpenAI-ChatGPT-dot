@@ -469,6 +469,14 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
         source,
         json!({"operation":"set_resource","campaign":1,"encounter":2,"id":4,"name":"Spell use","remaining":1}),
     );
+    source = command(
+        source,
+        json!({"operation":"set_condition","campaign":1,"encounter":2,"id":4,"condition":"restrained","rounds":3}),
+    );
+    source = command(
+        source,
+        json!({"operation":"set_concentration","campaign":1,"encounter":2,"id":4,"concentration":"Web"}),
+    );
     let mut target = source
         .clone()
         .apply(Change::ImportCampaign {
@@ -488,6 +496,14 @@ fn campaign_import_preserves_insertion_tie_order_after_undo() {
         vec![("Spell use".to_string(), 1)]
     );
 
+    assert_eq!(
+        c.encounters[0].participants[0].conditions,
+        vec![(wayfarer_rules::combat::Condition::Restrained, 3)]
+    );
+    assert_eq!(
+        c.encounters[0].participants[0].concentration.as_deref(),
+        Some("Web")
+    );
     target = command(
         target,
         json!({"operation":"undo_combat_edit","campaign":campaign,"encounter":encounter}),

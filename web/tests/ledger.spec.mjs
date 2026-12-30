@@ -446,3 +446,34 @@ test('SRD monster actions and independent resource state remain usable offline',
   await expect(page.locator('#reference-body')).toContainText('Legendary Actions');await expect(page.locator('#reference-body')).toContainText('Dominate Mind');
  }finally{await context.setOffline(false)}
 });
+
+test('encounter conditions, explicit countdown and concentration survive offline without changing character sheets',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Lantern Road');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ await page.getByRole('button',{name:'Use character snapshot'}).click();await page.getByRole('button',{name:'Add participant'}).click();
+ await page.getByRole('button',{name:'Clear participant form'}).click();await page.locator('#participant-name').fill('Enemy');await page.getByRole('button',{name:'Add participant'}).click();
+ const a=page.locator('#encounter-roster .encounter-row').filter({hasText:'Mira Thorn'}),b=page.locator('#encounter-roster .encounter-row').filter({hasText:'Enemy'});
+ await a.locator('details[data-conditions] summary').click();await b.locator('details[data-conditions] summary').click();
+ async function condition(name,kind,rounds){
+  await page.getByRole('combobox',{name:'Condition for '+name,exact:true}).selectOption(kind);
+  await page.getByRole('spinbutton',{name:'Condition rounds for '+name,exact:true}).fill(String(rounds));
+  await page.getByRole('button',{name:'Set condition '+name,exact:true}).click();
+ }
+ await condition('Mira Thorn','prone',0);await condition('Mira Thorn','poisoned',2);await condition('Enemy','restrained',1);
+ const cd=page.getByRole('button',{name:'Count down one round Mira Thorn'});
+ await page.getByRole('textbox',{name:'Concentration for Mira Thorn',exact:true}).fill('Bless');await page.getByRole('button',{name:'Set concentration Mira Thorn',exact:true}).click();
+ await expect(a).toContainText('Prone (until removed) · Poisoned (2 rounds) · Concentration: Bless');
+ await expect(b).toContainText('Restrained (1 round) · Concentration: none');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.getByRole('button',{name:'Start / reset initiative'}).click();await page.getByRole('button',{name:'Next turn'}).click();await page.getByRole('button',{name:'Previous turn'}).click();
+ await expect(a).toContainText('Poisoned (2 rounds)');await cd.click();await expect(a).toContainText('Poisoned (1 round)');await expect(b).toContainText('Restrained (1 round)');
+ await expect(page.locator('.condition[value="prone"]')).not.toBeChecked();await expect(page.locator('#concentration')).toHaveText('Concentration: none');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(a).toContainText('Prone (until removed) · Poisoned (1 round) · Concentration: Bless');await a.locator('details[data-conditions] summary').click();
+  await cd.click();await expect(a.locator('details[data-conditions] summary')).not.toContainText('Poisoned');await expect(cd).toBeDisabled();await expect(a).toContainText('Prone (until removed)');
+  await page.getByRole('button',{name:'Remove Prone Mira Thorn'}).click();await page.getByRole('button',{name:'End concentration Mira Thorn'}).click();await expect(a).toContainText('No conditions · Concentration: none');
+  await page.getByText('Copy or reset this encounter',{exact:true}).click();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reset encounter HP and turns'}).click();await expect(b).toContainText('No conditions · Concentration: none');
+ }finally{await context.setOffline(false)}
+});

@@ -1,5 +1,8 @@
 //! Local campaign notes and isolated encounter snapshots.
-use crate::Error;
+use crate::{
+    Error,
+    combat::{CONDITIONS, Condition},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -232,6 +235,11 @@ pub struct Participant {
     pub creature: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resources: Vec<(String, u8)>,
+    // Zero rounds means the condition is explicitly removed by the GM.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<(Condition, u8)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concentration: Option<String>,
 }
 fn order(p: &Participant) -> (std::cmp::Reverse<i16>, u32) {
     (std::cmp::Reverse(p.initiative), p.id)
@@ -271,16 +279,18 @@ impl Encounter {
         self.turn = Some(self.participants[previous].id);
         Ok(())
     }
+    fn participant_mut(&mut self, id: u32) -> Result<&mut Participant, Error> {
+        self.participants
+            .iter_mut()
+            .find(|p| p.id == id)
+            .ok_or(Error::Invalid("Unknown participant"))
+    }
     fn edit_participant(
         &mut self,
         id: u32,
         apply: impl FnOnce(&mut Participant),
     ) -> Result<(), Error> {
-        let p = self
-            .participants
-            .iter_mut()
-            .find(|p| p.id == id)
-            .ok_or(Error::Invalid("Unknown participant"))?;
+        let p = self.participant_mut(id)?;
         let before = CombatUndo::from(&*p);
         apply(p);
         if before != CombatUndo::from(&*p) {
@@ -293,11 +303,7 @@ impl Encounter {
             .undo_edit
             .take()
             .ok_or(Error::Invalid("No combat edit to undo"))?;
-        let p = self
-            .participants
-            .iter_mut()
-            .find(|p| p.id == undo.id)
-            .ok_or(Error::Invalid("Unknown participant"))?;
+        let p = self.participant_mut(undo.id)?;
         p.hp = undo.hp;
         p.initiative = undo.initiative;
         self.sort();
@@ -443,9 +449,12 @@ impl Campaigns {
                     e.round != 1
                         || e.turn.is_some()
                         || e.undo_edit.is_some()
-                        || e.participants
-                            .iter()
-                            .any(|p| p.hp != p.max_hp || !p.resources.is_empty())
+                        || e.participants.iter().any(|p| {
+                            p.hp != p.max_hp
+                                || !p.resources.is_empty()
+                                || !p.conditions.is_empty()
+                                || p.concentration.is_some()
+                        })
                 })
             {
                 return Err(Error::Invalid("Invalid encounter template"));
@@ -484,6 +493,19 @@ impl Campaigns {
                                 .binary_search(&name.as_str())
                                 .is_err()
                         })
+                        || p.concentration
+                            .as_ref()
+                            .is_some_and(|name| !crate::text_ok(name, 100))
+                        || p.conditions.len() > CONDITIONS.len()
+                        || p.conditions
+                            .iter()
+                            .enumerate()
+                            .any(|(i, (condition, rounds))| {
+                                *rounds > 99
+                                    || p.conditions[..i]
+                                        .iter()
+                                        .any(|(other, _)| other == condition)
+                            })
                         || p.resources.len() > 12
                         || p.resources
                             .iter()
@@ -948,6 +970,8 @@ impl Campaigns {
                     p.id = next.allocate()?;
                     p.hp = p.max_hp;
                     p.resources.clear();
+                    p.conditions.clear();
+                    p.concentration = None;
                 }
                 let c = next.campaign(campaign)?;
                 if to_template {
@@ -976,6 +1000,8 @@ impl Campaigns {
                 for p in &mut e.participants {
                     p.hp = p.max_hp;
                     p.resources.clear();
+                    p.conditions.clear();
+                    p.concentration = None;
                 }
             }
             Change::AddEncounter { campaign, name } => {
@@ -1025,6 +1051,8 @@ impl Campaigns {
                     xp,
                     creature,
                     resources: Vec::new(),
+                    conditions: Vec::new(),
+                    concentration: None,
                 });
                 e.sort();
             }
@@ -1035,16 +1063,49 @@ impl Campaigns {
                 name,
                 remaining,
             } => {
-                let p = next
-                    .encounter(campaign, encounter)?
-                    .participants
-                    .iter_mut()
-                    .find(|p| p.id == id)
-                    .ok_or(Error::Invalid("Unknown participant"))?;
+                let p = next.encounter(campaign, encounter)?.participant_mut(id)?;
                 p.resources.retain(|(key, _)| key != &name);
                 if let Some(value) = remaining {
                     p.resources.push((name, value));
                 }
+            }
+            Change::SetCondition {
+                campaign,
+                encounter,
+                id,
+                condition,
+                rounds,
+            } => {
+                let p = next.encounter(campaign, encounter)?.participant_mut(id)?;
+                p.conditions.retain(|(old, _)| *old != condition);
+                if let Some(value) = rounds {
+                    p.conditions.push((condition, value));
+                }
+            }
+            Change::TickConditions {
+                campaign,
+                encounter,
+                id,
+            } => {
+                let p = next.encounter(campaign, encounter)?.participant_mut(id)?;
+                p.conditions.retain_mut(|(_, rounds)| match *rounds {
+                    0 => true,
+                    1 => false,
+                    _ => {
+                        *rounds -= 1;
+                        true
+                    }
+                });
+            }
+            Change::SetConcentration {
+                campaign,
+                encounter,
+                id,
+                concentration,
+            } => {
+                next.encounter(campaign, encounter)?
+                    .participant_mut(id)?
+                    .concentration = concentration;
             }
             Change::SetXp {
                 campaign,
@@ -1052,12 +1113,7 @@ impl Campaigns {
                 id,
                 xp,
             } => {
-                next.encounter(campaign, encounter)?
-                    .participants
-                    .iter_mut()
-                    .find(|p| p.id == id)
-                    .ok_or(Error::Invalid("Unknown participant"))?
-                    .xp = xp;
+                next.encounter(campaign, encounter)?.participant_mut(id)?.xp = xp;
             }
             Change::Initiative {
                 campaign,
@@ -1294,6 +1350,24 @@ pub enum Change {
         id: u32,
         name: String,
         remaining: Option<u8>,
+    },
+    SetCondition {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+        condition: Condition,
+        rounds: Option<u8>,
+    },
+    TickConditions {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+    },
+    SetConcentration {
+        campaign: u32,
+        encounter: u32,
+        id: u32,
+        concentration: Option<String>,
     },
     SetXp {
         campaign: u32,

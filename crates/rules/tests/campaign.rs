@@ -1509,3 +1509,140 @@ fn monster_identity_and_resources_are_bounded_and_independent() {
             .all(|p| p.resources.is_empty())
     );
 }
+
+#[test]
+fn combat_conditions_and_concentration_are_isolated_and_counted_explicitly() {
+    let mut c = setup();
+    apply(&mut c, participant("A", 10));
+    apply(&mut c, participant("B", 9));
+    let baseline = serde_json::to_value(&c).unwrap();
+    assert!(
+        baseline
+            .pointer("/campaigns/0/encounters/0/participants/0/conditions")
+            .is_none()
+    );
+    assert!(
+        baseline
+            .pointer("/campaigns/0/encounters/0/participants/0/concentration")
+            .is_none()
+    );
+    let condition = |id, kind: &str, rounds| json!({"operation":"set_condition","campaign":1,"encounter":2,"id":id,"condition":kind,"rounds":rounds});
+    let count = |id| json!({"operation":"tick_conditions","campaign":1,"encounter":2,"id":id});
+    let concentration = |id, name| json!({"operation":"set_concentration","campaign":1,"encounter":2,"id":id,"concentration":name});
+    reject(&mut c, condition(999, "prone", json!(1)));
+    reject(&mut c, condition(3, "prone", json!(100)));
+    reject(&mut c, count(999));
+    reject(&mut c, concentration(999, json!("Web")));
+    reject(&mut c, concentration(3, json!(" ")));
+    reject(&mut c, concentration(3, json!("x".repeat(101))));
+    apply(&mut c, condition(3, "prone", json!(0)));
+    apply(&mut c, condition(3, "poisoned", json!(2)));
+    apply(&mut c, condition(3, "stunned", json!(1)));
+    apply(&mut c, condition(3, "poisoned", json!(3)));
+    apply(&mut c, condition(4, "poisoned", json!(2)));
+    apply(&mut c, concentration(3, json!("Web")));
+    apply(&mut c, concentration(4, json!("Bless")));
+    apply(
+        &mut c,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":3,"delta":-4}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"next","campaign":1,"encounter":2}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"previous","campaign":1,"encounter":2}),
+    );
+    use wayfarer_rules::combat::Condition::*;
+    let e = |c: &Campaigns| c.campaigns[0].encounters[0].clone();
+    assert_eq!(
+        e(&c).participants[0].conditions,
+        vec![(Prone, 0), (Stunned, 1), (Poisoned, 3)]
+    );
+    let encoded = serde_json::to_string(&c).unwrap();
+    c = serde_json::from_str(&encoded).unwrap();
+    c.validate().unwrap();
+    apply(&mut c, count(3));
+    assert_eq!(
+        e(&c).participants[0].conditions,
+        vec![(Prone, 0), (Poisoned, 2)]
+    );
+    assert_eq!(e(&c).participants[1].conditions, vec![(Poisoned, 2)]);
+    apply(
+        &mut c,
+        json!({"operation":"undo_combat_edit","campaign":1,"encounter":2}),
+    );
+    assert_eq!(e(&c).participants[0].hp, 8);
+    assert_eq!(
+        e(&c).participants[0].conditions,
+        vec![(Prone, 0), (Poisoned, 2)]
+    );
+    assert_eq!(e(&c).participants[0].concentration.as_deref(), Some("Web"));
+    for (field, value) in [
+        ("conditions", json!([["prone", 0], ["prone", 1]])),
+        ("conditions", json!([["prone", 100]])),
+        ("conditions", json!(vec![json!(["prone", 0]); 15])),
+        ("concentration", json!("")),
+    ] {
+        let mut bad = serde_json::to_value(&c).unwrap();
+        bad["campaigns"][0]["encounters"][0]["participants"][0][field] = value;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    apply(&mut c, condition(3, "prone", Value::Null));
+    apply(&mut c, concentration(3, json!("Hold Person")));
+    assert_eq!(
+        e(&c).participants[0].concentration.as_deref(),
+        Some("Hold Person")
+    );
+    apply(&mut c, concentration(3, Value::Null));
+    assert!(e(&c).participants[0].concentration.is_none());
+    apply(&mut c, count(3));
+    assert_eq!(e(&c).participants[0].conditions, vec![(Poisoned, 1)]);
+    apply(&mut c, count(3));
+    assert!(e(&c).participants[0].conditions.is_empty());
+    apply(&mut c, condition(3, "prone", json!(0)));
+    apply(
+        &mut c,
+        json!({"operation":"copy_encounter","campaign":1,"source":2,"from_template":false,"to_template":true,"name":"Fresh"}),
+    );
+    let template = &c.campaigns[0].templates[0];
+    assert!(
+        template
+            .participants
+            .iter()
+            .all(|p| p.conditions.is_empty() && p.concentration.is_none())
+    );
+    for (field, value) in [
+        ("conditions", json!([["prone", 0]])),
+        ("concentration", json!("Bless")),
+    ] {
+        let mut bad = serde_json::to_value(&c).unwrap();
+        bad["campaigns"][0]["templates"][0]["participants"][0][field] = value;
+        assert!(
+            serde_json::from_value::<Campaigns>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    apply(
+        &mut c,
+        json!({"operation":"reset_encounter","campaign":1,"encounter":2}),
+    );
+    assert!(
+        e(&c)
+            .participants
+            .iter()
+            .all(|p| p.conditions.is_empty() && p.concentration.is_none())
+    );
+}

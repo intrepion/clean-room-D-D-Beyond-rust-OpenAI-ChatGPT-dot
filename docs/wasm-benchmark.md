@@ -58,3 +58,42 @@ For the bounded (12 entries) participant resource counter, a vector of named
 pairs reduced the WASM from 891,361 B (map implementation) to 880,253 B;
 duplicate names and limits are explicitly validated. No dependency or budget
 gate changes.
+
+## v0.23 post-link WebAssembly optimization
+
+The new encounter conditions bring the raw Rust `web-release` WASM to
+898,829 B. Fat LTO with four codegen units yielded 923,359 B; thin LTO with one
+unit was byte-size-identical (898,829 B), and thin/four was 923,359 B.
+Retain the existing Rust profile.
+
+Measured upstream WebAssembly Binaryen `version_134.a`, native ARM64/Linux,
+from the official release (SHA-256 verified:
+`9dee1c7735f4aaff2a18bd62b6087147f49dff66e709de436ffa7560a208c4df`).
+The pinned npm `binaryen@134.0.0` build-only distribution produced byte-for-byte
+identical optimized output for this fixture (SHA-256
+`a2a953ca65f821e4dfeef9d474580ad19e9c0384898b4672a45295c92659be65`).
+It adds one dev package, approximately 24 MiB compressed / 109 MiB unpacked,
+no runtime dependency, and `npm audit --audit-level=moderate` found zero
+vulnerabilities. Native builds are unchanged. The optimizer uses only stable
+Rust target features and the existing gate still counts actual delivered
+WASM and the complete offline payload.
+
+| Artifact | WASM bytes | 50,000 dice rolls | 1,000 campaign edits |
+|---|---:|---:|---:|
+| Raw Rust | 898,829 | 80.37 ms | 344.73 ms |
+| Binaryen -Oz | 708,001 | 81.58 ms | 261.67 ms |
+
+Median of three serial warmed Node trials, original deterministic workload;
+both response SHA-256 digests identical. A 21.2% smaller engine and faster
+campaign edits justify the extra build tool. Reproduce by building
+`wayfarer-wasm` with the existing web profile, running `npm run build`
+in `web/`, then passing the raw WASM and generated optimized WASM to
+`scripts/benchmark-wasm.mjs`. Browser tests run against the actual optimized
+distribution, not the unoptimized input.
+
+After the v0.23 version bump, the actual delivery artifact was still 708,001 B
+and the two path builds produced identical engine SHA-256
+`97192876033c334b5116b3ad63b15c76a946423651b63c03b0597c6edbb5a377`.
+Re-running the same benchmark on this exact raw/optimized pair confirmed both
+response digests match: dice 79.38 / 81.18 ms; campaign edits 344.89 / 266.77 ms
+(raw / optimized median). Both browser suites passed 41/41.

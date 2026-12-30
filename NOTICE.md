@@ -14,3 +14,5 @@ Creature combat stat blocks in web/reference/srd-creatures.json are adapted from
 Encounter XP budgets adapt the combat encounter XP table in SRD 5.2.1 p. 202 (CC BY 4.0); mixed-level parties sum individual budgets.
 
 The native desktop preview embeds Liberation Sans Regular, distributed under the SIL Open Font License 1.1. The font and full accompanying text are in crates/desktop/assets/. The native previews and server are original software and do not include proprietary tools or art.
+
+Build-only WebAssembly optimization uses Binaryen 134, Apache-2.0. The pinned npm Binaryen distribution is not included in the shipped browser application.

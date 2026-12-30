@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.22 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.23 <span id="offline-status" role="status"></span></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections"><div class="nav-inner"><a href="#roster-title">Characters</a><a href="#builder">Build</a><a href="#sheet-panel">Sheet</a><a href="#equipment-panel">Equipment</a><a href="#spells-panel">Spells</a><a href="#dice-panel">Dice</a><a href="#compendium">Compendium</a><a href="#campaigns">Campaigns</a><a href="#backup-panel">Backups</a></div></nav>
 <main>
@@ -106,7 +106,7 @@ type HomebrewData={kind:'rule'}|{kind:'spell',level:number,school:string,ritual:
 type HomebrewEntry={id:number,name:string,description:string,data:HomebrewData};
 type Library={version:number,next_id:number,bookmarks:RefKey[],homebrew:HomebrewEntry[]};
 type RefEntry={key:RefKey,title:string,meta:string,body:string};
-type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string,xp?:number,creature?:string,resources?:[string,number][]};
+type Participant={id:number,name:string,ac:number,max_hp:number,hp:number,initiative:number,source:string,xp?:number,creature?:string,resources?:[string,number][],conditions?:[string,number][],concentration?:string};
 type CombatUndo={id:number,hp:number,initiative:number};
 type Encounter={id:number,name:string,round:number,turn:number|null,participants:Participant[],undo_edit?:CombatUndo};
 type EventProfile={title:string,world_time:string,notes:string,quest:number|null,encounter:number|null};
@@ -369,7 +369,7 @@ $('enc-template-use').addEventListener('click',()=>{const t=chosenTemplate();if(
 $('enc-template-delete').addEventListener('click',()=>{const t=chosenTemplate();if(t&&campaignId!==null&&confirm('Delete this reusable template? Existing encounters remain unchanged.'))campaignChange({operation:'delete_template',campaign:campaignId,id:t.id})});
 $('enc-template-save').addEventListener('click',()=>{const e=encounter();if(e&&copyEncounter(e,false,true,$('enc-copy-name').value.trim()||e.name))$('enc-copy-name').value=''});
 $('enc-duplicate').addEventListener('click',()=>{const e=encounter();if(e&&copyEncounter(e,false,false,$('enc-copy-name').value.trim()||Array.from(e.name+' copy').slice(0,80).join('')))$('enc-copy-name').value=''});
-$('enc-reset').addEventListener('click',()=>{if(confirm('Restore all encounter snapshot HP to maximum and reset the round and turn? Character sheets are unchanged.'))encounterChange('reset_encounter')});
+$('enc-reset').addEventListener('click',()=>{if(confirm('Restore encounter HP and resources, clear conditions and concentration, and reset the round and turn? Character sheets are unchanged.'))encounterChange('reset_encounter')});
 let budgetCampaign:number|null=null;
 function usePartyLevels(){
  const members=campaign()?.party??[],levels=members.flatMap(m=>{const c=collection.characters.find(e=>e.id===m.character_id);return c?[c.character.progression.level]:[]});
@@ -414,7 +414,7 @@ function renderCampaigns(){
  selectRows('encounter-character',collection.characters.map(c=>({id:String(c.id),name:c.character.name})));
  selectRows('encounter-homebrew',collection.library.homebrew.filter(h=>h.data.kind==='creature').map(h=>({id:String(h.id),name:h.name})));
  $('character-use').disabled=collection.characters.length===0;$('homebrew-use').disabled=$('encounter-homebrew').disabled;
- const list=$('encounter-roster'),open=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-monster][open]')).map(d=>d.dataset.monster));list.replaceChildren();
+ const list=$('encounter-roster'),open=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-monster][open]')).map(d=>d.dataset.monster)),openConditions=new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-conditions][open]')).map(d=>d.dataset.conditions));list.replaceChildren();
  for(const p of e.participants){
   const row=document.createElement('div');row.className='encounter-row';row.dataset.id=String(p.id);if(p.id===e.turn)row.classList.add('current-turn');
   const title=document.createElement('strong');title.textContent=(p.id===e.turn?'▶ ':'')+p.name;
@@ -429,8 +429,31 @@ function renderCampaigns(){
   xp.addEventListener('change',()=>{if(xp.checkValidity())encounterChange('set_xp',{id:p.id,xp:xp.value===''?null:Number(xp.value)});else xp.value=p.xp===undefined?'':String(p.xp)});
   const xpLabel=document.createElement('label');xpLabel.textContent='Hostile XP';xpLabel.style.flex='0 0 auto';xpLabel.style.minWidth='0';xpLabel.append(xp);
   actions.append(initiative,amount,xpLabel,button('Damage',()=>health(-1)),button('Heal',()=>health(1)),button('Remove',()=>encounterChange('remove_participant',{id:p.id})));
-  row.append(title,detail,actions);const monster=creatures.find(c=>c.name===(p.creature??(p.source==='SRD creature'?p.name:null)));if(monster)row.append(monsterActions(p,monster,open.has(String(p.id))));list.append(row);
+  row.append(title,detail,actions,combatConditions(p,openConditions.has(String(p.id))));const monster=creatures.find(c=>c.name===(p.creature??(p.source==='SRD creature'?p.name:null)));if(monster)row.append(monsterActions(p,monster,open.has(String(p.id))));list.append(row);
  }
+}
+function combatConditions(p:Participant,open:boolean){
+ const panel=document.createElement('details');panel.dataset.conditions=String(p.id);panel.open=open;
+ const conditions=p.conditions??[],summary=document.createElement('summary'),pretty=(value:string)=>value[0].toUpperCase()+value.slice(1);
+ summary.textContent='Combat conditions · '+p.name;
+ const visible=document.createElement('span');visible.className='helper';visible.textContent=(conditions.length?conditions.map(([kind,rounds])=>pretty(kind)+(rounds?' ('+rounds+' round'+(rounds===1?'':'s')+')':' (until removed)')).join(' · '):'No conditions')+' · Concentration: '+(p.concentration??'none');summary.append(document.createElement('br'),visible);panel.append(summary);
+ const help=document.createElement('p');help.className='helper';help.textContent='Tracks this encounter snapshot only. Count down timed conditions when the GM chooses; moving initiative does not change durations or alter character sheets. Resolve concentration saves and condition effects manually.';panel.append(help);
+ const button=(label:string,fn:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label+' '+p.name);b.addEventListener('click',fn);return b};
+ const change=(operation:string,extra:Record<string,unknown>={})=>encounterChange(operation,{id:p.id,...extra});
+ const form=document.createElement('div');form.className='two';
+ const kind=document.createElement('select');kind.setAttribute('aria-label','Condition for '+p.name);
+ for(const input of document.querySelectorAll<HTMLInputElement>('input.condition')){const option=document.createElement('option');option.value=input.value;option.textContent=pretty(input.value);kind.append(option)}
+ const rounds=document.createElement('input');rounds.type='number';rounds.min='0';rounds.max='99';rounds.value='0';rounds.setAttribute('aria-label','Condition rounds for '+p.name);
+ const kindLabel=document.createElement('label');kindLabel.textContent='Condition';kindLabel.style.minWidth='0';kindLabel.append(kind);const roundsLabel=document.createElement('label');roundsLabel.textContent='Rounds (0 = until removed)';roundsLabel.append(rounds);
+ form.append(kindLabel,roundsLabel,button('Set condition',()=>{if(rounds.checkValidity()&&rounds.value!=='')change('set_condition',{condition:kind.value,rounds:Number(rounds.value)})}));panel.append(form);
+ const active=document.createElement('div');active.className='roster-row';
+ for(const [k,n] of conditions){const b=button('Remove '+pretty(k),()=>change('set_condition',{condition:k,rounds:null}));b.title=n?n+' rounds':'Until removed';active.append(b)}
+ const tick=button('Count down one round',()=>change('tick_conditions'));tick.disabled=!conditions.some(([,n])=>n>0);active.append(tick);panel.append(active);
+ const conc=document.createElement('input');conc.maxLength=100;conc.value=p.concentration??'';conc.placeholder='Ongoing spell or effect';conc.style.width='100%';conc.setAttribute('aria-label','Concentration for '+p.name);
+ const cLabel=document.createElement('label');cLabel.textContent='Concentration';cLabel.append(conc);
+ const cform=document.createElement('div');cform.className='roster-row';cform.append(cLabel,button('Set concentration',()=>{const value=conc.value.trim();if(value)change('set_concentration',{concentration:value})}));
+ const end=button('End concentration',()=>change('set_concentration',{concentration:null}));end.disabled=!p.concentration;cform.append(end);panel.append(cform);
+ return panel;
 }
 function monsterActions(p:Participant,monster:Creature,open:boolean){
  const panel=document.createElement('details');panel.dataset.monster=String(p.id);panel.open=open;

@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","timed condition countdown","*rounds -= 1;","*rounds += 1;"),
+ ("campaign.rs","timed condition expiry","0 => true,\n                    1 => false,","0 => true,\n                    1 => true,"),
+ ("campaign.rs","one condition instance","p.conditions.retain(|(old, _)| *old != condition);","p.conditions.retain(|_| true);"),
  ("campaign.rs","resource duplicate prevention","p.resources.retain(|(key, _)| key != &name);","p.resources.retain(|_| true);"),
  ("campaign.rs","resource capacity","p.resources.len() > 12","p.resources.len() > 13"),
  ("campaign.rs","fresh template clears spent resources","p.id = next.allocate()?;\n                    p.hp = p.max_hp;\n                    p.resources.clear();","p.id = next.allocate()?;\n                    p.hp = p.max_hp;"),
