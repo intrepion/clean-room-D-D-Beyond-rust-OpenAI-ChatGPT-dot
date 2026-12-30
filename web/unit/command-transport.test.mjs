@@ -124,3 +124,26 @@ test('v7 converts only character records, never a root character identity',()=>{
  assert.equal(encodeCommand(cmd,6).player_journal.character,7);
  assert.deepEqual(encodeCommand({action:'unknown',character:{name:'Literal'}},7),{unknown:{character:{name:'Literal'}}});
 });
+
+test('v8 compacts nested Combat and Spellbook records including omitted native defaults, not character IDs',()=>{
+ const hero={version:1,name:'Hero',class:'fighter',ancestry:'Human',background:'Sage',scores:[14,14,14,14,14,14],proficient:Array(18).fill(false),armor:'none',shield:false,hp:10,inventory:[]};
+ const defaults=[0,0,0,0,false,false,0,[],[0,0,0,0,0],[],false,[],[]],spells=[[],Array(9).fill(0),null];
+ const wire=encodeCommand({action:'inspect',character:hero},8).inspect.character;
+ assert.deepEqual(wire[8],defaults);assert.deepEqual(wire[9],spells);
+ const old=encodeCommand({action:'inspect',character:hero},7).inspect.character;assert.deepEqual(old[8],{});assert.deepEqual(old[9],{});
+ const full={...hero,combat:{temporary_hp:4,hit_dice_spent:1,successes:1,failures:2,stable:false,dead:false,exhaustion:3,conditions:['prone'],coins:[5,4,3,2,1],attacks:[{name:'Staff'}],heroic_inspiration:true,features:[{name:'Ward'}],modifiers:[{source:'Potion'}]},spellbook:{entries:[{name:'Bolt'}],spent:[1,0,0,0,0,0,0,0,0],concentration:'Ward'}};
+ const before=JSON.stringify(full),f=encodeCommand({action:'inspect',character:full},8).inspect.character;
+ assert.deepEqual(f[8],[4,1,1,2,false,false,3,['prone'],[5,4,3,2,1],[{name:'Staff'}],true,[{name:'Ward'}],[{source:'Potion'}]]);
+ assert.deepEqual(f[9],[[{name:'Bolt'}],[1,0,0,0,0,0,0,0,0],'Ward']);assert.equal(JSON.stringify(full),before);
+ const collection={version:1,next_id:2,active:1,characters:[{id:1,character:full}]};
+ const compact=encodeCommand({action:'collection',collection,change:{operation:'inspect'}},8).collection.collection;assert.ok(Array.isArray(compact));assert.deepEqual(compact[3][0][1],f);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'import_campaign',bundle:collection}},8).collection.change.import_campaign.bundle[3][0][1],f);
+ assert.deepEqual(encodeCommand({action:'collection',change:{operation:'replace',id:1,character:full}},8).collection.change.replace.character,f);
+ assert.equal(encodeCommand({action:'player_journal',collection,campaign:1,session:2,character:1},8).player_journal.character,1);
+ for(const [key,index] of [['combat',8],['spellbook',9]]){
+  assert.equal(encodeCommand({action:'inspect',character:{...hero,[key]:[]}},8).inspect.character[index],null);
+  assert.deepEqual(encodeCommand({action:'inspect',character:{...hero,[key]:{unexpected:'bad'}}},8).inspect.character[index],{unexpected:'bad'});
+ }
+ const partial=encodeCommand({action:'inspect',character:{...hero,combat:{coins:[1,2,3,4,5]},spellbook:{concentration:'Ward'}}},8).inspect.character;
+ assert.deepEqual(partial[8],[0,0,0,0,false,false,0,[],[1,2,3,4,5],[],false,[],[]]);assert.deepEqual(partial[9],[[],Array(9).fill(0),'Ward']);
+});

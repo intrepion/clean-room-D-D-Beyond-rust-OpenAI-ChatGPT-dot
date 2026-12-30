@@ -4,7 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['tracked-route',[
+const groups=[['turn-review',[
+ ['finished encounter not reviewable','e.completion||',''],
+ ['round wraps and saturates','wrap?Math.min(4294967295,e.round+1):e.round','e.round'],
+ ['only active effects','p.active&&',''],
+ ['include effects that current participant casts','p.source===current.id||p.targets.includes(current.id)','p.targets.includes(current.id)'],
+ ['movement remaining subtracts used','economy.movement_limit-economy.movement_used','economy.movement_limit'],
+ ['full encounter signature invalidates reviewed turn','JSON.stringify([campaign,e])','JSON.stringify([campaign,e.id,e.turn])'],
+]],['tracked-route',[
  ['explicit cost fits remaining','cost>expected.movement_limit-expected.movement_used','cost>=expected.movement_limit-expected.movement_used'],
  ['move requires exact round','move.round===encounter.round&&',''],
  ['move requires exact turn','move.turn===encounter.turn&&',''],
@@ -71,17 +78,23 @@ const groups=[['tracked-route',[
  ['critical dice multiplier',"outcome==='critical'?2:1","outcome==='critical'?1:1"],
  ['half damage rounds down','Math.floor(safe/2)','Math.ceil(safe/2)'],
 ]],['command-transport',[
- ['v7 only converts character record commands','version!==7||CHARACTER_ACTIONS.includes(name)','true'],
+ ['v8 nested character codec enabled','version===8?character8:','false?character8:'],
+ ['v8 collection codec enabled','version===8?collection8:','false?collection8:'],
+ ['v8 combat tuple converted',"field(v,'combat',combat8)","v"],
+ ['v8 spellbook tuple converted',"'spellbook',spellbook8","'spellbook',x=>x"],
+ ['v8 native coin default',"['coins',[0,0,0,0,0]]","['coins',[0,0,0,0,1]]"],
+ ['v8 adapter invoked','version===7||version===8?adapt','version===7?adapt'],
+ ['v7 only converts character record commands','version<7||CHARACTER_ACTIONS.includes(name)','true'],
  ['v7 direct character tuple enabled','version===7?character7:character','false?character7:character'],
  ['v7 collection tuple enabled','version===7?collection7:','false?collection7:'],
- ['v7 adapter invoked','version===6||version===7?adapt','version===6?adapt'],
+ ['v7 adapter invoked','version===6||version===7||version===8?adapt','version===6||version===8?adapt'],
  ['v7 native next container default',"['next_container_id',1]","['next_container_id',0]"],
  ['v6 tuple wrapper conversion is enabled','version===6?collection6:','false?collection6:'],
  ['v5 tuple conversion is enabled','version===5?collection5:collection','false?collection5:collection'],
  ['reject unknown tuple fields','if(Object.keys(value).some(key=>!fields.some(f=>f[0]===key)))return value;','if(false)return value;'],
  ['preserve tuple native defaults','Object.hasOwn(value,k)?value[k]:d','value[k]'],
 
- ['v4 actually adapts data','version===4||version===5||version===6||version===7?adapt(raw,domain,name,version)','version===5||version===6||version===7?adapt(raw,domain,name,version)'],
+ ['v4 actually adapts data','version===4||version===5||version===6||version===7||version===8?adapt(raw,domain,name,version)','version===5||version===6||version===7||version===8?adapt(raw,domain,name,version)'],
  ['v4 bookmarks are tagged',"field(fields,'key',data)","fields"],
  ['nested vitality command',"domain==='campaign'&&name==='vitality'","domain==='campaign'&&name==='wrong'",],
  ['unit command fields cannot disappear','Object.keys(fields).length?','false?'],

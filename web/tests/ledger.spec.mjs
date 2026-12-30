@@ -1990,3 +1990,31 @@ test('GM-reviewed linked route changes map and movement tracking together, with 
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-route-panel summary').click();await page.locator('#map-token-select').selectOption(hero);await expect(tracker).toContainText('25 ft available');await expect(page.locator('#map-token-summary')).toContainText('Mira (2, 2)');await expect(undo).toBeDisabled();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('optional DM turn review shows exact reminders, rejects stale review and never advances effects',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Turn review');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Bridge');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative] of [['Mira','20'],['Rowan','10']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.getByRole('button',{name:'Add participant'}).click()}
+ const open=page.locator('#turn-review-open'),review=page.locator('#turn-review-content'),summary=page.locator('#turn-review-summary'),details=page.locator('#turn-review-details'),confirm=page.locator('#turn-review-confirm'),status=page.locator('#turn-review-status');
+ await expect(open).toBeDisabled();
+ const a=page.locator('#encounter-roster > .encounter-row').filter({has:page.getByRole('spinbutton',{name:'Initiative for Mira',exact:true})});
+ await a.locator('details[data-economy] summary').click();await page.getByRole('checkbox',{name:'Action spent for Mira',exact:true}).check();await page.getByRole('checkbox',{name:'Reaction spent for Mira',exact:true}).check();await page.getByRole('spinbutton',{name:'Movement allowance (ft) for Mira'}).fill('30');await page.getByRole('spinbutton',{name:'Movement used (ft) for Mira'}).fill('10');await page.getByRole('button',{name:'Apply economy Mira'}).click();
+ await a.locator('details[data-conditions] summary').click();
+ async function condition(kind,rounds){await page.getByRole('combobox',{name:'Condition for Mira',exact:true}).selectOption(kind);await page.getByRole('spinbutton',{name:'Condition rounds for Mira',exact:true}).fill(String(rounds));await page.getByRole('button',{name:'Set condition Mira',exact:true}).click()}
+ await condition('prone',0);await condition('poisoned',2);
+ await page.getByRole('textbox',{name:'Concentration for Mira',exact:true}).fill('Private lantern');await page.getByRole('button',{name:'Set concentration Mira',exact:true}).click();
+ await page.locator('#spell-effects-panel summary').click();const effects=page.locator('#spell-effects');
+ await effects.getByRole('textbox',{name:'Effect name'}).fill('Private ward');await effects.getByRole('combobox',{name:'Effect source'}).selectOption({label:'Mira'});await effects.getByRole('spinbutton',{name:'Effect remaining rounds'}).fill('2');await effects.getByRole('checkbox',{name:'Concentration effect'}).check();await effects.getByRole('checkbox',{name:'Effect target Rowan'}).check();await effects.getByRole('button',{name:'Save spell effect'}).click();
+ await page.locator('#encounter-start').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns[0].encounters[0]);
+ const before=await read();await open.click();await expect(confirm).toBeFocused();await expect(summary).toContainText('Round 1 · Mira');await expect(summary).toContainText('Rowan');await expect(details).toContainText('Action spent · Bonus action ready · Reaction spent · 20 ft tracked movement remaining');await expect(details).toContainText('prone (until removed)');await expect(details).toContainText('poisoned (2 rounds)');await expect(details).toContainText('Concentration: Private lantern');await expect(details).toContainText('Private ward · caster · 2 rounds remaining · concentration');expect(await read()).toEqual(before);
+ await page.locator('#turn-review-cancel').click();await expect(review).toBeHidden();await expect(open).toBeFocused();expect(await read()).toEqual(before);
+ await open.click();await condition('poisoned',3);await expect(review).toBeHidden();await expect(confirm).toBeDisabled();await expect(status).toContainText('Encounter changed');
+ await open.click();await expect(details).toContainText('poisoned (3 rounds)');const edited=await read();await confirm.click();await expect(open).toBeFocused();await expect(page.locator('#encounter-round')).toContainText('Turn: Rowan');const advanced=await read();expect(advanced.participants).toEqual(edited.participants);expect(advanced.spell_effects).toEqual(edited.spell_effects);
+ await open.click();await expect(summary).toContainText('Round 1 · Rowan');await expect(summary).toContainText('round 2');await expect(details).toContainText('Action economy not tracked');await expect(details).toContainText('Private ward · target · 2 rounds remaining');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await confirm.click();await expect(page.locator('#encounter-round')).toContainText('Round 2 · Turn: Mira');expect((await read()).spell_effects).toEqual(edited.spell_effects);
+ await open.click();await page.reload();await expect(review).toBeHidden();await expect(page.locator('#encounter-round')).toContainText('Round 2 · Turn: Mira');
+ await open.click();await page.locator('#encounter-outcome').fill('Talked it through');await page.locator('#encounter-finish-form button').click();await expect(review).toBeHidden();await expect(open).toBeDisabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

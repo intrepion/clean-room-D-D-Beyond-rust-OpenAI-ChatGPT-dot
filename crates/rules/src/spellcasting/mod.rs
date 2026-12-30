@@ -180,12 +180,14 @@ pub struct SpellChoice {
     pub name: String,
     pub prepared: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+compact_record! {
+#[derive(Default)]
+#[serde(default)]
 pub struct Spellbook {
     pub entries: Vec<SpellChoice>,
     pub spent: [u8; 9],
     pub concentration: Option<String>,
+}
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SpellView {

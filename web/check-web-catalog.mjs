@@ -19,7 +19,7 @@ assert.deepEqual([...CHARACTER_ACTIONS].sort(),characterActions,'Exact Character
 for(const [file,record,converter] of [
  ['campaign.rs','Campaign','campaign5'],['campaign.rs','Encounter','encounter5'],['campaign.rs','Participant','participant5'],
  ['maps.rs','TacticalMap','map5'],['maps.rs','Token','token5'],['campaign.rs','Campaigns','campaigns6'],
- ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6'],['lib.rs','Character','character7']
+ ['collection.rs','Collection','collection6'],['collection.rs','Entry','entry6'],['lib.rs','Character','character7'],['combat.rs','Combat','combat8'],['spellcasting/mod.rs','Spellbook','spellbook8']
 ]){
  const source=await readFile('../crates/rules/src/'+file,'utf8');
  const start=source.indexOf('pub struct '+record+' {');assert.notEqual(start,-1,record);
@@ -38,10 +38,10 @@ assert.equal(catalogNames[0],'catalog-'+createHash('sha256').update(packed).dige
 const catalog=JSON.parse(gunzipSync(packed));
 const engineNames=names.filter(x=>/^engine-[a-f0-9]{20}\.wasm$/.test(x));assert.equal(engineNames.length,1);
 const {instance:{exports:ex}}=await WebAssembly.instantiate(await readFile('dist/generated/'+engineNames[0]));
-assert.equal(ex.wl_transport_version(),7);
+assert.equal(ex.wl_transport_version(),8);
 assert.deepEqual(catalog.errors,{...await loadErrorCatalog()});
 function execute(cmd){
- const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,7))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
+ const bytes=Buffer.from(JSON.stringify(encodeCommand(cmd,8))),ptr=ex.wl_input(bytes.length);assert.notEqual(ptr,0);
  new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);
  const out=ex.wl_execute();
  return decodeResponse(JSON.parse(Buffer.from(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())).toString()),catalog.errors);
@@ -182,7 +182,7 @@ assert.equal(tagged.campaigns.campaigns[0].maps[0].tokens[0].x,0);
 // Objects with unknown fields must not be silently shortened into valid tuples.
 const badRecord=structuredClone(tagged);badRecord.campaigns.campaigns[0].unexpected=true;
 assert.equal(execute({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');assert.equal(native({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');
-const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},7);
+const positional=encodeCommand({action:'collection',collection:tagged,change:{operation:'inspect'}},8);
 for(const extra of [true,false]){const malformed=structuredClone(positional);const record=malformed.collection.collection[5][1][0];if(extra)record.push(0);else record.pop();assert.equal(raw(JSON.stringify(malformed)).kind,'error')}
 // Direct legacy Character defaults and tuple shape are identical to native.
 const legacyHero=structuredClone(h);
@@ -191,6 +191,17 @@ legacyHero.hp=1;
 assert.deepEqual(parity({action:'inspect',character:legacyHero}).sheet.character, native({action:'inspect',character:legacyHero}).sheet.character);
 const badHero={...h,unknown:true};assert.equal(execute({action:'inspect',character:badHero}).kind,'error');assert.equal(native({action:'inspect',character:badHero}).kind,'error');
 for(const extra of [true,false]){const bad=structuredClone(positional);const char=bad.collection.collection[3][0][1];if(extra)char.push(0);else char.pop();assert.equal(raw(JSON.stringify(bad)).kind,'error')}
+// Legacy omitted/partial nested defaults and malformed tuple records.
+const minimalNested={...legacyHero,combat:{temporary_hp:1},spellbook:{}};
+assert.equal(parity({action:'inspect',character:minimalNested}).sheet.character.combat.temporary_hp,1);
+for(const [key,index] of [['combat',8],['spellbook',9]]){
+ const bad={...h,[key]:{unknown:true}};
+ assert.equal(execute({action:'inspect',character:bad}).kind,'error');assert.equal(native({action:'inspect',character:bad}).kind,'error');
+ for(const extra of [true,false]){
+  const malformed=structuredClone(positional);const fields=malformed.collection.collection[3][0][1][index];if(extra)fields.push(0);else fields.pop();
+  assert.equal(raw(JSON.stringify(malformed)).kind,'error');
+ }
+}
 const missingHero=structuredClone(h);delete missingHero.name;assert.equal(execute({action:'inspect',character:missingHero}).kind,'error');assert.equal(native({action:'inspect',character:missingHero}).kind,'error');
 changeTagged({operation:'campaign',change:{operation:'add_session',campaign:cid,date:'2026-12-30',title:'Journal fixture',notes:'Private'}});
 const sid=tagged.campaigns.campaigns[0].sessions[0].id;
@@ -209,4 +220,4 @@ for(const malformed of [
  const result=execute(cmd),ordinary=native(cmd);assert.equal(result.kind,'error');assert.equal(ordinary.kind,'error');if(malformed.kind==='skilled')assert.deepEqual(result,ordinary);
 }
 assert.equal(raw('{"advancement":{"character":null,"change":{"select":{"level":4,"choice":"alert"}}}}').kind,'error');
-console.log('Compact v7 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');
+console.log('Compact v8 tagged/tuple document parity: all feat, homebrew, reference and DM pin variants, two import paths, exact original JSON and malformed rejection.');

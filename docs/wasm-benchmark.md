@@ -360,3 +360,23 @@ offline migration passed. Final standard medians 63.74/247.24 ms (roll/
 campaign); tagged baseline/current 65.30/65.06 ms and 297.41/295.86 ms,
 encoder 21.88/25.49 ms, identical tagged response digests. Existing budgets
 and gates unchanged.
+
+## Nested Character combat and spellbook tuples (v0.80)
+
+Same-tree isolated v0.79 baseline 897,436 B → 893,032 B (4,404 B saved)
+using v8 only for transient Combat and Spellbook records at Character
+schema paths. Native serde defaults, saved JSON and responses stay
+unchanged, older benchmark codecs retained. Tagged deterministic roll
+and populated campaign digests match. Serial warm medians baseline/
+candidate 63.68/65.01 ms (50,000 rolls), 290.04/289.42 ms (1,000 campaign
+edits), 25.57/32.47 ms (1,000 encodings; an additional 6.90 μs per
+encoding). Adopted for size headroom, not a speed claim. Full final
+verification required before counting.
+
+Final v0.80: 893,032 B WASM and 1,476,271 B offline payload; both
+102-case browser suites, native/compact schema/default/malformed parity and
+the real v0.10 offline upgrade passed. Standard medians 63.84/244.41 ms
+(roll/campaign). Populated tagged baseline/current medians 64.54/65.74 ms,
+295.62/295.87 ms and 27.07/32.80 ms encoding, identical tagged response
+digests. Browser-only turn review does not mutate game state until the
+explicit ordinary next-turn command. Budgets unchanged.

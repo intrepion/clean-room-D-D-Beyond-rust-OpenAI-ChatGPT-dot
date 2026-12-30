@@ -53,10 +53,11 @@ macro_rules! compact_data_enum {
 }
 // Browser wire tuples are transient; the native/saved object schema is unchanged.
 macro_rules! compact_record {
-    (pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
+    ($(#[$outer:meta])* pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
         #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
         #[cfg_attr(not(all(target_arch = "wasm32", feature = "web-catalog-assets")), derive(Deserialize))]
         #[serde(deny_unknown_fields)]
+        $(#[$outer])*
         pub struct $name { $($(#[$attr])* pub $field: $ty,)* }
         #[cfg(all(target_arch = "wasm32", feature = "web-catalog-assets"))]
         impl<'de> Deserialize<'de> for $name {

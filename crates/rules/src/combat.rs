@@ -871,8 +871,9 @@ impl EffectModifier {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+compact_record! {
+#[derive(Default)]
+#[serde(default)]
 pub struct Combat {
     pub temporary_hp: u16,
     pub hit_dice_spent: u8,
@@ -888,6 +889,7 @@ pub struct Combat {
     pub features: Vec<FeatureResource>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub modifiers: Vec<EffectModifier>,
+}
 }
 impl Combat {
     pub fn validate(&self, c: &Character) -> Result<(), Error> {
