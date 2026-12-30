@@ -2628,3 +2628,21 @@ test('guided feat review starts from reviewed subclass and level without stackin
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
  try{await commit.click();await expect(page.locator('#current-level')).toHaveValue('4');const saved=await read(),hero=saved.characters[0].character;expect(hero.scores[0]).toBe(score+2);expect(hero.subclasses).toEqual(['champion']);expect(hero.feat_decisions).toEqual([{level:4,choice:{kind:'asi',bonuses:[2,0,0,0,0,0]}}]);await page.reload();await expect(page.locator('#current-level')).toHaveValue('4');expect(await read()).toEqual(saved);}finally{await context.setOffline(false)}
 });
+test('guided advancement changes explicit prepared spells but preserves existing reference, spent slot and concentration',async({page,context})=>{
+ await create(page);await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();
+ await addSpell(page,'Fog Cloud');await addSpell(page,'Magic Missile');await page.getByRole('button',{name:'Cast Fog Cloud',exact:true}).click();
+ await expect(page.locator('#slot-1')).toHaveText('1 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read();
+ await page.locator('#advancement-draft-panel summary').click();await page.locator('#level').fill('3');await page.locator('#advancement-draft-review').click();
+ await expect(page.locator('#advancement-spell-panel')).toBeVisible();await expect(page.locator('#advancement-spell-list')).toContainText('Magic Missile');
+ const commit=page.locator('#advancement-draft-commit'),result=page.locator('#advancement-spell-result'),review=page.locator('#advancement-spell-review');
+ await page.getByRole('button',{name:'Remove advancement spell Magic Missile',exact:true}).click();await expect(commit).toBeDisabled();
+ await page.locator('#advancement-spell-search').fill('Shield');await page.locator('#advancement-spell-select').selectOption('Shield');await page.locator('#advancement-spell-add').click();await review.click();
+ await expect(result).toContainText('5 slots remaining');await expect(result).toContainText('concentration Fog Cloud');await expect(commit).toBeEnabled();const prior=await result.textContent();await review.click();await expect(result).toHaveText(prior);expect(await read()).toEqual(before);
+ await page.locator('#advancement-spell-skip').click();await expect(commit).toBeEnabled();await expect(page.locator('#advancement-spell-list')).toContainText('Magic Missile');await page.getByRole('button',{name:'Remove advancement spell Magic Missile',exact:true}).click();await page.locator('#advancement-spell-search').fill('Shield');await page.locator('#advancement-spell-select').selectOption('Shield');await page.locator('#advancement-spell-add').click();await review.click();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await commit.click();await expect(page.locator('#current-level')).toHaveValue('3');await expect(page.locator('#slot-1')).toHaveText('3 / 4');await expect(page.locator('#slot-2')).toHaveText('2 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');
+ const saved=await read(),book=saved.characters[0].character.spellbook;expect(book.entries.map(e=>e.name).sort()).toEqual(['Fog Cloud','Magic Missile','Shield']);expect(book.entries.filter(e=>e.prepared).map(e=>e.name).sort()).toEqual(['Fog Cloud','Shield']);expect(book.spent).toEqual(before.characters[0].character.spellbook.spent);expect(book.concentration).toBe('Fog Cloud');
+ await page.reload();await expect(page.locator('#slot-1')).toHaveText('3 / 4');expect(await read()).toEqual(saved);
+ }finally{await context.setOffline(false)}
+});

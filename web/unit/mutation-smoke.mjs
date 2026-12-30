@@ -66,6 +66,13 @@ const groups=[['advancement-feat',[
  ['commit view matches new sheet','JSON.stringify(view.sheet.character)!==JSON.stringify(added.character)','false'],
  ['commit receipt distinguishes unsaved',"saved?'Saved on this device.'","true?'Saved on this device.'"],
 ]],['new-character-spells',[
+ ['advancement spells skip already known','if(sheet.character.spellbook.entries.some(entry=>entry.name===name))continue;','if(false)continue;'],
+ ['advancement spells retain spent slots','JSON.stringify(before.spent)!==JSON.stringify(after.spent)','false'],
+ ['advancement spells retain concentration','before.concentration!==after.concentration','false'],
+ ['advancement spells retain reference entries','!before.entries.every(entry=>after.entries.some(e=>e.name===entry.name))','false'],
+ ['advancement spells exact prepared selection','!names.every(name=>prepared.includes(name))','false'],
+ ['advancement spells exact prepared count','prepared.length!==names.length','false'],
+
  ['draft spell selection bounded','names.length>profile.cantrip_limit+profile.prepared_limit','false'],
  ['draft spell choices distinct','new Set(names).size!==names.length','false'],
  ['draft adds every spell on exact previous sheet',"character:sheet.character,change:{operation:'add',name}","character:candidate.character,change:{operation:'add',name}"],
