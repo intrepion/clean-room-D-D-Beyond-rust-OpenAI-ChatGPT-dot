@@ -1,0 +1,11 @@
+/target/
+/.scratch/
+/web/node_modules/
+/web/dist/
+/web/.astro/
+/web/public/generated/
+/web/src/generated/
+/web/playwright-report/
+/web/test-results/
+*.profraw
+*.profdata

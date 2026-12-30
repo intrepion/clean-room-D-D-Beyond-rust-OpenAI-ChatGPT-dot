@@ -1,0 +1,34 @@
+import {test,expect} from '@playwright/test';
+async function create(page){
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Ready · create your character');await page.getByRole('button',{name:'Create character'}).click();await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');await expect(page.locator('#hp')).toHaveText('11 / 11');
+}
+test('create, calculated class and ability stats, equipment and skill',async({page})=>{
+ await create(page);await expect(page.locator('#mod-0')).toHaveText('+2');await expect(page.locator('#save-0')).toHaveText('+4');
+ await page.locator('#armor').selectOption('chain_mail');await page.locator('#shield').check();await expect(page.locator('#ac')).toHaveText('18');
+ await page.getByLabel('Perception',{exact:false}).check();await expect(page.locator('#passive')).toHaveText('12');
+ await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();await expect(page.locator('#hp')).toHaveText('7 / 7');await expect(page.locator('#save-3')).toHaveText('+3');
+});
+test('health inventory and reload',async({page})=>{
+ await create(page);await page.getByRole('button',{name:'Take one damage'}).click();await expect(page.locator('#hp')).toHaveText('10 / 11');await page.locator('#item').fill('Rope');await page.locator('#quantity').fill('3');await page.getByRole('button',{name:'Add',exact:true}).click();await expect(page.locator('#inventory')).toContainText('Rope × 3');
+ await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#hp')).toHaveText('10 / 11');await expect(page.locator('#inventory')).toContainText('Rope × 3');await page.getByRole('button',{name:'Remove Rope'}).click();await expect(page.locator('#inventory')).toBeEmpty();await page.getByRole('button',{name:'Rest',exact:true}).click();await expect(page.locator('#hp')).toHaveText('11 / 11');
+});
+test('dice uses valid result, mode validation',async({page})=>{
+ await create(page);await page.locator('#mode').selectOption('advantage');await page.locator('#bonus').fill('3');await page.getByRole('button',{name:'Roll dice'}).click();
+ const message=await page.locator('#roll').textContent();const match=message.match(/^(\d+), (\d+) \+ 3 = (\d+)$/);expect(match).not.toBeNull();expect(Number(match[3])).toBe(Math.max(Number(match[1]),Number(match[2]))+3);
+ await page.locator('#sides').selectOption('6');await page.getByRole('button',{name:'Roll dice'}).click();await expect(page.locator('#roll')).toContainText('requires one d20');
+});
+test('JSON backup import is atomic and text safe',async({page})=>{
+ await create(page);const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'Export character'}).click();const download=await downloadPromise;
+ const stream=await download.createReadStream();const parts=[];for await(const part of stream)parts.push(part);const doc=JSON.parse(Buffer.concat(parts));expect(doc.name).toBe('Mira Thorn');doc.name='<b>New</b>';
+ await page.locator('#import').setInputFiles({name:'character.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await expect(page.locator('#sheet-name')).toHaveText('<b>New</b>');await expect(page.locator('#sheet-name b')).toHaveCount(0);
+ doc.hp=999;await page.locator('#import').setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await expect(page.locator('#status')).toContainText('HP outside');await expect(page.locator('#sheet-name')).toHaveText('<b>New</b>');
+});
+test('offline reload preserves character',async({page,context})=>{
+ await create(page);await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await page.getByRole('button',{name:'Take one damage'}).click();await expect(page.locator('#hp')).toHaveText('10 / 11');}finally{await context.setOffline(false)}
+});
+test('mobile layout no horizontal overflow and keyboard form',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.locator('#name').fill('New Wanderer');await page.locator('#name').press('Enter');await expect(page.locator('#sheet-name')).toHaveText('New Wanderer');
+});

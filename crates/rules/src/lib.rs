@@ -1,0 +1,462 @@
+//! Original, deterministic level-one character calculations. SRD attribution in NOTICE.md.
+use serde::{Deserialize, Serialize};
+
+pub const MAX_DOCUMENT: usize = 64 * 1024;
+pub const ABILITIES: [&str; 6] = [
+    "Strength",
+    "Dexterity",
+    "Constitution",
+    "Intelligence",
+    "Wisdom",
+    "Charisma",
+];
+pub const SKILLS: [(&str, usize); 18] = [
+    ("Acrobatics", 1),
+    ("Animal Handling", 4),
+    ("Arcana", 3),
+    ("Athletics", 0),
+    ("Deception", 5),
+    ("History", 3),
+    ("Insight", 4),
+    ("Intimidation", 5),
+    ("Investigation", 3),
+    ("Medicine", 4),
+    ("Nature", 3),
+    ("Perception", 4),
+    ("Performance", 5),
+    ("Persuasion", 5),
+    ("Religion", 3),
+    ("Sleight of Hand", 1),
+    ("Stealth", 1),
+    ("Survival", 4),
+];
+pub const DIE_SIDES: [u32; 7] = [4, 6, 8, 10, 12, 20, 100];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Class {
+    Fighter,
+    Rogue,
+    Cleric,
+    Wizard,
+}
+impl Class {
+    pub fn hit_die(self) -> i16 {
+        match self {
+            Self::Fighter => 10,
+            Self::Rogue | Self::Cleric => 8,
+            Self::Wizard => 6,
+        }
+    }
+    pub fn saves(self) -> [usize; 2] {
+        match self {
+            Self::Fighter => [0, 2],
+            Self::Rogue => [1, 3],
+            Self::Cleric => [4, 5],
+            Self::Wizard => [3, 4],
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Armor {
+    None,
+    Leather,
+    StuddedLeather,
+    Hide,
+    ChainShirt,
+    ScaleMail,
+    Breastplate,
+    HalfPlate,
+    RingMail,
+    ChainMail,
+    Splint,
+    Plate,
+}
+impl Armor {
+    pub fn ac(self, dex: i16) -> i16 {
+        match self {
+            Self::None => 10 + dex,
+            Self::Leather => 11 + dex,
+            Self::StuddedLeather => 12 + dex,
+            Self::Hide => 12 + dex.min(2),
+            Self::ChainShirt => 13 + dex.min(2),
+            Self::ScaleMail | Self::Breastplate => 14 + dex.min(2),
+            Self::HalfPlate => 15 + dex.min(2),
+            Self::RingMail => 14,
+            Self::ChainMail => 16,
+            Self::Splint => 17,
+            Self::Plate => 18,
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Character {
+    pub version: u8,
+    pub name: String,
+    pub class: Class,
+    pub ancestry: String,
+    pub background: String,
+    pub scores: [u8; 6],
+    pub proficient: [bool; 18],
+    pub armor: Armor,
+    pub shield: bool,
+    pub hp: i16,
+    pub inventory: Vec<Item>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Item {
+    pub name: String,
+    pub quantity: u16,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Derived {
+    pub modifiers: [i16; 6],
+    pub saves: [i16; 6],
+    pub skills: [i16; 18],
+    pub proficiency: i16,
+    pub max_hp: i16,
+    pub ac: i16,
+    pub initiative: i16,
+    pub passive_perception: i16,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Sheet {
+    pub character: Character,
+    pub derived: Derived,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Invalid(&'static str),
+    Entropy,
+}
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(s) => f.write_str(s),
+            Self::Entropy => f.write_str("One or more dice require fresh entropy"),
+        }
+    }
+}
+impl std::error::Error for Error {}
+pub fn modifier(score: u8) -> i16 {
+    (i16::from(score) - 10).div_euclid(2)
+}
+fn text_ok(s: &str, max: usize) -> bool {
+    !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
+}
+impl Character {
+    pub fn new(
+        name: String,
+        class: Class,
+        ancestry: String,
+        background: String,
+        scores: [u8; 6],
+    ) -> Result<Self, Error> {
+        let mut value = Self {
+            version: 1,
+            name,
+            class,
+            ancestry,
+            background,
+            scores,
+            proficient: [false; 18],
+            armor: Armor::None,
+            shield: false,
+            hp: 0,
+            inventory: Vec::new(),
+        };
+        value.hp = value.derived().max_hp;
+        value.validate()?;
+        Ok(value)
+    }
+    pub fn derived(&self) -> Derived {
+        let modifiers = self.scores.map(modifier);
+        let mut saves = modifiers;
+        let proficiency = 2;
+        for index in self.class.saves() {
+            saves[index] += proficiency;
+        }
+        let skills = std::array::from_fn(|i| {
+            modifiers[SKILLS[i].1] + if self.proficient[i] { proficiency } else { 0 }
+        });
+        Derived {
+            modifiers,
+            saves,
+            skills,
+            proficiency,
+            max_hp: (self.class.hit_die() + modifiers[2]).max(1),
+            ac: self.armor.ac(modifiers[1]) + if self.shield { 2 } else { 0 },
+            initiative: modifiers[1],
+            passive_perception: 10 + skills[11],
+        }
+    }
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.version != 1 {
+            return Err(Error::Invalid("Unsupported character version"));
+        }
+        if !text_ok(&self.name, 80)
+            || !text_ok(&self.ancestry, 80)
+            || !text_ok(&self.background, 80)
+        {
+            return Err(Error::Invalid(
+                "Name, ancestry and background must contain 1–80 printable characters",
+            ));
+        }
+        if self.scores.iter().any(|&s| !(3..=20).contains(&s)) {
+            return Err(Error::Invalid("Ability scores must be 3–20"));
+        }
+        if self.hp < 0 || self.hp > self.derived().max_hp {
+            return Err(Error::Invalid("HP outside valid range"));
+        }
+        if self.inventory.len() > 100
+            || self
+                .inventory
+                .iter()
+                .any(|i| !text_ok(&i.name, 80) || !(1..=999).contains(&i.quantity))
+        {
+            return Err(Error::Invalid("Invalid inventory item or quantity"));
+        }
+        Ok(())
+    }
+    pub fn sheet(self) -> Result<Sheet, Error> {
+        self.validate()?;
+        let derived = self.derived();
+        Ok(Sheet {
+            character: self,
+            derived,
+        })
+    }
+    pub fn change_hp(&mut self, delta: i16) {
+        self.hp = self
+            .hp
+            .saturating_add(delta)
+            .clamp(0, self.derived().max_hp);
+    }
+    pub fn update(
+        &mut self,
+        name: String,
+        class: Class,
+        ancestry: String,
+        background: String,
+        scores: [u8; 6],
+    ) -> Result<(), Error> {
+        let mut next = self.clone();
+        next.name = name;
+        next.class = class;
+        next.ancestry = ancestry;
+        next.background = background;
+        next.scores = scores;
+        next.hp = next.hp.min(next.derived().max_hp);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RollMode {
+    Normal,
+    Advantage,
+    Disadvantage,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Roll {
+    pub dice: Vec<u32>,
+    pub total: i64,
+}
+pub fn roll(
+    sides: u32,
+    count: u8,
+    bonus: i16,
+    mode: RollMode,
+    entropy: &[u32],
+) -> Result<Roll, Error> {
+    if !DIE_SIDES.contains(&sides) || !(1..=20).contains(&count) || !(-100..=100).contains(&bonus) {
+        return Err(Error::Invalid("Invalid dice expression"));
+    }
+    let needed = match mode {
+        RollMode::Normal => usize::from(count),
+        _ if sides == 20 && count == 1 => 2,
+        _ => return Err(Error::Invalid("Advantage/disadvantage requires one d20")),
+    };
+    if entropy.len() != needed {
+        return Err(Error::Invalid("Wrong number of entropy samples"));
+    }
+    let limit = (1u64 << 32) / u64::from(sides) * u64::from(sides);
+    let dice = entropy
+        .iter()
+        .map(|&x| {
+            if u64::from(x) < limit {
+                Ok(x % sides + 1)
+            } else {
+                Err(Error::Entropy)
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let total = match mode {
+        RollMode::Normal => dice.iter().map(|&x| i64::from(x)).sum(),
+        RollMode::Advantage => i64::from(dice[0].max(dice[1])),
+        RollMode::Disadvantage => i64::from(dice[0].min(dice[1])),
+    } + i64::from(bonus);
+    Ok(Roll { dice, total })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Command {
+    Create {
+        name: String,
+        class: Class,
+        ancestry: String,
+        background: String,
+        scores: [u8; 6],
+    },
+    Update {
+        character: Character,
+        name: String,
+        class: Class,
+        ancestry: String,
+        background: String,
+        scores: [u8; 6],
+    },
+    Inspect {
+        character: Character,
+    },
+    Hp {
+        character: Character,
+        delta: i16,
+    },
+    Equipment {
+        character: Character,
+        armor: Armor,
+        shield: bool,
+    },
+    Skill {
+        character: Character,
+        index: usize,
+        enabled: bool,
+    },
+    AddItem {
+        character: Character,
+        item: Item,
+    },
+    RemoveItem {
+        character: Character,
+        index: usize,
+    },
+    Roll {
+        sides: u32,
+        count: u8,
+        bonus: i16,
+        mode: RollMode,
+        entropy: Vec<u32>,
+    },
+}
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Response {
+    Sheet { sheet: Sheet },
+    Roll { roll: Roll },
+    Error { error: String },
+}
+fn sheet(c: Character) -> Result<Response, Error> {
+    Ok(Response::Sheet { sheet: c.sheet()? })
+}
+pub fn execute(command: Command) -> Result<Response, Error> {
+    match command {
+        Command::Create {
+            name,
+            class,
+            ancestry,
+            background,
+            scores,
+        } => sheet(Character::new(name, class, ancestry, background, scores)?),
+        Command::Update {
+            mut character,
+            name,
+            class,
+            ancestry,
+            background,
+            scores,
+        } => {
+            character.validate()?;
+            character.update(name, class, ancestry, background, scores)?;
+            sheet(character)
+        }
+        Command::Inspect { character } => sheet(character),
+        Command::Hp {
+            mut character,
+            delta,
+        } => {
+            character.validate()?;
+            character.change_hp(delta);
+            sheet(character)
+        }
+        Command::Equipment {
+            mut character,
+            armor,
+            shield,
+        } => {
+            character.validate()?;
+            character.armor = armor;
+            character.shield = shield;
+            sheet(character)
+        }
+        Command::Skill {
+            mut character,
+            index,
+            enabled,
+        } => {
+            character.validate()?;
+            *character
+                .proficient
+                .get_mut(index)
+                .ok_or(Error::Invalid("Unknown skill"))? = enabled;
+            sheet(character)
+        }
+        Command::AddItem {
+            mut character,
+            item,
+        } => {
+            character.validate()?;
+            character.inventory.push(item);
+            sheet(character)
+        }
+        Command::RemoveItem {
+            mut character,
+            index,
+        } => {
+            character.validate()?;
+            if index >= character.inventory.len() {
+                return Err(Error::Invalid("Unknown item"));
+            }
+            character.inventory.remove(index);
+            sheet(character)
+        }
+        Command::Roll {
+            sides,
+            count,
+            bonus,
+            mode,
+            entropy,
+        } => Ok(Response::Roll {
+            roll: roll(sides, count, bonus, mode, &entropy)?,
+        }),
+    }
+}
+pub fn execute_json(input: &[u8]) -> Vec<u8> {
+    let result = if input.len() > MAX_DOCUMENT {
+        Err(Error::Invalid("Document too large"))
+    } else {
+        serde_json::from_slice(input)
+            .map_err(|_| Error::Invalid("Invalid command or character document"))
+            .and_then(execute)
+    };
+    let response = result.unwrap_or_else(|e| Response::Error {
+        error: e.to_string(),
+    });
+    serde_json::to_vec(&response).expect("serializable response")
+}
