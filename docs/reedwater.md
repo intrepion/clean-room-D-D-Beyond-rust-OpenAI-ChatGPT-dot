@@ -58,6 +58,21 @@ character's sheet; apply actual character damage on the sheet as appropriate.
 Record the outcome in the session timeline. Award 50 XP total once for
 resolving the obstacle whether peacefully or by combat.
 
+### Run one route, not all three
+
+Open Session planner for The broken mooring. The route cards offer three
+alternatives: repair the rope (risk a delay or supply), borrow the skiff
+(risk a witness or repayment request), or wait on high ground (cost
+daylight). Mark only the chosen card complete; the planner total is the
+sum of alternative estimates, not a mandatory schedule. No card
+automatically edits HP, grants rewards or resolves an encounter.
+
+The Dock notice and Bell-house signal are separate draft handouts.
+Preview then share only when the party discovers the clue. The player
+projection excludes the private notes and the still-unshared card.
+Use Private GM encounter status export when pausing a tactical scene;
+never treat that report as player-safe.
+
 ## Session two: The evening bell
 
 ### Read aloud

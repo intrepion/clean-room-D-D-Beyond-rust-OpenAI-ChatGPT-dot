@@ -142,6 +142,19 @@ for session, title, time, notes, q, e in [
 ]:
     campaign("set_event",campaign=cid,session=session,id=None,profile={"title":title,"world_time":time,"notes":notes,
                                                                     "quest":q,"encounter":e})
+# Route cards are private preparation, not completed events.
+for session, title, minutes, notes, linked in [
+    (s1,"Route A · Repair the rope",15,"Ask who secures each end. DC 12 Athletics; failure loses a supply or time. Bera can help; leave the wolf room to retreat.",enc),
+    (s1,"Route B · Borrow the skiff",15,"Ask Tovin for help (DC 12 Persuasion). Failure means he asks for a witness or repayment, not a dead end. Land downstream and bypass the wolf.",None),
+    (s1,"Route C · Wait on high ground",15,"Shelter with Bera; offer food or conversation. Let the current ease; cost daylight, not an automatic fight. Nella is still safe.",None),
+    (s2,"Finale · The village decides",20,"Rescue Nella by the side door or window. Let her decide whether to accept Tovin's apology. Choose repair, mediation or wait until morning; grant only the agreed reward.",None),
+]:
+    campaign("set_scene",campaign=cid,session=session,id=None,profile={"title":title,"minutes":minutes,"notes":notes,"encounter":linked})
+for session,title,body,notes in [
+    (s1,"Dock notice","Ferry closed. Spare rope at the rack. Ask Bera before borrowing the skiff.","DM ONLY: Tovin caused the surge; reveal through conversation, never this note."),
+    (s2,"Bell-house signal","Two short bell strokes mean someone is waiting safely upstairs.","DM ONLY: Nella is alive; share when the party reaches or sights the bell house."),
+]:
+    campaign("set_handout",campaign=cid,session=session,id=None,profile={"title":title,"body":body,"private_notes":notes})
 # Existing standalone import validation is the portability authority.
 bundle={"format":"wayfarer-campaign","version":1,"collection":collection}
 empty=call("collection",collection={"version":1,"next_id":1,"active":None,"characters":[]},change={"operation":"inspect"})["view"]["collection"]

@@ -361,8 +361,51 @@
                   }
                 }
               ],
+              "handouts": [
+                {
+                  "id": 40,
+                  "profile": {
+                    "body": "Ferry closed. Spare rope at the rack. Ask Bera before borrowing the skiff.",
+                    "private_notes": "DM ONLY: Tovin caused the surge; reveal through conversation, never this note.",
+                    "title": "Dock notice"
+                  },
+                  "shared": false
+                }
+              ],
               "id": 31,
               "notes": "Begin at Lantern Dock. Let the party question Bera, then choose a route to Silt Gate. Record what actually happens in the timeline; this entry is a plan, not a played session.",
+              "scenes": [
+                {
+                  "done": false,
+                  "id": 36,
+                  "profile": {
+                    "encounter": 23,
+                    "minutes": 15,
+                    "notes": "Ask who secures each end. DC 12 Athletics; failure loses a supply or time. Bera can help; leave the wolf room to retreat.",
+                    "title": "Route A · Repair the rope"
+                  }
+                },
+                {
+                  "done": false,
+                  "id": 37,
+                  "profile": {
+                    "encounter": null,
+                    "minutes": 15,
+                    "notes": "Ask Tovin for help (DC 12 Persuasion). Failure means he asks for a witness or repayment, not a dead end. Land downstream and bypass the wolf.",
+                    "title": "Route B · Borrow the skiff"
+                  }
+                },
+                {
+                  "done": false,
+                  "id": 38,
+                  "profile": {
+                    "encounter": null,
+                    "minutes": 15,
+                    "notes": "Shelter with Bera; offer food or conversation. Let the current ease; cost daylight, not an automatic fight. Nella is still safe.",
+                    "title": "Route C · Wait on high ground"
+                  }
+                }
+              ],
               "title": "Plan · The broken mooring"
             },
             {
@@ -379,8 +422,31 @@
                   }
                 }
               ],
+              "handouts": [
+                {
+                  "id": 41,
+                  "profile": {
+                    "body": "Two short bell strokes mean someone is waiting safely upstairs.",
+                    "private_notes": "DM ONLY: Nella is alive; share when the party reaches or sights the bell house.",
+                    "title": "Bell-house signal"
+                  },
+                  "shared": false
+                }
+              ],
               "id": 32,
               "notes": "Pick up at the gate or the bell house depending on session 1. Rescue Nella and decide together what Tovin should do next. Record the actual outcome and grant rewards once.",
+              "scenes": [
+                {
+                  "done": false,
+                  "id": 39,
+                  "profile": {
+                    "encounter": null,
+                    "minutes": 20,
+                    "notes": "Rescue Nella by the side door or window. Let her decide whether to accept Tovin's apology. Choose repair, mediation or wait until morning; grant only the agreed reward.",
+                    "title": "Finale · The village decides"
+                  }
+                }
+              ],
               "title": "Plan · The evening bell"
             }
           ],
@@ -428,7 +494,7 @@
           ]
         }
       ],
-      "next_id": 36
+      "next_id": 42
     },
     "characters": [
       {

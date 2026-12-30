@@ -1275,6 +1275,14 @@ test('private session planner orders scenes, estimates pacing, links encounters 
  await context.setOffline(true);try{
   await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+  // Generic authoring checks begin with blank plans. Delete the authored
+  // cards through the actual UI; the route sample has its own regression.
+  for(const label of ['Route A · Repair the rope','Route B · Borrow the skiff','Route C · Wait on high ground']){
+   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete scene '+label,exact:true}).click();
+  }
+  await page.locator('#planner-session').selectOption({label:'2027-01-10 · Plan · The evening bell'});
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete scene Finale · The village decides',exact:true}).click();
+  await page.locator('#planner-session').selectOption({label:'2027-01-03 · Plan · The broken mooring'});
   const before=await read(),c=before.campaigns.campaigns[0],enc=c.encounters[0],session=c.sessions[0];
   await expect(page.locator('#planner-session')).toBeVisible();
   const add=async(title,minutes,link='')=>{await page.locator('#scene-title').fill(title);await page.locator('#scene-minutes').fill(String(minutes));await page.locator('#scene-encounter').selectOption(link);await page.locator('#scene-save').click()};
@@ -2342,4 +2350,22 @@ test('private current encounter status preview and offline text export are exact
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await panel.locator('summary').click();await expect(download).toBeDisabled();await expect(preview).toHaveText('');await page.locator('#encounter-select').selectOption(String(e.id));await review.click();await expect(preview).toContainText('Round 1 · Turn: Guard (#'+b+')');const text=await preview.textContent(),offline=await read();
  const waiting=page.waitForEvent('download');await download.click();const file=await waiting;expect(file.suggestedFilename()).toBe('wayfarer-private-encounter-status.txt');const stream=await file.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);expect(Buffer.concat(chunks).toString()).toBe(text);expect(await read()).toEqual(offline);
  await page.locator('#encounter-outcome').fill('Safe crossing');await page.getByRole('button',{name:'Finish encounter',exact:true}).click();await expect(download).toBeDisabled();await review.click();await expect(preview).toContainText('Completed: Safe crossing');await expect(preview).toContainText('Last turn: Guard (#'+b+')');await expect(preview).not.toContainText('▶');
+});
+
+test('Reedwater authored alternate routes and clue cards support a private offline noncombat path',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});await context.setOffline(true);
+ await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),c=before.campaigns.campaigns[0];
+ await expect(page.locator('#scene-list')).toContainText('Route A · Repair the rope');await expect(page.locator('#scene-list')).toContainText('Route B · Borrow the skiff');await expect(page.locator('#scene-list')).toContainText('Route C · Wait on high ground');await expect(page.locator('#scene-list')).toContainText('bypass the wolf');
+ await page.getByRole('checkbox',{name:'Complete Route B · Borrow the skiff',exact:true}).check();
+ await page.getByRole('button',{name:'Preview handout Dock notice',exact:true}).click();await expect(page.locator('#handout-preview')).toContainText('Spare rope');await expect(page.locator('#handout-preview')).not.toContainText('Tovin caused');
+ await page.getByRole('button',{name:'Share handout Dock notice',exact:true}).click();
+ await page.locator('#roster').selectOption({label:'Sable Reed · fighter'});await page.getByRole('button',{name:'Player tools',exact:true}).click();
+ await page.getByRole('button',{name:'Show shared handout Dock notice',exact:true}).click();await expect(page.locator('#player-handout-preview')).toContainText('Spare rope');await expect(page.locator('#player-panel')).not.toContainText('Tovin caused');await expect(page.getByRole('button',{name:'Show shared handout Bell-house signal',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'DM tools',exact:true}).click();await page.locator('#timeline-session').selectOption(String(c.sessions[0].id));await page.locator('#timeline-title').fill('Skiff borrowed');await page.locator('#timeline-time').fill('Noon');await page.locator('#timeline-notes').fill('The party took the downstream route and left the wolf alone.');await page.getByRole('button',{name:'Add event',exact:true}).click();
+ await expect(page.locator('#timeline-list')).toContainText('Skiff borrowed');
+ await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.getByRole('checkbox',{name:'Complete Route B · Borrow the skiff',exact:true})).toBeChecked();
+ await expect(page.getByRole('checkbox',{name:'Complete Route A · Repair the rope',exact:true})).not.toBeChecked();
+ const after=await read();expect(after.campaigns.campaigns[0].encounters).toEqual(c.encounters);expect(after.characters).toEqual(before.characters);expect(after.campaigns.campaigns[0].rewards??[]).toEqual([]);
+ await context.setOffline(false);
 });

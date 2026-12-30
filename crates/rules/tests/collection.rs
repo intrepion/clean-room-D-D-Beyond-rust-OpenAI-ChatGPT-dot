@@ -1289,7 +1289,15 @@ fn archive_reopen_preserves_full_campaign_history_and_independent_backups() {
 fn session_plans_reorder_link_complete_and_copy_without_changing_play_history() {
     let fixture: Value =
         serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
-    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let mut authored = fixture["collection"].clone();
+    for session in authored["campaigns"]["campaigns"][0]["sessions"]
+        .as_array_mut()
+        .unwrap()
+    {
+        session.as_object_mut().unwrap().remove("scenes");
+    }
+    let original: Collection = serde_json::from_value(authored).unwrap();
+    original.validate().unwrap();
     let session = original.campaigns.campaigns[0].sessions[0].id;
     let encounter = original.campaigns.campaigns[0].encounters[0].id;
     let change =
@@ -1420,7 +1428,15 @@ fn session_plans_reorder_link_complete_and_copy_without_changing_play_history() 
 fn private_handouts_share_exact_player_projection_and_copy_without_leaking_dm_fields() {
     let fixture: Value =
         serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
-    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let mut authored = fixture["collection"].clone();
+    for session in authored["campaigns"]["campaigns"][0]["sessions"]
+        .as_array_mut()
+        .unwrap()
+    {
+        session.as_object_mut().unwrap().remove("handouts");
+    }
+    let original: Collection = serde_json::from_value(authored).unwrap();
+    original.validate().unwrap();
     let session = original.campaigns.campaigns[0].sessions[0].id;
     let id = original.campaigns.next_id;
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP436DwHwAGwAKfEDfU4gAAAABJRU5ErkJggg==";
@@ -2105,4 +2121,55 @@ fn reviewed_snapshot_hp_reversal_requires_exact_post_correction_and_restores_onl
     let mut temp = applied.clone();
     temp.characters[1].character.combat.temporary_hp = 1;
     assert_reject(temp, undo);
+}
+
+#[test]
+fn reedwater_routes_are_private_preparation_and_clues_require_explicit_sharing() {
+    let doc: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    let fixture: Collection = serde_json::from_value(doc["collection"].clone()).unwrap();
+    fixture.validate().unwrap();
+    let c = &fixture.campaigns.campaigns[0];
+    let first = serde_json::to_value(&c.sessions[0]).unwrap();
+    let second = serde_json::to_value(&c.sessions[1]).unwrap();
+    let scenes = first["scenes"].as_array().unwrap();
+    assert_eq!(scenes.len(), 3);
+    for (scene, title) in scenes.iter().zip([
+        "Route A · Repair the rope",
+        "Route B · Borrow the skiff",
+        "Route C · Wait on high ground",
+    ]) {
+        assert_eq!(scene["profile"]["title"], title);
+        assert_eq!(scene["done"], false);
+    }
+    assert_eq!(scenes[0]["profile"]["encounter"], c.encounters[0].id);
+    assert_eq!(scenes[1]["profile"]["encounter"], Value::Null);
+    assert_eq!(scenes[2]["profile"]["encounter"], Value::Null);
+    assert_eq!(
+        second["scenes"][0]["profile"]["title"],
+        "Finale · The village decides"
+    );
+    let draft = &first["handouts"][0];
+    let hid = draft["id"].as_u64().unwrap() as u32;
+    let sid = c.sessions[0].id;
+    let project = |col: &Collection, preview: bool| {
+        wayfarer_rules::execute(serde_json::from_value(json!({"action":"player_handout","collection":col,"campaign":c.id,"session":sid,"id":hid,"preview":preview})).unwrap()).map(|x|serde_json::to_value(x).unwrap())
+    };
+    assert_eq!(draft["shared"], false);
+    assert_eq!(second["handouts"][0]["shared"], false);
+    assert!(project(&fixture, false).is_err());
+    assert_eq!(
+        project(&fixture, true).unwrap()["handout"]["title"],
+        "Dock notice"
+    );
+    let changed = try_change(&fixture,json!({"operation":"campaign","change":{"operation":"set_handout_shared","campaign":c.id,"session":sid,"id":hid,"shared":true}})).unwrap();
+    let exposed = project(&changed, false).unwrap();
+    assert_eq!(
+        exposed["handout"]["body"],
+        "Ferry closed. Spare rope at the rack. Ask Bera before borrowing the skiff."
+    );
+    assert!(!exposed.to_string().contains("Tovin caused"));
+    assert_eq!(changed.characters, fixture.characters);
+    assert_eq!(changed.campaigns.campaigns[0].encounters, c.encounters);
+    assert_eq!(changed.campaigns.campaigns[0].sessions[1], c.sessions[1]);
 }
