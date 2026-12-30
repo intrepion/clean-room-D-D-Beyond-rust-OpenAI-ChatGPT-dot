@@ -26,6 +26,7 @@ fn atk(weapon: usize, dexterity: bool, versatile: bool) -> Attack {
         versatile,
         training_override: None,
         magic_bonus: 0,
+        resource: None,
     }
 }
 #[test]
@@ -804,4 +805,142 @@ fn multi_hit_dice_apply_minimum_healing_per_die() {
     apply(&mut c, Change::ShortRestDice { dice: vec![1, 2] });
     assert_eq!(c.hp, 3);
     assert_eq!(c.combat.hit_dice_spent, 2);
+}
+
+#[test]
+fn edit_attacks_link_explicit_resources_and_keep_rolls_pure() {
+    let mut c = hero();
+    let a = atk(0, false, false);
+    let old = serde_json::to_value(&a).unwrap();
+    assert!(old.get("resource").is_none());
+    assert_eq!(serde_json::from_value::<Attack>(old).unwrap(), a);
+    apply(&mut c, Change::AddAttack { attack: a.clone() });
+    assert!(combat::apply(&mut c, Change::SpendAttackResource { index: 0 }).is_err());
+    assert!(combat::apply(&mut c, Change::SpendAttackResource { index: 99 }).is_err());
+    apply(
+        &mut c,
+        Change::AddFeature {
+            resource: feature("Focus", 2, 2, combat::Recharge::ShortRest),
+        },
+    );
+    let mut edited = atk(25, true, false);
+    edited.magic_bonus = 1;
+    edited.resource = Some("Focus".into());
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::EditAttack {
+                index: 99,
+                attack: edited.clone()
+            }
+        )
+        .is_err()
+    );
+    let mut invalid = edited.clone();
+    invalid.resource = Some("Missing".into());
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::EditAttack {
+                index: 0,
+                attack: invalid
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(c.combat.attacks[0], a);
+    apply(
+        &mut c,
+        Change::EditAttack {
+            index: 0,
+            attack: edited.clone(),
+        },
+    );
+    assert_eq!(c.combat.attacks.len(), 1);
+    assert_eq!(c.combat.attacks[0], edited);
+    assert_eq!(c.derived().attacks[0].attack_bonus, 5);
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::RemoveFeature {
+                name: "Focus".into()
+            }
+        )
+        .is_err()
+    );
+    combat::attack_roll(&c, 0, RollMode::Normal, &[18]).unwrap();
+    combat::damage_roll(&c, 0, true, &[0, 1]).unwrap();
+    assert_eq!(c.combat.features[0].remaining, 2);
+    apply(&mut c, Change::SpendAttackResource { index: 0 });
+    assert_eq!(c.combat.features[0].remaining, 1);
+    apply(&mut c, Change::SpendAttackResource { index: 0 });
+    assert_eq!(c.combat.features[0].remaining, 0);
+    let old = c.clone();
+    assert!(combat::apply(&mut c, Change::SpendAttackResource { index: 0 }).is_err());
+    assert_eq!(c, old);
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    assert_eq!(c.combat.features[0].remaining, 2);
+    edited.resource = None;
+    apply(
+        &mut c,
+        Change::EditAttack {
+            index: 0,
+            attack: edited,
+        },
+    );
+    apply(
+        &mut c,
+        Change::RemoveFeature {
+            name: "Focus".into(),
+        },
+    );
+    assert_eq!(c.combat.features.len(), 0);
+}
+#[test]
+fn champion_critical_threshold_uses_fighter_level_not_total() {
+    use wayfarer_rules::{
+        progression::{ClassLevel, Progression, allocate},
+        subclasses::{self, Subclass},
+    };
+    let mut c = hero();
+    apply(
+        &mut c,
+        Change::AddAttack {
+            attack: atk(0, false, false),
+        },
+    );
+    let p = |level| Progression {
+        level,
+        experience: 0,
+    };
+    c.set_progression(p(3)).unwrap();
+    assert_eq!(c.derived().attacks[0].critical_threshold, 20);
+    subclasses::apply(
+        &mut c,
+        subclasses::Change::Choose {
+            subclass: Subclass::Champion,
+        },
+    )
+    .unwrap();
+    assert_eq!(c.derived().attacks[0].critical_threshold, 19);
+    c.set_progression(p(15)).unwrap();
+    assert_eq!(c.derived().attacks[0].critical_threshold, 18);
+    allocate(
+        &mut c,
+        p(16),
+        vec![ClassLevel {
+            class: Class::Rogue,
+            level: 2,
+        }],
+    )
+    .unwrap();
+    assert_eq!(c.derived().attacks[0].critical_threshold, 19);
+    subclasses::apply(
+        &mut c,
+        subclasses::Change::Remove {
+            subclass: Subclass::Champion,
+        },
+    )
+    .unwrap();
+    assert_eq!(c.derived().attacks[0].critical_threshold, 20);
 }

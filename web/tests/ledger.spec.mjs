@@ -652,7 +652,7 @@ test('all twelve subclass references and class-level unlocks persist without aut
  await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();
  const hp=await page.locator('#hp').textContent(),prof=await page.locator('#proficiency').textContent();
  await page.getByRole('button',{name:'Choose Champion'}).click();await expect(page.locator('#subclass-choices')).toContainText('Champion · Selected');
- await expect(page.locator('#subclass-features .encounter-row').first()).toContainText('Unlocked · manual effect');await expect(page.locator('#subclass-features .encounter-row').last()).toContainText('Not yet reached');
+ await expect(page.locator('#subclass-features .encounter-row').first()).toContainText('Unlocked · critical threshold calculated');await expect(page.locator('#subclass-features .encounter-row').last()).toContainText('Not yet reached');
  await expect(page.locator('#hp')).toHaveText(hp);await expect(page.locator('#proficiency')).toHaveText(prof);
  await page.locator('#level').fill('2');await page.getByRole('button',{name:'Update advancement'}).click();await expect(page.locator('#status')).toContainText('Remove subclass before lowering');
  // Reference all choices independent of the currently selected class.
@@ -717,5 +717,30 @@ test('catalog equipment weights, edits and bounded attunement persist offline',a
   await page.reload();await expect(page.locator('#inventory-summary')).toContainText('21 lb known');await expect(page.locator('#inventory-summary')).toContainText('Attuned 3 / 3');await page.getByRole('button',{name:'Unattune Ring of Protection'}).click();await expect(page.locator('#inventory-summary')).toContainText('Attuned 2 / 3');
   await page.getByRole('button',{name:'Remove Potion of Healing'}).click();await expect(page.locator('#inventory-summary')).toContainText('20 lb known');
   await page.locator('#equipment-catalog summary').click();await page.locator('#gear-search').fill('Entertainer');await expect(page.locator('#gear-description')).toContainText('58½ lb.');
+ }finally{await context.setOffline(false)}
+});
+
+test('weapon actions edit grip, mastery and explicit resource use with Champion critical thresholds offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});
+ // Deterministic d20 result for this local browser test only.
+ await page.addInitScript(()=>{const old=Crypto.prototype.getRandomValues;Crypto.prototype.getRandomValues=function(a){if(a instanceof Uint32Array){a.fill(18);return a}return old.call(this,a)}});
+ await create(page);await page.locator('#feature-name').fill('Focus');await page.locator('#feature-max').fill('2');await page.locator('#feature-remaining').fill('2');await page.locator('#feature-recharge').selectOption('short_rest');await page.getByRole('button',{name:'Add feature resource'}).click();
+ await page.locator('#weapon').selectOption({label:'Longsword'});await page.locator('#weapon-versatile').check();await page.locator('#weapon-resource').selectOption('Focus');await page.getByRole('button',{name:'Add attack'}).click();
+ await expect(page.locator('#attack-list')).toContainText('1d10');await expect(page.locator('#attack-list')).toContainText('Versatile two-handed');await expect(page.locator('#attack-list')).toContainText('Mastery Sap (manual, SRD p. 90)');
+ const roll=page.getByRole('button',{name:'Roll attack Longsword'});
+ await roll.click();await expect(page.locator('#roll')).toContainText('natural 19');await expect(page.locator('#roll')).not.toContainText('critical hit');await expect(page.getByRole('button',{name:'Spend Focus for Longsword'})).toHaveText('Spend Focus (2/2)');
+ await page.getByRole('button',{name:'Spend Focus for Longsword'}).click();await expect(page.getByRole('button',{name:'Spend Focus for Longsword'})).toHaveText('Spend Focus (1/2)');
+ await page.getByRole('button',{name:'Edit attack Longsword'}).click();await page.locator('#weapon-versatile').uncheck();await page.getByRole('button',{name:'Save attack'}).click();
+ await expect(page.locator('#attack-list .attack-row')).toHaveCount(1);await expect(page.locator('#attack-list')).toContainText('1d8');
+ await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();await page.locator('#subclass-panel summary').click();await page.getByRole('button',{name:'Choose Champion'}).click();
+ await expect(page.locator('#attack-list')).toContainText('Critical: natural 19–20');await roll.click();await expect(page.locator('#roll')).toContainText('natural 19, critical hit');
+ await page.getByRole('button',{name:'Remove resource Focus'}).click();await expect(page.locator('#status')).toContainText('unlink it before removing');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#attack-list')).toContainText('Critical: natural 19–20');await expect(page.getByRole('button',{name:'Spend Focus for Longsword'})).toHaveText('Spend Focus (1/2)');
+  await page.getByRole('button',{name:'Complete short rest'}).click();await expect(page.getByRole('button',{name:'Spend Focus for Longsword'})).toHaveText('Spend Focus (2/2)');
+  await page.getByRole('button',{name:'Edit attack Longsword'}).click();await page.locator('#weapon-resource').selectOption('');await page.getByRole('button',{name:'Save attack'}).click();await page.getByRole('button',{name:'Remove resource Focus'}).click();
+  await expect(page.locator('#feature-list')).toBeEmpty();await expect(page.locator('#attack-list .attack-row')).toHaveCount(1);
  }finally{await context.setOffline(false)}
 });

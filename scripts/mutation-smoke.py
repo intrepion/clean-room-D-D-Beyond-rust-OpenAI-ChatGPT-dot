@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("combat.rs","Champion superior critical requires Fighter 15","if c.class_level(Class::Fighter) >= 15","if c.class_level(Class::Fighter) >= 14"),
+ ("combat.rs","linked attack resource must exist","!c.combat.features.iter().any(|r| &r.name == name)","false"),
+ ("combat.rs","edit attack replaces existing slot","*next\n                .combat\n                .attacks\n                .get_mut(index)\n                .ok_or(Error::Invalid(\"Unknown attack\"))? = attack;","let _ = attack;"),
  ("lib.rs","inventory weight includes every unit","u64::from(weight) * u64::from(item.quantity)","u64::from(weight)"),
  ("lib.rs","Thief fourth attunement requires Rogue 13","rogue_level >= 13","rogue_level >= 12"),
  ("lib.rs","attunement rejects duplicate named item","old.attuned && old.name.eq_ignore_ascii_case(&item.name)","false"),

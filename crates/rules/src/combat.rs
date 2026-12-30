@@ -533,6 +533,8 @@ pub struct Attack {
     pub versatile: bool,
     pub training_override: Option<bool>,
     pub magic_bonus: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AttackView {
@@ -545,6 +547,7 @@ pub struct AttackView {
     pub damage_bonus: i16,
     pub damage_type: &'static str,
     pub trained: bool,
+    pub critical_threshold: u8,
 }
 impl Attack {
     pub fn view(&self, c: &Character) -> Result<AttackView, Error> {
@@ -557,6 +560,15 @@ impl Attack {
         {
             return Err(Error::Invalid(
                 "Invalid weapon ability, grip or magic bonus",
+            ));
+        }
+        if self
+            .resource
+            .as_ref()
+            .is_some_and(|name| !c.combat.features.iter().any(|r| &r.name == name))
+        {
+            return Err(Error::Invalid(
+                "Unknown linked attack resource; unlink it before removing the resource",
             ));
         }
         let base = modifier(c.scores[usize::from(self.dexterity)]);
@@ -585,6 +597,18 @@ impl Attack {
             damage_bonus: bonus,
             damage_type: w.damage_type,
             trained,
+            critical_threshold: if c
+                .subclasses
+                .contains(&crate::subclasses::Subclass::Champion)
+            {
+                if c.class_level(Class::Fighter) >= 15 {
+                    18
+                } else {
+                    19
+                }
+            } else {
+                20
+            },
         })
     }
 }
@@ -845,6 +869,8 @@ pub enum Change {
     Exhaustion { level: u8 },
     Coins { coins: [u32; 5] },
     AddAttack { attack: Attack },
+    EditAttack { index: usize, attack: Attack },
+    SpendAttackResource { index: usize },
     RemoveAttack { index: usize },
 }
 fn finish_short_rest(next: &mut Character, dice: &[u8]) -> Result<(), Error> {
@@ -965,6 +991,29 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
         Change::AddAttack { attack } => {
             attack.view(&next)?;
             next.combat.attacks.push(attack);
+        }
+        Change::EditAttack { index, attack } => {
+            attack.view(&next)?;
+            *next
+                .combat
+                .attacks
+                .get_mut(index)
+                .ok_or(Error::Invalid("Unknown attack"))? = attack;
+        }
+        Change::SpendAttackResource { index } => {
+            let name = next
+                .combat
+                .attacks
+                .get(index)
+                .ok_or(Error::Invalid("Unknown attack"))?
+                .resource
+                .clone()
+                .ok_or(Error::Invalid("This attack has no linked resource"))?;
+            let resource = next.combat.resource(&name)?;
+            resource.remaining = resource
+                .remaining
+                .checked_sub(1)
+                .ok_or(Error::Invalid("No uses remaining"))?;
         }
         Change::RemoveAttack { index } => {
             if index >= next.combat.attacks.len() {
