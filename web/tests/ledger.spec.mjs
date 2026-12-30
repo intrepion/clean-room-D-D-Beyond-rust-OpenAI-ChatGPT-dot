@@ -1300,3 +1300,29 @@ test('private session planner orders scenes, estimates pacing, links encounters 
   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete scene Meet the keeper',exact:true}).click();await expect(page.locator('#planner-duration')).toHaveText('1 scene · 30 min planned · 0 min remaining');
  }finally{await context.setOffline(false)}
 });
+
+test('private session handouts normalize local PNG, preview and explicitly share only player content offline',async({page,context})=>{
+ await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ await page.locator('#sample-campaign-panel summary').click();page.once('dialog',d=>d.accept());await page.locator('#load-sample-campaign').click();
+ await expect(page.locator('#handout-session')).toBeVisible();
+ await context.setOffline(true);try{
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP436DwHwAGwAKfEDfU4gAAAABJRU5ErkJggg==','base64');
+  await page.locator('#handout-title').fill('Lantern sketch');await page.locator('#handout-body').fill('Look for a lantern mark.');await page.locator('#handout-notes').fill('DM-only secret about Nella');
+  await page.locator('#handout-image').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('<svg></svg>')});await expect(page.locator('#handout-image-status')).toContainText('Choose a PNG');
+  await page.locator('#handout-image').setInputFiles({name:'lantern.png',mimeType:'image/png',buffer:png});await expect(page.locator('#handout-image-status')).toContainText('1 × 1 PNG');
+  await page.locator('#handout-save').click();await expect(page.locator('#handout-list')).toContainText('Draft');
+  await page.getByRole('button',{name:'Preview handout Lantern sketch',exact:true}).click();
+  await expect(page.locator('#handout-preview')).toContainText('Look for a lantern mark.');await expect(page.locator('#handout-preview')).not.toContainText('DM-only');
+  await expect.poll(()=>page.locator('#handout-preview img').evaluate(img=>img.naturalWidth)).toBe(1);
+  await expect(page.getByRole('button',{name:'Show shared handout Lantern sketch',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Share handout Lantern sketch',exact:true}).click();await expect(page.locator('#handout-list')).toContainText('Shared');
+  await page.getByRole('button',{name:'Player tools',exact:true}).click();await page.getByRole('button',{name:'Show shared handout Lantern sketch',exact:true}).click();
+  await expect(page.locator('#player-handout-preview')).toContainText('Look for a lantern mark.');await expect(page.locator('#player-handout-preview')).not.toContainText('DM-only');
+  const downloading=page.waitForEvent('download');await page.locator('#player-handout-preview').getByRole('button',{name:'Download player handout',exact:true}).click();const stream=await(await downloading).createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
+  const exported=JSON.parse(Buffer.concat(chunks).toString());expect(Object.keys(exported).sort()).toEqual(['body','format','png','title','version']);expect(exported.title).toBe('Lantern sketch');expect(exported.body).toBe('Look for a lantern mark.');
+  await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');
+  await page.getByRole('button',{name:'Show shared handout Lantern sketch',exact:true}).click();await expect(page.locator('#player-handout-preview')).toContainText('Look for a lantern mark.');
+  await page.getByRole('button',{name:'DM tools',exact:true}).click();await page.getByRole('button',{name:'Edit handout Lantern sketch',exact:true}).click();
+  await page.locator('#handout-body').fill('A revised mark.');await page.locator('#handout-save').click();await expect(page.locator('#handout-list')).toContainText('Draft');await page.getByRole('button',{name:'Player tools',exact:true}).click();await expect(page.getByRole('button',{name:'Show shared handout Lantern sketch',exact:true})).toHaveCount(0);
+ }finally{await context.setOffline(false)}
+});

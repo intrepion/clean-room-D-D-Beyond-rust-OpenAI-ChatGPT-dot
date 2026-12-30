@@ -1393,3 +1393,101 @@ fn session_plans_reorder_link_complete_and_copy_without_changing_play_history() 
         [u64::from(first)]
     );
 }
+
+#[test]
+fn private_handouts_share_exact_player_projection_and_copy_without_leaking_dm_fields() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/reedwater-campaign.json")).unwrap();
+    let original: Collection = serde_json::from_value(fixture["collection"].clone()).unwrap();
+    let session = original.campaigns.campaigns[0].sessions[0].id;
+    let id = original.campaigns.next_id;
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP436DwHwAGwAKfEDfU4gAAAABJRU5ErkJggg==";
+    let profile = json!({"title":"Lantern sketch","body":"A simple mark on the gate.","private_notes":"DM secret: Nella hid here","png":png});
+    let op = |c: &Collection, v: Value| try_change(c, json!({"operation":"campaign","change":v}));
+    let set = |id: Option<u32>, p: Value| json!({"operation":"set_handout","campaign":1,"session":session,"id":id,"profile":p});
+    let share = |id, shared| json!({"operation":"set_handout_shared","campaign":1,"session":session,"id":id,"shared":shared});
+    let project = |c: &Collection, campaign: u32, session: u32, id: u32, preview: bool| {
+        wayfarer_rules::execute(serde_json::from_value(json!({"action":"player_handout","collection":c,"campaign":campaign,"session":session,"id":id,"preview":preview})).unwrap()).map(|v|serde_json::to_value(v).unwrap())
+    };
+    let draft = op(&original, set(None, profile.clone())).unwrap();
+    assert!(project(&draft, 1, session, id, false).is_err());
+    let expected = json!({"kind":"player_handout","handout":{"format":"wayfarer-player-handout","version":1,"title":"Lantern sketch","body":"A simple mark on the gate.","png":png}});
+    assert_eq!(project(&draft, 1, session, id, true).unwrap(), expected);
+    let shared = op(&draft, share(id, true)).unwrap();
+    assert_eq!(project(&shared, 1, session, id, false).unwrap(), expected);
+    assert!(project(&shared, 0, session, id, true).is_err());
+    assert!(project(&shared, 1, 0, id, true).is_err());
+    assert!(project(&shared, 1, session, 0, true).is_err());
+    assert!(op(&shared, share(0, true)).is_err());
+    let unshared = op(&shared, share(id, false)).unwrap();
+    assert!(project(&unshared, 1, session, id, false).is_err());
+    let mut updated = profile.clone();
+    updated["body"] = json!("Players may see a new sketch.");
+    let edited = op(&shared, set(Some(id), updated)).unwrap();
+    assert!(project(&edited, 1, session, id, false).is_err());
+    assert!(op(&edited, set(Some(0), profile.clone())).is_err());
+    let before = serde_json::to_value(&shared).unwrap();
+    let restored: Collection = serde_json::from_value(before.clone()).unwrap();
+    assert_eq!(restored, shared);
+    let copied = original
+        .clone()
+        .apply(Change::ImportCampaign {
+            bundle: Box::new(shared.clone()),
+        })
+        .unwrap()
+        .collection;
+    let c = &copied.campaigns.campaigns[1];
+    let sid = c.sessions[0].id;
+    let handout = serde_json::to_value(&c.sessions[0]).unwrap()["handouts"][0].clone();
+    let hid = handout["id"].as_u64().unwrap() as u32;
+    assert_ne!(hid, id);
+    assert_eq!(project(&copied, c.id, sid, hid, false).unwrap(), expected);
+    let deletion =
+        |id| json!({"operation":"delete_handout","campaign":1,"session":session,"id":id});
+    assert!(op(&shared, deletion(0)).is_err());
+    assert!(project(&op(&shared, deletion(id)).unwrap(), 1, session, id, true).is_err());
+    for (field, value) in [
+        ("title", json!("")),
+        ("body", json!("x".repeat(4001))),
+        ("private_notes", json!("x".repeat(1201))),
+        ("png", json!("https://example.invalid/x.png")),
+    ] {
+        let mut bad = profile.clone();
+        bad[field] = value;
+        assert!(op(&shared, set(None, bad)).is_err());
+    }
+    let mut image_only = profile.clone();
+    image_only["body"] = json!("");
+    assert!(op(&shared, set(None, image_only)).is_ok());
+    let mut empty = profile.clone();
+    empty["body"] = json!(" ");
+    empty["png"] = Value::Null;
+    assert!(op(&shared, set(None, empty)).is_err());
+    let mut text = profile.clone();
+    text["png"] = Value::Null;
+    let text_only = op(&shared, set(None, text.clone())).unwrap();
+    let text_id = shared.campaigns.next_id;
+    assert!(
+        project(&text_only, 1, session, text_id, true).unwrap()["handout"]
+            .get("png")
+            .is_none()
+    );
+    let mut full = text_only;
+    for _ in 2..12 {
+        full = op(&full, set(None, text.clone())).unwrap();
+    }
+    assert!(op(&full, set(None, text)).is_err());
+    let mut duplicate = serde_json::to_value(&full).unwrap();
+    duplicate["campaigns"]["campaigns"][0]["sessions"][0]["handouts"][1]["id"] = json!(id);
+    assert!(
+        serde_json::from_value::<Collection>(duplicate)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    assert_eq!(shared.characters, original.characters);
+    assert_eq!(
+        shared.campaigns.campaigns[0].encounters,
+        original.campaigns.campaigns[0].encounters
+    );
+}

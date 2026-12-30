@@ -6,6 +6,7 @@ pub mod collection;
 pub mod combat;
 mod creature_names;
 pub mod exploration;
+mod handout_image;
 pub mod library;
 pub mod maps;
 pub mod origin;
@@ -627,6 +628,13 @@ pub fn roll(
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    PlayerHandout {
+        collection: collection::Collection,
+        campaign: u32,
+        session: u32,
+        id: u32,
+        preview: bool,
+    },
     PlayerMap {
         collection: collection::Collection,
         campaign: u32,
@@ -763,6 +771,9 @@ pub enum Command {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
+    PlayerHandout {
+        handout: campaign::PlayerHandout,
+    },
     PlayerMap {
         map: maps::PlayerMap,
     },
@@ -815,6 +826,15 @@ fn sheet(c: Character) -> Result<Response, Error> {
 }
 pub fn execute(command: Command) -> Result<Response, Error> {
     match command {
+        Command::PlayerHandout {
+            collection,
+            campaign,
+            session,
+            id,
+            preview,
+        } => Ok(Response::PlayerHandout {
+            handout: collection.player_handout(campaign, session, id, preview)?,
+        }),
         Command::PlayerMap {
             collection,
             campaign,

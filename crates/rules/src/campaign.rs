@@ -200,6 +200,44 @@ pub struct Session {
     pub events: Vec<TimelineEvent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scenes: Vec<Scene>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handouts: Vec<Handout>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Handout {
+    pub id: u32,
+    pub profile: HandoutProfile,
+    pub shared: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandoutProfile {
+    pub title: String,
+    pub body: String,
+    pub private_notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub png: Option<String>,
+}
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PlayerHandout {
+    pub format: &'static str,
+    pub version: u8,
+    pub title: String,
+    pub body: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub png: Option<String>,
+}
+impl Handout {
+    pub(crate) fn player_projection(&self) -> PlayerHandout {
+        PlayerHandout {
+            format: "wayfarer-player-handout",
+            version: 1,
+            title: self.profile.title.clone(),
+            body: self.profile.body.clone(),
+            png: self.profile.png.clone(),
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -565,8 +603,23 @@ impl Campaigns {
                     || !notes_ok(&session.notes, 1200)
                     || session.events.len() > 20
                     || session.scenes.len() > 20
+                    || session.handouts.len() > 12
                 {
                     return Err(Error::Invalid("Invalid session entry"));
+                }
+                for handout in &session.handouts {
+                    let p = &handout.profile;
+                    if !id(handout.id)
+                        || !crate::text_ok(&p.title, 80)
+                        || !notes_ok(&p.body, 4000)
+                        || !notes_ok(&p.private_notes, 1200)
+                        || (p.body.trim().is_empty() && p.png.is_none())
+                        || p.png
+                            .as_ref()
+                            .is_some_and(|png| !crate::handout_image::valid_png(png))
+                    {
+                        return Err(Error::Invalid("Invalid handout"));
+                    }
                 }
                 for scene in &session.scenes {
                     let p = &scene.profile;
@@ -843,6 +896,9 @@ impl Campaigns {
             }
             for scene in &mut s.scenes {
                 assign(&mut scene.id)?;
+            }
+            for handout in &mut s.handouts {
+                assign(&mut handout.id)?;
             }
         }
         let remap = |link: &mut Option<u32>| {
@@ -1267,6 +1323,55 @@ impl Campaigns {
                     }
                 }
             }
+            Change::SetHandout {
+                campaign,
+                session,
+                id,
+                profile,
+            } => {
+                if let Some(id) = id {
+                    let h = next
+                        .session(campaign, session)?
+                        .handouts
+                        .iter_mut()
+                        .find(|h| h.id == id)
+                        .ok_or(Error::Invalid("Unknown handout"))?;
+                    h.profile = profile;
+                    h.shared = false;
+                } else {
+                    let id = next.allocate()?;
+                    next.session(campaign, session)?.handouts.push(Handout {
+                        id,
+                        profile,
+                        shared: false,
+                    });
+                }
+            }
+            Change::SetHandoutShared {
+                campaign,
+                session,
+                id,
+                shared,
+            } => {
+                next.session(campaign, session)?
+                    .handouts
+                    .iter_mut()
+                    .find(|h| h.id == id)
+                    .ok_or(Error::Invalid("Unknown handout"))?
+                    .shared = shared;
+            }
+            Change::DeleteHandout {
+                campaign,
+                session,
+                id,
+            } => {
+                let list = &mut next.session(campaign, session)?.handouts;
+                let index = list
+                    .iter()
+                    .position(|h| h.id == id)
+                    .ok_or(Error::Invalid("Unknown handout"))?;
+                list.remove(index);
+            }
             Change::SetScene {
                 campaign,
                 session,
@@ -1382,6 +1487,7 @@ impl Campaigns {
                     notes,
                     events: Vec::new(),
                     scenes: Vec::new(),
+                    handouts: Vec::new(),
                 });
                 c.sessions
                     .sort_by(|a, b| session_order(a).cmp(&session_order(b)));
@@ -1907,6 +2013,23 @@ pub enum Change {
     },
     RemovePartyMember {
         campaign: u32,
+        id: u32,
+    },
+    SetHandout {
+        campaign: u32,
+        session: u32,
+        id: Option<u32>,
+        profile: HandoutProfile,
+    },
+    SetHandoutShared {
+        campaign: u32,
+        session: u32,
+        id: u32,
+        shared: bool,
+    },
+    DeleteHandout {
+        campaign: u32,
+        session: u32,
         id: u32,
     },
     SetScene {

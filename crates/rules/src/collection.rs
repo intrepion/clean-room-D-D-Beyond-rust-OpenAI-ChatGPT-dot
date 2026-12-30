@@ -63,6 +63,27 @@ struct PlayerStats {
     ac: i16,
 }
 impl Collection {
+    /// A preview is available to the local DM; the player view/export requires
+    /// an explicit shared state. This is not a server authorization mechanism.
+    pub fn player_handout(
+        &self,
+        campaign: u32,
+        session: u32,
+        id: u32,
+        preview: bool,
+    ) -> Result<crate::campaign::PlayerHandout, Error> {
+        self.validate()?;
+        let h = self
+            .campaigns
+            .campaigns
+            .iter()
+            .find(|c| c.id == campaign)
+            .and_then(|c| c.sessions.iter().find(|s| s.id == session))
+            .and_then(|s| s.handouts.iter().find(|h| h.id == id))
+            .filter(|h| preview || h.shared)
+            .ok_or(Error::Invalid("Handout unavailable"))?;
+        Ok(h.player_projection())
+    }
     pub fn player_map(&self, campaign: u32, map: u32) -> Result<crate::maps::PlayerMap, Error> {
         self.validate()?;
         let c = self

@@ -4,7 +4,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['campaign-search',[
+const groups=[['handout-image',[
+ ['bound PNG width','width>1024','width>1025'],
+ ['reject incomplete image data','!hasData||size!==0','size!==0'],
+ ['reject trailing bytes','||end!==bytes.length',''],
+]],['campaign-search',[
  ['normalize Unicode search',"text.normalize('NFC').toLowerCase()","text.toLowerCase()"],
  ['bounded campaign search results','results.length<50','results.length<51'],
  ['search excludes unmatched records',".includes(query))return;",".includes(query)&&false)return;"],

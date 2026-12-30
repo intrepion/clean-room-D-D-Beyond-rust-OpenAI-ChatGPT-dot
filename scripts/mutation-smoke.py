@@ -2,6 +2,11 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","editing a handout clears share state","h.shared = false;","h.shared = true;"),
+ ("campaign.rs","private imports remap handout IDs","assign(&mut handout.id)?;","let _ = handout.id;"),
+ ("collection.rs","player cannot see an unshared handout","preview || h.shared","true || h.shared"),
+ ("handout_image.rs","bounded PNG width","!(1..=1024).contains(&be32(&bytes[16..20]))","!(1..=1025).contains(&be32(&bytes[16..20]))"),
+ ("handout_image.rs","PNG cannot contain arbitrary metadata","_ => return false, // no ancillary metadata, animation, palette or other chunks","_ => (),"),
  ("campaign.rs","scene duration upper limit","!(1..=240).contains(&p.minutes)","!(1..=241).contains(&p.minutes)"),
  ("campaign.rs","scene order movement","scenes.swap(index, other);","scenes.swap(index, index); let _ = other;"),
  ("campaign.rs","private imports remap scene IDs","assign(&mut scene.id)?;","let _ = scene.id;"),
