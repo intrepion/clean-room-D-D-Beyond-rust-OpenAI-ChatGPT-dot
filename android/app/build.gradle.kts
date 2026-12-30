@@ -40,4 +40,4 @@ androidComponents.onVariants { variant ->
     variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRustJni,GeneratedFiles::directory)
     variant.sources.assets?.addGeneratedSourceDirectory(notices,GeneratedNotices::directory)
 }
-dependencies { implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10") }
+dependencies { implementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0") }
