@@ -430,6 +430,9 @@ const groups=[['session-handoff',[
  ['unit command fields cannot disappear','Object.keys(fields).length?','false?'],
  ['only known actions transform nested operations',"['collection','combat','spellbook','subclass','advancement'].includes(name)","true"]
 ]],['offline-probe',[
+ ['offline readiness proves actual completeness','response?.complete===true','true'],
+ ['offline readiness exact package version','response.version===expectedVersion','true'],
+
  ['offline readiness requires every asset','expected.every(asset=>response.assets.includes(asset))','expected.some(asset=>response.assets.includes(asset))'],
  ['stale controller cannot confirm assets','worker===getController()&&','true&&'],
  ['offline retry is bounded and useful','attempt<6','attempt<1'],

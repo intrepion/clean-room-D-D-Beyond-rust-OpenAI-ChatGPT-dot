@@ -11,7 +11,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body data-workspace="all" data-has-campaign="false">
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v{packageInfo.version.replace(/\.0$/,'')} <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v{packageInfo.version.replace(/\.0$/,'')} <span id="offline-status" role="status" data-version={packageInfo.version}></span> <button id="offline-repair" type="button" hidden>Retry offline cache</button></span></header>
 <a class="skip-link" href="#builder">Skip to character builder</a>
 <nav class="nav" aria-label="Ledger sections">
  <div class="workspace-controls" role="group" aria-label="Workspace focus"><button type="button" data-workspace-choice="all" aria-pressed="true">All tools</button><button type="button" data-workspace-choice="player" aria-pressed="false">Player tools</button><button type="button" data-workspace-choice="dm" aria-pressed="false">DM tools</button><span id="workspace-description" class="helper" role="status">All tools · local layout, not access control.</span></div>
@@ -2590,14 +2590,22 @@ async function init(){
   loadDescriptions();loadCreatures();$('campaigns').removeAttribute('inert');
   if('serviceWorker' in navigator){
    $('offline-status').textContent=' · preparing offline cache';
-   const queryVersion=(worker:ServiceWorker)=>new Promise<unknown>(resolve=>{
+   const expectedVersion=$('offline-status').dataset.version??'';
+   const requestWorker=(worker:ServiceWorker,message:unknown,timeout=750)=>new Promise<unknown>(resolve=>{
     const channel=new MessageChannel();
     const finish=(response:unknown)=>{clearTimeout(timer);channel.port1.close();resolve(response)};
-    const timer=setTimeout(()=>finish(null),750);
+    const timer=setTimeout(()=>finish(null),timeout);
     channel.port1.onmessage=e=>finish(e.data);
-    try{worker.postMessage('wayfarer-version',[channel.port2])}catch{finish(null)}
+    try{worker.postMessage(message,[channel.port2])}catch{finish(null)}
    });
-   const checkOffline=createOfflineProbe({getController:()=>navigator.serviceWorker.controller,query:queryVersion,expected:[base+enginePath,base+catalogPath],report:(state:string)=>{$('offline-status').textContent=state==='ready'?' · offline ready':state==='checking'?' · preparing offline cache':' · offline cache unavailable'},wait:()=>new Promise(r=>setTimeout(r,250))});
+   const checkOffline=createOfflineProbe({getController:()=>navigator.serviceWorker.controller,query:(worker:ServiceWorker)=>requestWorker(worker,'wayfarer-version'),expected:[base+enginePath,base+catalogPath],expectedVersion,report:(state:string)=>{$('offline-status').textContent=state==='ready'?' · offline ready':state==='checking'?' · preparing offline cache':' · offline cache unavailable';$('offline-repair').hidden=state!=='unavailable'},wait:()=>new Promise(r=>setTimeout(r,250))});
+   let repairing=false;
+   $('offline-repair').addEventListener('click',async()=>{
+    if(repairing)return;repairing=true;$('offline-repair').disabled=true;$('offline-status').textContent=' · repairing offline cache';
+    try{const registration=await navigator.serviceWorker.getRegistration();if(registration){try{await Promise.race([registration.update(),new Promise(r=>setTimeout(r,6000))])}catch{/* Offline or unavailable; existing cache is still checked. */}}
+     const worker=navigator.serviceWorker.controller;if(worker)await requestWorker(worker,{action:'wayfarer-repair',version:expectedVersion},6000);
+    }catch{/* Current probe determines truthful availability. */}finally{repairing=false;$('offline-repair').disabled=false;await checkOffline()}
+   });
    navigator.serviceWorker.addEventListener('controllerchange',checkOffline);
    checkOffline();
    navigator.serviceWorker.register(base+'sw.js',{scope:base}).then(()=>navigator.serviceWorker.ready).then(checkOffline).catch(checkOffline);

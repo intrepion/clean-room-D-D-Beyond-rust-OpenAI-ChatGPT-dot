@@ -2870,3 +2870,20 @@ test('original two-session tabletop dress rehearsal from guided creation to publ
   const independent=await browser.newContext({viewport:{width:390,height:844}});try{const other=await independent.newPage();await other.goto(page.url());await expect(other.locator('#status')).toHaveText('Ready · create your character');other.once('dialog',d=>d.accept());await other.locator('#import-collection').setInputFiles({name:'glassmere-private.json',mimeType:'application/json',buffer:backup});await expect(other.locator('#sheet-name')).toHaveText('Oren Vale');await other.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await independent.setOffline(true);await other.reload();expect(await other.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')))).toEqual(played);expect(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}finally{await independent.close()}
  }finally{await context.setOffline(false)}
 });
+test('offline readiness refuses an evicted app asset and explicitly repairs without touching the ledger',async({page,context})=>{
+ test.setTimeout(60000);await page.setViewportSize({width:390,height:844});await create(page);await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});
+ const saved=await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'));
+ const removed=await page.evaluate(async()=>{
+  const names=(await caches.keys()).filter(k=>k.startsWith('wayfarer-'));if(names.length!==1)throw Error('Expected exact active cache');
+  const cache=await caches.open(names[0]),keys=await cache.keys(),asset=keys.find(k=>new URL(k.url).pathname.endsWith('/icon.svg'));
+  if(!asset)throw Error('Expected generated icon');const deleted=await cache.delete(asset);return {name:names[0],url:asset.url,deleted,total:keys.length};
+ });expect(removed.deleted).toBe(true);
+ await context.setOffline(true);await page.reload();await expect(page.locator('#status')).toHaveText('Saved ledger restored');await expect(page.locator('#offline-status')).toContainText('offline cache unavailable',{timeout:15000});
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);
+ const retry=page.locator('#offline-repair');await expect(retry).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await retry.click();await expect(retry).toBeEnabled({timeout:20000});await expect(page.locator('#offline-status')).toContainText('offline cache unavailable',{timeout:15000});
+ expect(await page.evaluate(async ({name,url})=>!!(await (await caches.open(name)).match(url)),removed)).toBe(false);
+ await context.setOffline(false);await retry.click();await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:25000});
+ expect(await page.evaluate(async ({name,url,total})=>{const c=await caches.open(name);return !!(await c.match(url))&&(await c.keys()).length===total},removed)).toBe(true);
+ expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved);await expect(retry).toBeHidden();await context.setOffline(true);
+ try{await page.reload();await expect(page.locator('#offline-status')).toContainText('offline ready',{timeout:15000});await expect(page.locator('#sheet-name')).toHaveText('Mira Thorn');expect(await page.evaluate(()=>localStorage.getItem('wayfarer:collection:v1'))).toBe(saved)}finally{await context.setOffline(false)}
+});

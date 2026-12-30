@@ -1,6 +1,6 @@
 // A new controller or a late reply may race a page reload. Only the current
 // probe and controller can declare the exact requested assets offline-ready.
-export function createOfflineProbe({getController,query,expected,report,wait}){
+export function createOfflineProbe({getController,query,expected,expectedVersion,report,wait}){
  let generation=0;
  return async function check(){
   const run=++generation;report('checking');
@@ -10,7 +10,7 @@ export function createOfflineProbe({getController,query,expected,report,wait}){
     let response;
     try{response=await query(worker)}catch{response=null}
     if(run!==generation)return;
-    if(worker===getController()&&Array.isArray(response?.assets)&&expected.every(asset=>response.assets.includes(asset))){
+    if(worker===getController()&&response?.complete===true&&response.version===expectedVersion&&Array.isArray(response?.assets)&&expected.every(asset=>response.assets.includes(asset))){
      report('ready');return;
     }
    }
