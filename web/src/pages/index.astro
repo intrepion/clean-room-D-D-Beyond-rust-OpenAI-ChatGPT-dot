@@ -10,7 +10,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#17231e"/><title>Wayfarer Ledger</title><link rel="icon" href={base+'icon.svg'}/><link rel="manifest" href={base+'manifest.webmanifest'}/></head>
 <body>
-<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.5 <span id="offline-status" role="status"></span></span></header>
+<header><div class="mark"><img src={base+'icon.svg'} alt="" width="48" height="48"/><div><p class="eyebrow">THE TRAVELLER'S COMPANION</p><strong>Wayfarer Ledger</strong></div></div><span class="version">5E compatible · v0.6 <span id="offline-status" role="status"></span></span></header>
 <main>
 <section class="intro"><div><p class="eyebrow">BEGIN YOUR JOURNEY</p><h1>Make a character.<br/>Tell their story.</h1><p>Build your adventurer and keep their essentials close at hand. Your ledger stays on this device.</p></div><div class="status" role="status" id="status">Loading rules…</div></section>
 <section class="card roster" aria-labelledby="roster-title"><h2 id="roster-title"><span>Character collection</span></h2><div class="roster-row"><label>Active character<select id="roster" disabled><option value="">No characters yet</option></select></label><button id="duplicate" disabled>Duplicate character</button><button id="delete" disabled>Delete character</button></div><p class="helper">Create up to 20 adventurers. To make another, edit the builder fields and choose Save as new.</p></section>
@@ -30,6 +30,9 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <article class="card"><h2>03 <span>Pack & equipment</span></h2><div class="two"><label>Armor<select id="armor">{armors.map(a=><option value={a.toLowerCase().replaceAll(' ','_')}>{a}</option>)}</select></label><label class="check"><input id="shield" type="checkbox"/> Shield equipped</label></div>
 <form id="item-form" class="inventory-add"><label>Item<input id="item" required maxlength="80" placeholder="Rope"/></label><label>Qty<input id="quantity" required type="number" min="1" max="999" value="1"/></label><button type="submit">Add</button></form><ul id="inventory"></ul></article>
 <article class="card"><h2><span>Weapon attacks</span></h2><p class="helper">Configure equipped attacks and roll them independently. Training is derived from class by default. Mastery, ammunition, grip restrictions, conditions and situational effects are adjudicated at the table.</p><form id="weapon-form"><label>Weapon<select id="weapon"></select></label><p class="helper" id="weapon-details"></p><div class="two"><label>Ability<select id="weapon-ability"><option value="strength">Strength</option><option value="dexterity">Dexterity</option></select></label><label>Proficiency<select id="weapon-training"><option value="auto">Class default</option><option value="trained">Trained</option><option value="untrained">Untrained</option></select></label><label>Magic bonus<select id="weapon-magic">{[0,1,2,3].map(n=><option value={n}>+{n}</option>)}</select></label><label class="check"><input id="weapon-versatile" type="checkbox"/> Versatile two-handed damage</label></div><button id="weapon-add" type="submit" disabled>Add attack</button></form><div id="attack-list"></div></article>
+<article class="card"><h2><span>Spellbook & casting</span></h2><p class="helper" id="casting-summary">Create a character to see base spellcasting.</p><div id="slot-summary" class="stats"></div><p id="concentration">Concentration: none</p><button id="end-concentration" disabled>End concentration</button> <button id="pact-recovery" disabled>Finish short rest</button>
+<form id="spell-add-form"><label>Filter class spells<input id="spell-search" type="search" placeholder="Find spell name or school"/></label><label>Available spell<select id="spell-select"></select></label><button id="spell-add" type="submit" disabled>Add to spellbook</button></form><div id="spell-entries"></div>
+<p class="helper">Base single-class Spellcasting and Pact Magic; actual spell effects, extra subclass/feat spells, Wizard copying rules, Mystic Arcanum and similar special features are adjudicated manually. Spell entries contain SRD index metadata (not effect descriptions).</p></article>
 <article class="card"><h2><span>Coin purse</span></h2><form id="coins-form"><div class="three">{['Copper','Silver','Electrum','Gold','Platinum'].map((n,i)=><label>{n}<input class="coin" type="number" min="0" max="999999" value="0" required/></label>)}</div><button id="coins-save" type="submit" disabled>Update coins</button></form></article>
 </div>
 <div>
@@ -60,13 +63,16 @@ type Attack={weapon:number,dexterity:boolean,versatile:boolean,training_override
 type WeaponDef={name:string,count:number,sides:number,damage_type:string,martial:boolean,ranged:boolean,finesse:boolean,light:boolean,versatile:number,weight_quarters:number,cost_cp:number,range:number[]|null,mastery:string};
 type AttackView={weapon:number,name:string,attack_bonus:number,count:number,sides:number,flat:number,damage_bonus:number,damage_type:string,trained:boolean};
 type Combat={temporary_hp:number,hit_dice_spent:number,successes:number,failures:number,stable:boolean,dead:boolean,exhaustion:number,conditions:string[],coins:number[],attacks:Attack[]};
-type Character={version:number,combat:Combat,class_training:number[],origin:Origin|null,progression:{level:number,experience:number},name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:{name:string,quantity:number}[]};
-type Derived={attacks:AttackView[],hit_dice_remaining:number,hit_die:number,automatic_proficient:boolean[],class_skill_count:number,class_skill_options:number[],origin:OriginSummary|null,effective_proficient:boolean[],modifiers:number[],saves:number[],skills:number[],proficiency:number,max_hp:number,ac:number,initiative:number,passive_perception:number,next_level_xp:number|null,xp_level:number};
+type SpellDef={name:string,level:number,school:string,concentration:boolean,ritual:boolean,material:boolean,classes:string[]};
+type Spellbook={entries:{name:string,prepared:boolean}[],spent:number[],concentration:string|null};
+type SpellView={casting:{ability:number,attack:number,dc:number,slots:number[],pact:boolean},remaining:number[],prepared:number,prepared_limit:number,cantrips:number,cantrip_limit:number,highest_slot:number};
+type Character={version:number,spellbook:Spellbook,combat:Combat,class_training:number[],origin:Origin|null,progression:{level:number,experience:number},name:string,class:string,ancestry:string,background:string,scores:number[],proficient:boolean[],armor:string,shield:boolean,hp:number,inventory:{name:string,quantity:number}[]};
+type Derived={spellcasting:SpellView|null,attacks:AttackView[],hit_dice_remaining:number,hit_die:number,automatic_proficient:boolean[],class_skill_count:number,class_skill_options:number[],origin:OriginSummary|null,effective_proficient:boolean[],modifiers:number[],saves:number[],skills:number[],proficiency:number,max_hp:number,ac:number,initiative:number,passive_perception:number,next_level_xp:number|null,xp_level:number};
 type Sheet={character:Character,derived:Derived};
 type Collection={version:number,next_id:number,active:number|null,characters:{id:number,character:Character}[]};
 type View={collection:Collection,sheet:Sheet|null};
-type Result={kind:'weapon_catalog',weapons:WeaponDef[]}|{kind:'budget',budget:{spent:number,remaining:number}}|{kind:'collection',view:View}|{kind:'sheet',sheet:Sheet}|{kind:'roll',roll:{dice:number[],total:number}}|{kind:'error',error:string};
-let sheet:Sheet|null=null;let weapons:WeaponDef[]=[];
+type Result={kind:'spell_catalog',spells:SpellDef[]}|{kind:'weapon_catalog',weapons:WeaponDef[]}|{kind:'budget',budget:{spent:number,remaining:number}}|{kind:'collection',view:View}|{kind:'sheet',sheet:Sheet}|{kind:'roll',roll:{dice:number[],total:number}}|{kind:'error',error:string};
+let sheet:Sheet|null=null;let weapons:WeaponDef[]=[];let spells:SpellDef[]=[];
 let collection:Collection={version:1,next_id:1,active:null,characters:[]};
 
 let execute:(command:Record<string,unknown>)=>Result;
@@ -84,8 +90,37 @@ function render(next:Sheet,syncIdentity=false){
  $('inventory').replaceChildren();c.inventory.forEach((item,index)=>{const li=document.createElement('li'),span=document.createElement('span'),remove=document.createElement('button');span.textContent=item.name+' × '+item.quantity;remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+item.name);remove.addEventListener('click',()=>mutate({action:'remove_item',index}));li.append(span,remove);$('inventory').append(li)});
  for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save'])$(id).disabled=false;
  document.querySelectorAll<HTMLInputElement>('#item-form button').forEach(el=>el.disabled=false);
- renderOrigin(c,d,syncIdentity);renderTraining(c,d);renderCombat(c,d);
+ renderOrigin(c,d,syncIdentity);renderTraining(c,d);renderCombat(c,d);renderSpellbook(c,d);
 }
+function spellChange(change:Record<string,unknown>){if(sheet)mutate({action:'spellbook',change})}
+function disableSpellbook(){for(const id of ['spell-add','spell-select','end-concentration','pact-recovery'])$(id).disabled=true;$('slot-summary').replaceChildren();$('spell-entries').replaceChildren();$('concentration').textContent='Concentration: none';$('casting-summary').textContent='Create a character to see base spellcasting.';}
+function availableSpells(){
+ const select=$('spell-select') as unknown as HTMLSelectElement,previous=select.value;select.replaceChildren();const filter=$('spell-search').value.trim().toLowerCase(),c=sheet?.character,p=sheet?.derived.spellcasting;
+ if(c&&p){for(const spell of spells){if(!spell.classes.includes(c.class)||spell.level>p.highest_slot||c.spellbook.entries.some(e=>e.name===spell.name)||!((spell.name+' '+spell.school).toLowerCase().includes(filter)))continue;const option=document.createElement('option');option.value=spell.name;option.textContent=(spell.level===0?'Cantrip':'Level '+spell.level)+' · '+spell.name+' · '+spell.school;select.append(option);}}
+ if(Array.from(select.options).some(o=>o.value===previous))select.value=previous;select.disabled=!select.options.length;$('spell-add').disabled=!select.options.length;
+}
+function renderSpellbook(c:Character,d:Derived){
+ const p=d.spellcasting,b=c.spellbook,ability=['STR','DEX','CON','INT','WIS','CHA'];
+ $('casting-summary').textContent=p?ability[p.casting.ability]+' · Spell attack '+sign(p.casting.attack)+' · DC '+p.casting.dc+' · Prepared '+p.prepared+'/'+p.prepared_limit+' · Cantrips '+p.cantrips+'/'+p.cantrip_limit+(p.casting.pact?' · Pact Magic':''):'This class has no base spellcasting. Retained spell records can be removed or used after changing class.';
+ $('slot-summary').replaceChildren();if(p)p.casting.slots.forEach((n,i)=>{if(!n)return;const cell=document.createElement('div'),label=document.createElement('span'),count=document.createElement('b');label.textContent='Level '+(i+1);count.textContent=p.remaining[i]+' / '+n;count.id='slot-'+(i+1);cell.append(label,count);$('slot-summary').append(cell)});
+ $('concentration').textContent='Concentration: '+(b.concentration||'none');$('end-concentration').disabled=!b.concentration;$('pact-recovery').disabled=!(p?.casting.pact&&c.hp>0);
+ availableSpells();
+ const list=$('spell-entries');list.replaceChildren();
+ for(const entry of b.entries){const s=spells.find(x=>x.name===entry.name);if(!s)continue;const row=document.createElement('div');row.className='attack-row';const title=document.createElement('strong');title.textContent=s.name+' · '+(s.level===0?'Cantrip':'Level '+s.level)+' · '+s.school+(s.concentration?' · Concentration':'')+(s.ritual?' · Ritual':'')+(s.material?' · Specific material':'');row.append(title);
+ const eligible=!!p&&s.classes.includes(c.class)&&s.level<=p.highest_slot;
+ const prepare=document.createElement('button');prepare.textContent=entry.prepared?'Unprepare':'Prepare';prepare.setAttribute('aria-label',prepare.textContent+' '+s.name);prepare.disabled=!eligible&&!entry.prepared;prepare.addEventListener('click',()=>spellChange({operation:'prepare',name:s.name,prepared:!entry.prepared}));row.append(prepare);
+ const slot=document.createElement('select');slot.setAttribute('aria-label','Slot for '+s.name);
+ if(s.level===0){const option=document.createElement('option');option.value='0';option.textContent='Cantrip';slot.append(option)}else if(p){p.casting.slots.forEach((max,i)=>{if(max&&i+1>=s.level){const option=document.createElement('option');option.value=String(i+1);option.textContent='Level '+(i+1)+' ('+p.remaining[i]+' left)';option.disabled=p.remaining[i]===0;slot.append(option)}});const first=Array.from(slot.options).find(o=>!o.disabled);if(first)slot.value=first.value;}
+ const cast=(ritual:boolean)=>{let replace=false;if(s.concentration&&b.concentration){replace=confirm('End concentration on '+b.concentration+' to cast '+s.name+'?');if(!replace)return}spellChange({operation:'cast',name:s.name,slot:ritual?0:Number(slot.value),ritual,replace_concentration:replace});};
+ const castButton=document.createElement('button');castButton.textContent='Cast';castButton.setAttribute('aria-label','Cast '+s.name);castButton.disabled=!eligible||!entry.prepared||c.hp===0||!Array.from(slot.options).some(o=>!o.disabled);castButton.addEventListener('click',()=>cast(false));row.append(slot,castButton);
+ if(s.ritual){const ritual=document.createElement('button');ritual.textContent='Cast ritual';ritual.setAttribute('aria-label','Cast ritual '+s.name);ritual.disabled=!eligible||(!entry.prepared&&c.class!=='wizard')||c.hp===0;ritual.addEventListener('click',()=>cast(true));row.append(ritual);}
+ const remove=document.createElement('button');remove.textContent='Remove';remove.setAttribute('aria-label','Remove spell '+s.name);remove.addEventListener('click',()=>spellChange({operation:'remove',name:s.name}));row.append(remove);list.append(row);}
+}
+$('spell-search').addEventListener('input',availableSpells);
+$('spell-add-form').addEventListener('submit',e=>{e.preventDefault();if($('spell-select').value)spellChange({operation:'add',name:$('spell-select').value})});
+$('end-concentration').addEventListener('click',()=>spellChange({operation:'end_concentration'}));
+$('pact-recovery').addEventListener('click',()=>spellChange({operation:'finish_short_rest'}));
+
 const combatButtons=['weapon-add','coins-save','apply-damage','apply-heal','apply-temp','death-roll','stabilize','short-rest','long-rest','exhaustion'];
 function disableCombat(){for(const id of combatButtons)$(id).disabled=true;$('attack-list').replaceChildren();$('combat-life').textContent='—';$('hit-dice').textContent='Hit Dice —';document.querySelectorAll<HTMLInputElement>('.condition').forEach(el=>{el.checked=false;el.disabled=true})}
 function combatChange(change:Record<string,unknown>){if(sheet)mutate({action:'combat',change})}
@@ -146,7 +181,7 @@ function renderCollection(view:View,sync=true){
  roster.value=collection.active===null?'':String(collection.active);roster.disabled=collection.active===null;
  $('duplicate').disabled=collection.active===null||collection.characters.length>=20;$('delete').disabled=collection.active===null;$('export-collection').disabled=false;$('save-new').hidden=collection.active===null;
  if(view.sheet){render(view.sheet,sync);return;}
- sheet=null;disableCombat();$('class-training').replaceChildren();$('training-hint').textContent='Create a character to see eligible starting class skills.';$('training-apply').disabled=true;$('training-clear').disabled=true;$('origin-summary').hidden=true;$('origin-apply').disabled=true;$('origin-clear').disabled=true;$('sheet-name').textContent='Your adventurer';$('sheet-subtitle').textContent='';$('current-level').value='1';$('level').value='1';$('xp').value='0';$('xp-next').textContent='Next level: —';$('save-character').textContent='Create character';$('export').disabled=true;
+ sheet=null;disableCombat();disableSpellbook();$('class-training').replaceChildren();$('training-hint').textContent='Create a character to see eligible starting class skills.';$('training-apply').disabled=true;$('training-clear').disabled=true;$('origin-summary').hidden=true;$('origin-apply').disabled=true;$('origin-clear').disabled=true;$('sheet-name').textContent='Your adventurer';$('sheet-subtitle').textContent='';$('current-level').value='1';$('level').value='1';$('xp').value='0';$('xp-next').textContent='Next level: —';$('save-character').textContent='Create character';$('export').disabled=true;
  for(const id of ['hp','ac','initiative','proficiency','passive'])$(id).textContent='—';
  for(let i=0;i<6;i++){$('mod-'+i).textContent='—';$('save-'+i).textContent='—'}
  for(let i=0;i<18;i++)$('skill-'+i).textContent='—';
@@ -167,6 +202,7 @@ async function init(){
   const response=await fetch(base+enginePath);if(!response.ok)throw new Error('Rules engine unavailable');
   const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());const ex=instance.exports as unknown as {memory:WebAssembly.Memory,wl_input:(n:number)=>number,wl_execute:()=>number,wl_output_len:()=>number};
   execute=(cmd)=>{const bytes=encoder.encode(JSON.stringify(cmd));const ptr=ex.wl_input(bytes.length);if(!ptr)throw new Error('Document too large');new Uint8Array(ex.memory.buffer,ptr,bytes.length).set(bytes);const out=ex.wl_execute();return JSON.parse(decoder.decode(new Uint8Array(ex.memory.buffer,out,ex.wl_output_len())))};
+  const spellCatalog=request({action:'spell_catalog'});if(spellCatalog.kind==='spell_catalog')spells=spellCatalog.spells;
   const catalog=request({action:'weapon_catalog'});if(catalog.kind==='weapon_catalog'){weapons=catalog.weapons;const select=$('weapon');weapons.forEach((w,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=w.name;select.append(o)});weaponDetails();}
   for(const id of ['armor','shield','damage','heal','restore','item','quantity','level','xp','progression-save'])$(id).disabled=true;
   document.querySelectorAll<HTMLInputElement>('.skill, #item-form button').forEach(el=>el.disabled=true);
