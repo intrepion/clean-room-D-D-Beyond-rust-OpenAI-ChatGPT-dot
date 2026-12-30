@@ -63,6 +63,21 @@ struct PlayerStats {
     ac: i16,
 }
 impl Collection {
+    pub fn player_map(&self, campaign: u32, map: u32) -> Result<crate::maps::PlayerMap, Error> {
+        self.validate()?;
+        let c = self
+            .campaigns
+            .campaigns
+            .iter()
+            .find(|c| c.id == campaign)
+            .ok_or(Error::Invalid("Unknown campaign ID"))?;
+        let m = c
+            .maps
+            .iter()
+            .find(|m| m.id == map)
+            .ok_or(Error::Invalid("Unknown tactical map"))?;
+        Ok(m.player_view())
+    }
     pub fn player_snapshot(
         &self,
         campaign: u32,

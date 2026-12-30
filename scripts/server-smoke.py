@@ -4,9 +4,14 @@ import json, os, pathlib, queue, re, secrets, subprocess, tempfile, threading, u
 root = pathlib.Path(__file__).resolve().parents[1]
 binary = root / 'target' / 'release' / ('wayfarer-server.exe' if os.name == 'nt' else 'wayfarer-server')
 token = secrets.token_urlsafe(32)
+player_token = secrets.token_urlsafe(32)
 
-def boot(db):
-    process = subprocess.Popen([str(binary)], env={**os.environ, 'WAYFARER_TOKEN': token, 'WAYFARER_DB': str(db), 'WAYFARER_PORT': '0'}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+def boot(db, player=False):
+    env={k:v for k,v in os.environ.items() if not k.startswith('WAYFARER_PLAYER_')}
+    env.update(WAYFARER_TOKEN=token,WAYFARER_DB=str(db),WAYFARER_PORT='0')
+    if player:
+        env.update(WAYFARER_PLAYER_TOKEN=player_token,WAYFARER_PLAYER_CAMPAIGN='1',WAYFARER_PLAYER_CHARACTER='1',WAYFARER_PLAYER_MAP='3')
+    process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     lines = queue.Queue()
     threading.Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True).start()
     try:
@@ -18,10 +23,10 @@ def boot(db):
         process.wait()
         raise
 
-def rpc(url, method, body, auth=True):
+def rpc(url, method, body, auth=True, credential=None):
     headers={'Content-Type':'application/json','Connect-Protocol-Version':'1'}
     if auth:
-        headers['Authorization']='Bearer '+token
+        headers['Authorization']='Bearer '+(credential or token)
     req=urllib.request.Request(url+'/wayfarer.v1.LedgerService/'+method, data=json.dumps(body).encode(),headers=headers)
     try:
         with urllib.request.urlopen(req,timeout=5) as response:
@@ -42,8 +47,14 @@ with tempfile.TemporaryDirectory() as temp:
         status,original=rpc(url,'ReadLedger',{})
         assert status==200
         data=json.loads(original['collectionJson'])
-        data['campaigns']['campaigns'].append({'id':1,'name':'Smoke fixture','notes':'Private test','encounters':[]})
-        data['campaigns']['next_id']=2
+        data['characters'].append({'id':1,'character':{'version':1,'name':'Smoke hero','class':'fighter','ancestry':'Human','background':'Sage','scores':[10]*6,'proficient':[False]*18,'armor':'none','shield':False,'hp':10,'inventory':[]}})
+        data['active']=1
+        data['next_id']=2
+        data['campaigns']['campaigns'].append({'id':1,'name':'Smoke fixture','notes':'PRIVATE test','encounters':[],
+            'party':[{'id':2,'name':'Smoke hero','character_id':1}],
+            'prep':{'agenda':'PRIVATE agenda','brief':'Meet at dawn','tasks':[]},
+            'maps':[{'id':3,'name':'PRIVATE cave','width':4,'height':4,'feet':5,'terrain':[0]*16,'tokens':[],'fog':[True]*16}]})
+        data['campaigns']['next_id']=4
         request={'expectedRevision':'0','collectionJson':json.dumps(data)}
         status,saved=rpc(url,'WriteLedger',request)
         assert status==200 and saved['revision']=='1'
@@ -53,6 +64,20 @@ with tempfile.TemporaryDirectory() as temp:
     process,url=boot(db)
     try:
         assert rpc(url,'ReadLedger',{})==(200,saved)
+        assert rpc(url,'ReadPlayer',{},credential=player_token)[0]==401
     finally:
         close(process)
-print('Real loopback ConnectRPC listener, auth, stale revision and restart verified')
+    process,url=boot(db,player=True)
+    try:
+        assert rpc(url,'ReadPlayer',{})[0]==401
+        assert rpc(url,'ReadLedger',{},credential=player_token)[0]==401
+        assert rpc(url,'WriteLedger',request,credential=player_token)[0]==401
+        status,view=rpc(url,'ReadPlayer',{},credential=player_token)
+        assert status==200 and set(view)=={'playerJson','mapJson'}
+        assert json.loads(view['playerJson'])['character']['name']=='Smoke hero'
+        assert json.loads(view['mapJson'])['terrain']==[4]*16
+        assert 'PRIVATE' not in json.dumps(view)
+        assert rpc(url,'ReadLedger',{})==(200,saved)
+    finally:
+        close(process)
+print('Real loopback ConnectRPC listener, DM/player role isolation, stale revision and restart verified')

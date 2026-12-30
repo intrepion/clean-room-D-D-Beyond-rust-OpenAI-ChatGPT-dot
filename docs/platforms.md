@@ -12,7 +12,40 @@ export WAYFARER_DB="$PWD/wayfarer.sqlite3"
 cargo run --locked --release -p wayfarer-server
 ```
 
-The two ConnectRPC procedures are specified in `crates/server/proto/ledger.proto`: ReadLedger and WriteLedger. Send HTTP POST with `Content-Type: application/json`, `Connect-Protocol-Version: 1`, and `Authorization: Bearer <token>`. Read returns JSON with revision (uint64 serialized as a string; omitted at zero) and collectionJson. Write takes expectedRevision and collectionJson; stale revisions return the Connect `aborted` code without overwriting data. Invalid collections are rejected by Rust validation. The JSON payload is limited to 4 MiB and wire request/message limit to 8 MiB. The initial revision is zero. Do not silently retry stale writes; read and reconcile.
+The three ConnectRPC procedures are specified in `crates/server/proto/ledger.proto`: ReadLedger, WriteLedger and ReadPlayer. The first two require the DM token. Send HTTP POST with `Content-Type: application/json`, `Connect-Protocol-Version: 1`, and `Authorization: Bearer <token>`. Read returns JSON with revision (uint64 serialized as a string; omitted at zero) and collectionJson. Write takes expectedRevision and collectionJson; stale revisions return the Connect `aborted` code without overwriting data. Invalid collections are rejected by Rust validation. The JSON payload is limited to 4 MiB and wire request/message limit to 8 MiB. The initial revision is zero. Do not silently retry stale writes; read and reconcile.
+
+### Opt-in read-only player role (local foundation)
+
+By default ReadPlayer is disabled. Once a DM has stored a collection, stop the
+server and explicitly configure a **separate** random player bearer token,
+an existing campaign ID, and one character ID linked to that campaign.
+Optionally authorize a single map ID in that same campaign. All these values
+are chosen by the local owner, not by the player request.
+
+- `WAYFARER_PLAYER_TOKEN`: distinct, randomly generated 32–128 URL-safe characters.
+- `WAYFARER_PLAYER_CAMPAIGN`, `WAYFARER_PLAYER_CHARACTER`: positive IDs from the saved DM collection.
+- `WAYFARER_PLAYER_MAP`: optional positive map ID; omit to share no map. Remove all player settings to disable the role.
+
+Restart the loopback service with those environment settings; partial,
+malformed, same-token or missing-membership configurations fail closed.
+ReadPlayer accepts an empty request using only the player bearer token.
+It returns `playerJson` (the strict character and public brief snapshot)
+and optionally `mapJson` (revealed terrain and explicitly shared, fully
+visible tokens). No whole collection, private map name, other characters,
+private notes, hidden terrain/token data or DM revision is returned. Both
+projections are from the same database snapshot. The player cannot use the DM
+read/write procedures, and the DM token is not accepted for ReadPlayer.
+Removed membership, character, campaign or chosen map denies the current
+player read. The token is process-local configuration, not part of a backup.
+
+This initial milestone supports a single static read-only grant. Stop the
+service and remove/rotate its player token before replacing the entire
+database or restoring a different collection; numeric record IDs are local
+to their collection. Dynamic invitations, revocation, multiple simultaneous
+player grants and authorized player edits are subsequent milestones. The
+service **still binds only to loopback**; no multi-device LAN connection is
+claimed. Do not expose it to a network until transport security and
+collaboration are implemented and reviewed.
 
 The checked-in protobuf descriptor allows offline Cargo code generation without protoc. Regenerate descriptor after changing the schema:
 ```sh

@@ -8,7 +8,7 @@ Accepted: shared Cargo workspace and lockfile; deterministic core receives expli
 - `web`: static Astro, browser DOM and WASM. Offline app shell and versioned local collection (up to 20 characters), stable non-reused IDs, whole-collection atomic writes, separate validated backups. No analytics or external service required.
 - Desktop preview: raw wgpu and winit render the shared collection model, read-only, with local dice. Native UI, not a WebView. Clipboard/file dialogs and broader editing remain future work.
 - Mobile previews: SwiftUI (iOS) and Kotlin (Android), thin byte FFI wrappers, same validation and calculations; basic single-character creation, persistence and dice.
-- Optional server: Axum + official ConnectRPC + SQLite, one owner, bearer token, loopback only, versioned snapshot compare-and-swap. No automatic synchronization or public deployment.
+- Optional server: Axum + official ConnectRPC + SQLite, one owner, distinct DM bearer token, loopback only, versioned snapshot compare-and-swap; optional static player bearer grant with read-only, server-scoped player snapshot and map projection. No automatic synchronization or public deployment.
 
 ## Content boundaries
 Use official CC BY 4.0 SRD 5.2.1 only; isolate expanded rules catalogs from application code, record their source, edition, license, and adaptation. Original UI, art and setting. The first slice uses only a small subset of game mechanics with final ability scores manually supplied. It permits descriptive ancestry/background and manually marked proficiencies and equipment; it does not implement complete character creation restrictions or class features. No claim of full rules compatibility.

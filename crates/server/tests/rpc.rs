@@ -164,3 +164,188 @@ async fn concurrent_writers_and_restart_keep_exactly_one_revision() {
         winner
     );
 }
+
+const PLAYER_TOKEN: &str = "test_player_only_abcdef0123456789";
+fn role_fixture() -> Collection {
+    let mut collection = Collection::default();
+    for name in ["Hero", "PRIVATE-other-hero"] {
+        let character = wayfarer_rules::Character::new(
+            name.into(),
+            wayfarer_rules::Class::Fighter,
+            "Human".into(),
+            "Sage".into(),
+            [10; 6],
+        )
+        .unwrap();
+        collection = collection
+            .apply(wayfarer_rules::collection::Change::Add { character })
+            .unwrap()
+            .collection;
+    }
+    for command in [
+        json!({"operation":"add_campaign","name":"Road"}),
+        json!({"operation":"add_party_member","campaign":1,"character_id":1,"name":"Hero"}),
+        json!({"operation":"add_party_member","campaign":1,"character_id":2,"name":"PRIVATE-other-hero"}),
+        json!({"operation":"set_prep","campaign":1,"agenda":"PRIVATE-road-agenda","brief":"Meet at dawn"}),
+        json!({"operation":"add_map","campaign":1,"name":"PRIVATE-map","width":4,"height":4,"feet":5,"layout":""}),
+        json!({"operation":"add_map_token","campaign":1,"map":4,"name":"PRIVATE-hidden","x":0,"y":0,"size":1,"color":"enemy"}),
+        json!({"operation":"set_map_fog","campaign":1,"map":4,"cell":[0,0],"hidden":true}),
+        json!({"operation":"add_campaign","name":"PRIVATE-campaign"}),
+        json!({"operation":"add_party_member","campaign":6,"character_id":2,"name":"PRIVATE-other-hero"}),
+        json!({"operation":"add_map","campaign":6,"name":"PRIVATE-other-map","width":4,"height":4,"feet":5,"layout":""}),
+    ] {
+        collection
+            .campaigns
+            .apply(serde_json::from_value(command).unwrap())
+            .unwrap();
+    }
+    collection
+}
+#[tokio::test]
+async fn opt_in_player_role_only_reads_its_selected_projection() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("roles.sqlite3");
+    let make = || Ledger::new(Connection::open(&path).unwrap(), TOKEN).unwrap();
+    let app = router(make());
+    assert_eq!(
+        rpc(&app, "ReadPlayer", Some(PLAYER_TOKEN), json!({}))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let mut collection = role_fixture();
+    let payload = serde_json::to_string(&collection).unwrap();
+    assert_eq!(
+        rpc(
+            &app,
+            "WriteLedger",
+            Some(TOKEN),
+            json!({"expectedRevision":"0","collectionJson":payload})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    for (token, campaign, character, map) in [
+        (TOKEN, 1, 1, Some(4)),
+        ("short", 1, 1, None),
+        (PLAYER_TOKEN, 0, 1, None),
+        (PLAYER_TOKEN, 1, 0, None),
+        (PLAYER_TOKEN, 1, 1, Some(0)),
+        (PLAYER_TOKEN, 6, 1, None),
+        (PLAYER_TOKEN, 1, 1, Some(8)),
+    ] {
+        assert!(make().with_player(token, campaign, character, map).is_err());
+    }
+    assert!(make().configure_player(None, None, None, None).is_ok());
+    for (token, campaign, character, map) in [
+        (Some(PLAYER_TOKEN), None, None, None),
+        (None, Some("1"), Some("1"), None),
+        (None, None, None, Some("4")),
+        (Some(PLAYER_TOKEN), Some("bad"), Some("1"), None),
+        (Some(PLAYER_TOKEN), Some("1"), Some("bad"), None),
+        (Some(PLAYER_TOKEN), Some("1"), Some("1"), Some("bad")),
+    ] {
+        assert!(
+            make()
+                .configure_player(token, campaign, character, map)
+                .is_err()
+        );
+    }
+    assert!(
+        make()
+            .configure_player(Some(PLAYER_TOKEN), Some("1"), Some("1"), Some("4"))
+            .is_ok()
+    );
+    let player = router(make().with_player(PLAYER_TOKEN, 1, 1, Some(4)).unwrap());
+    for token in [None, Some(TOKEN), Some("wrong")] {
+        assert_eq!(
+            rpc(&player, "ReadPlayer", token, json!({})).await.0,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let (status, response) = rpc(&player, "ReadPlayer", Some(PLAYER_TOKEN), json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response.as_object().unwrap().len(), 2);
+    let sheet: Value = serde_json::from_str(response["playerJson"].as_str().unwrap()).unwrap();
+    let map: Value = serde_json::from_str(response["mapJson"].as_str().unwrap()).unwrap();
+    assert_eq!(sheet["character"]["name"], "Hero");
+    assert_eq!(sheet["campaign"], "Road");
+    assert_eq!(sheet["brief"], "Meet at dawn");
+    assert_eq!(map["terrain"][0], 4);
+    assert_eq!(map["tokens"], json!([]));
+    assert!(!response.to_string().contains("PRIVATE"));
+    let (status, scoped) = rpc(
+        &player,
+        "ReadPlayer",
+        Some(PLAYER_TOKEN),
+        json!({"campaign":6,"character":2,"map":8}),
+    )
+    .await;
+    assert!(status == StatusCode::BAD_REQUEST || (status == StatusCode::OK && scoped == response));
+
+    assert_eq!(
+        rpc(&player, "ReadLedger", Some(PLAYER_TOKEN), json!({}))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        rpc(
+            &player,
+            "WriteLedger",
+            Some(PLAYER_TOKEN),
+            json!({"expectedRevision":"1","collectionJson":payload})
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, read) = rpc(&player, "ReadLedger", Some(TOKEN), json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(read["revision"], "1");
+    let without_map = router(make().with_player(PLAYER_TOKEN, 1, 1, None).unwrap());
+    let (status, no_map) = rpc(&without_map, "ReadPlayer", Some(PLAYER_TOKEN), json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(no_map.get("mapJson").is_none() || no_map["mapJson"] == "");
+    collection
+        .campaigns
+        .apply(
+            serde_json::from_value(json!({"operation":"delete_map","campaign":1,"id":4})).unwrap(),
+        )
+        .unwrap();
+    let body = json!({"expectedRevision":"1","collectionJson":serde_json::to_string(&collection).unwrap()});
+    assert_eq!(
+        rpc(&player, "WriteLedger", Some(TOKEN), body.clone())
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        rpc(&player, "WriteLedger", Some(TOKEN), body).await.1["code"],
+        "aborted"
+    );
+    assert_eq!(
+        rpc(&player, "ReadPlayer", Some(PLAYER_TOKEN), json!({}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        rpc(&without_map, "ReadPlayer", Some(PLAYER_TOKEN), json!({}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    collection
+        .campaigns
+        .apply(
+            serde_json::from_value(json!({"operation":"remove_party_member","campaign":1,"id":2}))
+                .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(rpc(&player,"WriteLedger",Some(TOKEN),json!({"expectedRevision":"2","collectionJson":serde_json::to_string(&collection).unwrap()})).await.0,StatusCode::OK);
+    let (status, denied) = rpc(&without_map, "ReadPlayer", Some(PLAYER_TOKEN), json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(!denied.to_string().contains("PRIVATE"));
+}

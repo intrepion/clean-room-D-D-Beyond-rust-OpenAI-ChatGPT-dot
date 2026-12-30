@@ -819,23 +819,9 @@ pub fn execute(command: Command) -> Result<Response, Error> {
             collection,
             campaign,
             map,
-        } => {
-            collection.validate()?;
-            let c = collection
-                .campaigns
-                .campaigns
-                .iter()
-                .find(|c| c.id == campaign)
-                .ok_or(Error::Invalid("Unknown campaign ID"))?;
-            let m = c
-                .maps
-                .iter()
-                .find(|m| m.id == map)
-                .ok_or(Error::Invalid("Unknown tactical map"))?;
-            Ok(Response::PlayerMap {
-                map: m.player_view(),
-            })
-        }
+        } => Ok(Response::PlayerMap {
+            map: collection.player_map(campaign, map)?,
+        }),
         Command::PlayerSnapshot {
             collection,
             campaign,

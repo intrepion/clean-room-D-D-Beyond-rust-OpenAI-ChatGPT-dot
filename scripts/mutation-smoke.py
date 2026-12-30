@@ -122,6 +122,10 @@ mutations=[
  ("library.rs","homebrew bookmark deletion","*k != ReferenceKey::Homebrew { id }","*k == ReferenceKey::Homebrew { id }"),
 ]
 additional=[
+ ("server","lib.rs","player token equality","!bool::from(token.as_bytes().ct_eq(&grant.authorization))","bool::from(token.as_bytes().ct_eq(&grant.authorization))"),
+ ("server","lib.rs","player token not same as DM","if bool::from(auth.ct_eq(&self.authorization))","if false"),
+ ("server","lib.rs","player scope ignores active character","player_snapshot(grant.campaign, grant.character)","player_snapshot(grant.campaign, collection.active.unwrap_or(grant.character))"),
+
  ("server","lib.rs","wrong bearer equality","!bool::from(token.as_bytes().ct_eq(&self.authorization))","bool::from(token.as_bytes().ct_eq(&self.authorization))"),
  ("server","lib.rs","stale revision overwrite","WHERE id=1 AND revision=?3","WHERE id=1 AND revision>=?3"),
  ("desktop","lib.rs","character navigation","(index + 1) % len","index % len"),

@@ -4,6 +4,8 @@ package wayfarer.v1;
 service LedgerService {
   rpc ReadLedger(ReadLedgerRequest) returns (LedgerSnapshot);
   rpc WriteLedger(WriteLedgerRequest) returns (LedgerSnapshot);
+  // Scope is assigned by the local owner at startup, not by the request.
+  rpc ReadPlayer(ReadPlayerRequest) returns (PlayerView);
 }
 message ReadLedgerRequest {}
 message WriteLedgerRequest {
@@ -13,4 +15,10 @@ message WriteLedgerRequest {
 message LedgerSnapshot {
   uint64 revision = 1;
   string collection_json = 2;
+}
+
+message ReadPlayerRequest {}
+message PlayerView {
+  string player_json = 1;
+  string map_json = 2;
 }
