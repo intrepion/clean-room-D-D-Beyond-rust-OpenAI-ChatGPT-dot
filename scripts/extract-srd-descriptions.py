@@ -17,5 +17,16 @@ for i,(start,name) in enumerate(headers):
  text='\n'.join(raw).strip()
  assert 'Casting Time:' in text and 'Range:' in text and ('Components:' in text or 'Component:' in text) and 'Duration:' in text,name
  result[name]=text
+# PDF page 131 stores the left-column stat block after the right-column
+# Fireball text, and page 132 stores Find the Path's final sentence early.
+# Rejoin the verified source fragments without losing the printed stat block.
+stat_marker="\nOtherworldly Steed\n"
+fireball,steed=result["Fireball"].split(stat_marker)
+ending="face a choice of paths along the way there, you know\nwhich path is the most direct."
+assert result["Find Steed"].endswith("\n"+ending)
+assert result["Find the Path"].endswith("Whenever you")
+result["Fireball"]=fireball
+result["Find Steed"]=result["Find Steed"].removesuffix("\n"+ending)+stat_marker+steed
+result["Find the Path"]+="\n"+ending
 path=root/'web/reference/srd-spells.json';path.parent.mkdir(parents=True,exist_ok=True)
 path.write_text(json.dumps({'source':'SRD 5.2.1, CC BY 4.0, pp. 107–190','spells':result},ensure_ascii=False,separators=(',',':'))+'\n')

@@ -77,3 +77,11 @@ assert gear['Plate Armor']['weight_hundredths']==6500 and gear['Plate Armor']['c
 assert {i['name'] for i in items if i['requires_attunement']}=={'Cloak of Protection','Ring of Protection'}
 assert gear['Bag of Holding']['weight_hundredths']==500 and gear['Ring of Protection']['weight_hundredths'] is None
 print(f"{len(items)} licensed equipment records verified (plus the existing 38-weapon catalog)")
+spell_text=json.loads((root/'web/reference/srd-spells.json').read_text())['spells']
+spell_names=set(re.findall(r'name: "([^"]+)"',(root/'crates/rules/src/spellcasting/catalog.rs').read_text()))
+assert set(spell_text)==spell_names and len(spell_names)==337
+assert all('Casting Time:' in body and 'Range:' in body and 'Duration:' in body and ('Components:' in body or 'Component:' in body) for body in spell_text.values())
+assert 'Otherworldly Steed' not in spell_text['Fireball']
+assert 'Otherworldly Steed\nLarge Celestial' in spell_text['Find Steed']
+assert 'face a choice of paths' not in spell_text['Find Steed']
+assert spell_text['Find the Path'].endswith('which path is the most direct.')

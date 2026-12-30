@@ -768,3 +768,46 @@ test('bulk spell preparation preview, full-limit swap and offline retention',asy
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
  await context.setOffline(true);try{await page.reload();await expect(page.getByRole('button',{name:'Cast Grease',exact:true})).toBeEnabled();await expect(page.locator('#slot-1')).toHaveText('1 / 2');await expect(page.locator('#concentration')).toHaveText('Concentration: Fog Cloud');}finally{await context.setOffline(false)}
 });
+
+test('spell resolution uses derived attacks, upcast saves, manual outcomes and no implicit spending',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#class').selectOption('wizard');await page.getByRole('button',{name:'Update character'}).click();
+ await page.locator('#level').fill('7');await page.getByRole('button',{name:'Update advancement'}).click();
+ await addSpell(page,'Fire Bolt');await addSpell(page,'Fireball');
+ await page.locator('#spell-resolution summary').click();await page.locator('#resolution-spell').selectOption('Fire Bolt');
+ await expect(page.locator('#resolution-hint')).toContainText('Spell attack +4');
+ await expect(page.locator('#resolution-effect')).toBeDisabled();
+ await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(0);if(a.length===2)a[1]=19;return a}});
+ await page.locator('#resolution-mode').selectOption('advantage');await page.getByRole('button',{name:'Roll spell attack'}).click();
+ await expect(page.locator('#resolution-result')).toContainText('natural 20, critical hit');await expect(page.locator('#resolution-result')).toContainText('1, 20 → 24');
+ await page.locator('#resolution-outcome').selectOption('critical');await expect(page.locator('#resolution-expression')).toHaveText('4d10');await page.getByRole('button',{name:'Roll spell effect'}).click();
+ await expect(page.locator('#resolution-result')).toContainText('1, 1, 1, 1 → 4');
+ await page.locator('#resolution-mode').selectOption('disadvantage');await page.getByRole('button',{name:'Roll spell attack'}).click();await expect(page.locator('#resolution-result')).toContainText('natural 1, automatic miss');await expect(page.locator('#resolution-effect')).toBeDisabled();
+ await page.locator('#resolution-outcome').selectOption('miss');await page.getByRole('button',{name:'Roll spell effect'}).click();await expect(page.locator('#resolution-result')).toContainText('(miss): 0');
+ await page.locator('#resolution-spell').selectOption('Fireball');await expect(page.locator('#resolution-hint')).toContainText('Dexterity save DC 12');await expect(page.getByRole('button',{name:'Roll spell attack'})).toBeHidden();
+ await page.locator('#resolution-slot').selectOption('4');await page.locator('#resolution-outcome').selectOption('succeeded');
+ await expect(page.locator('#resolution-expression')).toHaveText('9d6 · halve, round down');await page.getByRole('button',{name:'Roll spell effect'}).click();
+ await expect(page.locator('#resolution-result')).toContainText('→ 4 · full roll 9');
+ await expect(page.locator('#slot-4')).toHaveText('1 / 1');
+ await page.getByLabel('Slot for Fireball',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Cast Fireball',exact:true}).click();
+ await expect(page.locator('#slot-4')).toHaveText('0 / 1');
+ await page.locator('#resolution-slot').selectOption('4');await page.locator('#resolution-outcome').selectOption('failed');await page.getByRole('button',{name:'Roll spell effect'}).click();
+ await expect(page.locator('#resolution-result')).toContainText('→ 9');await expect(page.locator('#slot-4')).toHaveText('0 / 1');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await page.locator('#spell-resolution summary').click();await page.locator('#resolution-spell').selectOption('Fireball');await page.locator('#resolution-slot').selectOption('4');await page.locator('#resolution-outcome').selectOption('failed');await page.getByRole('button',{name:'Roll spell effect'}).click();await expect(page.locator('#resolution-result')).toContainText('Apply manually');await expect(page.locator('#slot-4')).toHaveText('0 / 1');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();}finally{await context.setOffline(false)}
+});
+test('spell effect healing and high-slot critical rolls are bounded and independent of sheet HP',async({page})=>{
+ await create(page);await page.locator('#class').selectOption('cleric');await page.locator('.ability').nth(4).fill('12');await page.getByRole('button',{name:'Update character'}).click();
+ await page.locator('#level').fill('17');await page.getByRole('button',{name:'Update advancement'}).click();
+ await addSpell(page,'Guiding Bolt');await addSpell(page,'Cure Wounds');await addSpell(page,'Sacred Flame');
+ await page.locator('#spell-resolution summary').click();await page.evaluate(()=>{crypto.getRandomValues=function(a){a.fill(0);return a}});
+ await page.locator('#resolution-spell').selectOption('Guiding Bolt');await page.locator('#resolution-slot').selectOption('9');await page.locator('#resolution-outcome').selectOption('critical');
+ await expect(page.locator('#resolution-expression')).toHaveText('24d6');await page.getByRole('button',{name:'Roll spell effect'}).click();await expect(page.locator('#resolution-result')).toContainText('→ 24');
+ await expect(page.locator('#slot-9')).toHaveText('1 / 1');
+ const hp=await page.locator('#hp').textContent();
+ await page.locator('#resolution-spell').selectOption('Cure Wounds');await page.locator('#resolution-slot').selectOption('2');await page.locator('#resolution-outcome').selectOption('heal');
+ await expect(page.locator('#resolution-expression')).toHaveText('4d8+1');await page.getByRole('button',{name:'Roll spell effect'}).click();await expect(page.locator('#resolution-result')).toContainText('→ 5');await expect(page.locator('#hp')).toHaveText(hp);
+ await page.locator('#resolution-spell').selectOption('Sacred Flame');await page.locator('#resolution-outcome').selectOption('succeeded');await page.getByRole('button',{name:'Roll spell effect'}).click();await expect(page.locator('#resolution-result')).toContainText('(succeeded): 0');
+ await page.getByRole('button',{name:'Unprepare Sacred Flame',exact:true}).click();await expect(page.locator('#resolution-spell option[value="Sacred Flame"]')).toHaveCount(0);
+});
