@@ -1,13 +1,13 @@
 {
   "name": "wayfarer-ledger-web",
-  "version": "0.78.0",
+  "version": "0.79.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "cargo build --manifest-path ../Cargo.toml --locked --profile web-release --target wasm32-unknown-unknown -p wayfarer-wasm --features web-catalog-assets && node prepare-wasm.mjs && node prepare-reference.mjs && astro build && node build-sw.mjs",
     "dev": "node prepare-reference.mjs && astro dev",
     "preview": "astro preview",
-    "test": "node --experimental-test-coverage --test-coverage-include=src/lib/spell-resolution.mjs --test-coverage-include=src/lib/command-transport.mjs --test-coverage-include=src/lib/offline-probe.mjs --test-coverage-include=src/lib/campaign-search.mjs --test-coverage-include=src/lib/handout-image.mjs --test-coverage-include=src/lib/sheet-layout.mjs --test-coverage-include=src/lib/error-catalog.mjs --test-coverage-include=src/lib/monster-tactics.mjs --test-coverage-include=src/lib/tactical-area.mjs --test-coverage-include=src/lib/map-navigation.mjs --test-coverage-include=src/lib/map-export.mjs --test-coverage-include=src/lib/movement-route.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test unit/*.test.mjs && node unit/mutation-smoke.mjs && node check-web-catalog.mjs && playwright test"
+    "test": "node --experimental-test-coverage --test-coverage-include=src/lib/spell-resolution.mjs --test-coverage-include=src/lib/command-transport.mjs --test-coverage-include=src/lib/offline-probe.mjs --test-coverage-include=src/lib/campaign-search.mjs --test-coverage-include=src/lib/handout-image.mjs --test-coverage-include=src/lib/sheet-layout.mjs --test-coverage-include=src/lib/error-catalog.mjs --test-coverage-include=src/lib/monster-tactics.mjs --test-coverage-include=src/lib/tactical-area.mjs --test-coverage-include=src/lib/map-navigation.mjs --test-coverage-include=src/lib/map-export.mjs --test-coverage-include=src/lib/movement-route.mjs --test-coverage-include=src/lib/tracked-route.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test unit/*.test.mjs && node unit/mutation-smoke.mjs && node check-web-catalog.mjs && playwright test"
   },
   "dependencies": {
     "astro": "7.5.5"

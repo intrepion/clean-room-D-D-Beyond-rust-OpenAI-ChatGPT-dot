@@ -4,7 +4,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['movement-route',[
+const groups=[['tracked-route',[
+ ['explicit cost fits remaining','cost>expected.movement_limit-expected.movement_used','cost>=expected.movement_limit-expected.movement_used'],
+ ['move requires exact round','move.round===encounter.round&&',''],
+ ['move requires exact turn','move.turn===encounter.turn&&',''],
+ ['reversal checks all economy flags','Object.keys(move.expected).every(key=>move.expected[key]===tracker.expected[key])','true'],
+ ['paired reversal restores used amount','movement_used:move.expected.movement_used','movement_used:move.movement_used'],
+]],['movement-route',[
  ['distance excludes origin','(cells.length-1)*map.feet','cells.length*map.feet'],
  ['limit waypoints','waypoints.length>12','waypoints.length>13'],
  ['footprint must fit','p.x+token.size<=map.width','p.x<=map.width'],

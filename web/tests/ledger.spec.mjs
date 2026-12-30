@@ -1959,3 +1959,34 @@ test('private multi-waypoint routes preview whole-footprint warnings without mov
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-route-panel summary').click();await expect(route.locator('li')).toHaveCount(0);await expect(page.locator('#map-token-summary')).toContainText('Cart (2, 4)');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('GM-reviewed linked route changes map and movement tracking together, with exact reversible preview',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Route economy');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#encounter-name').fill('Crossing');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative] of [['Mira','20'],['Rowan','10']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.getByRole('button',{name:'Add participant'}).click()}
+ const economy=page.locator('details[data-economy]').first();await economy.locator('summary').click();
+ await page.getByRole('checkbox',{name:'Action spent for Mira',exact:true}).check();await page.getByRole('checkbox',{name:'Reaction spent for Mira'}).check();
+ await page.getByRole('spinbutton',{name:'Movement allowance (ft) for Mira'}).fill('35');await page.getByRole('spinbutton',{name:'Movement used (ft) for Mira'}).fill('5');await page.getByRole('button',{name:'Apply economy Mira'}).click();await page.locator('#encounter-start').click();
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('Private bridge');await page.locator('#map-width').fill('6');await page.locator('#map-height').fill('6');await page.locator('#map-create').click();
+ await page.locator('#map-encounter').selectOption({label:'Crossing'});await page.locator('#map-link-encounter').click();
+ await page.locator('#map-token-name').fill('Mira');await page.locator('#map-token-add').click();await page.locator('#map-participant').selectOption({label:'Mira'});await page.locator('#map-link-token').click();await page.locator('#map-share-token').click();
+ const hero=await page.locator('#map-token-select').inputValue();
+ await page.locator('#map-x').fill('5');await page.locator('#map-y').fill('5');await page.locator('#map-token-name').fill('PRIVATE-Rowan');await page.locator('#map-token-add').click();
+ await page.locator('#map-token-select').selectOption(hero);await page.locator('#map-player-preview summary').click();await page.locator('#map-route-panel summary').click();
+ const cost=page.locator('#map-route-cost'),review=page.locator('#map-route-review'),commit=page.locator('#map-route-commit'),undo=page.locator('#map-route-undo'),status=page.locator('#map-route-review-status'),tracker=page.locator('#map-route-tracker');
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')).campaigns.campaigns[0]);
+ const before=await read();await expect(tracker).toContainText('30 ft available');
+ await page.locator('#map-x').fill('3');await page.locator('#map-y').fill('3');await page.locator('#map-route-add').click();
+ await expect(review).toBeDisabled();await cost.fill('31');await expect(review).toBeDisabled();await cost.fill('15');await review.click();await expect(status).toContainText('5 → 20 ft');expect(await read()).toEqual(before);
+ await cost.fill('10');await expect(commit).toBeDisabled();await cost.fill('15');await review.click();await page.locator('#encounter-next').click();await expect(commit).toBeDisabled();
+ // GM may adjudicate movement on another turn; review the current encounter state.
+ await review.click();await commit.click();await expect(tracker).toContainText('15 ft available');await expect(page.locator('#map-token-summary')).toContainText('Mira (3, 3)');await expect(undo).toBeEnabled();
+ const moved=await read();expect(moved.encounters[0].participants[0].economy).toEqual({...before.encounters[0].participants[0].economy,movement_used:20});expect(moved.encounters[0].participants[1]).toEqual(before.encounters[0].participants[1]);expect(moved.encounters[0].turn).toBe(before.encounters[0].participants[1].id);
+ await expect(page.locator('#map-player-summary')).toContainText('Mira (3, 3)');await expect(page.locator('#map-player-preview')).not.toContainText('PRIVATE');
+ await undo.click();await expect(tracker).toContainText('30 ft available');await expect(page.locator('#map-token-summary')).toContainText('Mira (1, 1)');await expect(undo).toBeDisabled();
+ await page.locator('#map-x').fill('5');await page.locator('#map-y').fill('5');await page.locator('#map-route-add').click();await cost.fill('5');await review.click();const beforeBlocked=await read();await commit.click();await expect(page.locator('#status')).toContainText('overlap');expect(await read()).toEqual(beforeBlocked);
+ await page.locator('#map-route-clear').click();await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await page.locator('#map-route-add').click();await cost.fill('5');await review.click();await commit.click();await expect(tracker).toContainText('25 ft available');await expect(undo).toBeEnabled();await page.locator('#encounter-next').click();await expect(undo).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-route-panel summary').click();await page.locator('#map-token-select').selectOption(hero);await expect(tracker).toContainText('25 ft available');await expect(page.locator('#map-token-summary')).toContainText('Mira (2, 2)');await expect(undo).toBeDisabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

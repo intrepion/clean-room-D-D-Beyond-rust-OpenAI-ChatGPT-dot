@@ -1430,6 +1430,51 @@ impl Campaigns {
                 token.x = x;
                 token.y = y;
             }
+            Change::SetTrackedMapPosition {
+                campaign,
+                map,
+                id,
+                encounter,
+                participant,
+                from,
+                to,
+                expected,
+                movement_used,
+                round,
+                turn,
+            } => {
+                let m = next.map(campaign, map)?;
+                if m.encounter != Some(encounter) {
+                    return Err(invalid!("Map encounter changed"));
+                }
+                let token = m.token(id)?;
+                if token.participant != Some(participant) || [token.x, token.y] != from {
+                    return Err(invalid!("Map token link or position changed"));
+                }
+                if movement_used > expected.movement_limit
+                    || (from == to && movement_used == expected.movement_used)
+                {
+                    return Err(invalid!("Invalid tracked movement or no change"));
+                }
+                token.x = to[0];
+                token.y = to[1];
+                let e = next.encounter(campaign, encounter)?;
+                if e.round != round || e.turn != turn {
+                    return Err(invalid!("Encounter turn changed"));
+                }
+                let p = e.participant_mut(participant)?;
+                if p.economy != Some(expected) {
+                    return Err(invalid!("Movement tracker changed"));
+                }
+                p.economy = Some(ActionEconomy {
+                    movement_used,
+                    ..expected
+                });
+                // The ordinary encounter-only undo could restore the movement
+                // counter without the map position. Only a paired reversal is safe.
+                e.undo_edit = None;
+                e.redo_edit = None;
+            }
             Change::RemoveMapToken { campaign, map, id } => {
                 let map = next.map(campaign, map)?;
                 map.token(id)?;
@@ -2530,6 +2575,19 @@ pub enum Change {
         x: u8,
         y: u8,
     },
+    SetTrackedMapPosition {
+        campaign: u32,
+        map: u32,
+        id: u32,
+        encounter: u32,
+        participant: u32,
+        from: [u8; 2],
+        to: [u8; 2],
+        expected: ActionEconomy,
+        movement_used: u16,
+        round: u32,
+        turn: Option<u32>,
+    },
     RemoveMapToken {
         campaign: u32,
         map: u32,
@@ -3066,6 +3124,23 @@ impl Change {
                 *encounter,
                 "Spell effects advanced one round".into(),
                 NoActor,
+                false,
+            ),
+            SetTrackedMapPosition {
+                campaign,
+                encounter,
+                participant,
+                expected,
+                movement_used,
+                ..
+            } => (
+                *campaign,
+                *encounter,
+                format!(
+                    "Map movement used {} → {movement_used} ft",
+                    expected.movement_used
+                ),
+                Actor(*participant),
                 false,
             ),
             SetActionEconomy {

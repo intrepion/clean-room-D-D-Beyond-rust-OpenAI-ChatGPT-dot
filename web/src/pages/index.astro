@@ -95,7 +95,7 @@ const armors=['None','Leather','Studded Leather','Hide','Chain Shirt','Scale Mai
 <div class="two"><label>Map column<input id="map-x" type="number" min="1" value="1" required/></label><label>Map row<input id="map-y" type="number" min="1" value="1" required/></label></div>
 <div class="roster-row"><label>Terrain<select id="map-tile"><option value="0">Floor</option><option value="1">Wall</option><option value="2">Water</option><option value="3">Difficult</option></select></label><button id="map-paint" type="button">Paint selected square</button></div>
 <details id="map-layer-panel"><summary>Map layers and cell undo</summary><p class="helper">Obstacles and elevation are descriptive overlays, not automatic movement, line-of-sight or damage rules. The DM can toggle display independently without changing saved terrain. Players see only revealed overlays.</p><div class="two"><label class="check"><input id="map-show-ground" type="checkbox" checked/>Show ground layer</label><label class="check"><input id="map-show-obstacles" type="checkbox" checked/>Show obstacle layer</label><label class="check"><input id="map-show-elevation" type="checkbox" checked/>Show elevation layer</label><label class="check"><input id="map-overlay-obstacle" type="checkbox"/>Obstacle on selected square</label><label>Elevation (ft)<input id="map-overlay-elevation" type="number" min="-1000" max="1000" step="1" value="0"/></label></div><button id="map-overlay-apply" type="button">Apply selected square overlay</button> <button id="map-overlay-clear" type="button">Clear selected square overlay</button> <button id="map-cell-undo" type="button" disabled>Undo last cell edit</button><p id="map-layer-result" class="helper" role="status"></p></details><div class="roster-row"><button id="map-measure-start" type="button">Measure from selected square</button><button id="map-measure-clear" type="button">Clear measurement</button></div><p id="map-distance" class="helper" role="status"></p><details id="map-area-panel"><summary>Preview area and choose targets</summary><p class="helper">DM-only center-of-square preview using Euclidean geometry. Ignores obstacles, height, sight and fog. Cone/line exclude the origin; radius includes it. GM confirms actual targets. SRD 5.2.1 pp. 179, 184, 188.</p><div class="two"><label>Area shape<select id="map-area-shape"><option value="radius">Radius</option><option value="cone">Cone</option><option value="line">Line</option></select></label><label>Radius or length (ft)<input id="map-area-length" type="number" min="1" max="1000" step="1" value="15"/></label><label>Line width (ft)<input id="map-area-width" type="number" min="1" max="1000" step="1" value="5" disabled/></label></div><button id="map-area-origin" type="button">Pin area origin at selected square</button> <button id="map-area-clear" type="button">Clear area</button><p id="map-area-status" class="helper" role="status">Pin an origin to preview.</p><div id="map-area-candidates"></div><button id="map-area-confirm" type="button" disabled>Confirm selected map targets</button><p id="map-area-confirmed" class="helper" role="status"></p></details>
-<details id="map-route-panel"><summary>Plan a private movement route</summary><p class="helper">Select a token and add up to 12 map waypoints. Straight grid legs count each diagonal as one square. Warnings describe each step’s entire footprint; they do not determine legal movement, speed costs, or effects. No token moves until you use the ordinary move controls.</p><button id="map-route-add" type="button" disabled>Add cursor as waypoint</button> <button id="map-route-pop" type="button" disabled>Remove last waypoint</button> <button id="map-route-clear" type="button" disabled>Clear route</button><p id="map-route-status" class="helper" role="status"></p><p id="map-route-error" class="helper" role="status"></p><ol id="map-route-waypoints" aria-label="Planned waypoints"></ol></details>
+<details id="map-route-panel"><summary>Plan a private movement route</summary><p class="helper">Select a token and add up to 12 map waypoints. Straight grid legs count each diagonal as one square. Warnings describe each step’s entire footprint; they do not determine legal movement, speed costs, or effects. No token moves until you use the ordinary move controls.</p><button id="map-route-add" type="button" disabled>Add cursor as waypoint</button> <button id="map-route-pop" type="button" disabled>Remove last waypoint</button> <button id="map-route-clear" type="button" disabled>Clear route</button><p id="map-route-status" class="helper" role="status"></p><p id="map-route-error" class="helper" role="status"></p><ol id="map-route-waypoints" aria-label="Planned waypoints"></ol><h4>Linked movement bookkeeping</h4><p class="helper">A GM confirms the actual movement cost independently of route warnings. Applying or reversing a linked move changes both the position and the movement tracker together, and clears encounter-only undo/redo to avoid a partial reversal. One paired reversal is available in this tab while the expected state still matches.</p><p id="map-route-tracker" class="helper" role="status"></p><label>Actual movement cost (ft)<input id="map-route-cost" type="number" min="0" max="1000" step="1" disabled/></label><button id="map-route-review" type="button" disabled>Preview linked move</button> <button id="map-route-commit" type="button" disabled>Apply linked move</button> <button id="map-route-undo" type="button" disabled>Undo linked move</button><p id="map-route-review-status" class="helper" role="status"></p></details>
 <div class="roster-row"><button id="map-fog-hide" type="button">Conceal selected square</button><button id="map-fog-reveal" type="button">Reveal selected square</button><button id="map-fog-all" type="button">Conceal whole map</button><button id="map-reveal-all" type="button">Reveal whole map</button></div><p class="helper" id="map-fog-status"></p>
 <p id="map-token-summary" class="helper"></p><p id="map-token-selection" role="status" class="helper"></p><ul id="map-token-list" aria-label="Private map tokens"></ul><div class="roster-row"><label>Token<select id="map-token-select"></select></label><button id="map-token-move" type="button">Move selected token</button><button id="map-token-remove" type="button">Remove token</button></div>
 <div class="roster-row"><label>Linked participant<select id="map-participant"></select></label><button id="map-link-token" type="button">Link selected token</button><button id="map-share-token" type="button">Share selected token</button></div><p id="map-share-status" class="helper"></p>
@@ -132,6 +132,7 @@ import {areaCells,areaTokens} from '../lib/tactical-area.mjs';
 import {tokenAt,visibleScroll} from '../lib/map-navigation.mjs';
 import {captureMapImage} from '../lib/map-export.mjs';
 import {movementRoute} from '../lib/movement-route.mjs';
+import {trackedMove,reverseMove,matchesTrackedMove} from '../lib/tracked-route.mjs';
 import {encodeCommand} from '../lib/command-transport.mjs';
 import {createOfflineProbe} from '../lib/offline-probe.mjs';
 import {searchCampaigns} from '../lib/campaign-search.mjs';
@@ -1082,14 +1083,53 @@ function drawGrid(canvas:HTMLCanvasElement,m:{width:number,height:number,terrain
 }
 type RouteDraft={scope:string,waypoints:{x:number,y:number}[]};
 let routeDraft:RouteDraft|null=null;
+type TrackedMove={operation:'set_tracked_map_position',campaign:number,map:number,id:number,encounter:number,participant:number,from:number[],to:number[],expected:ActionEconomy,movement_used:number,round:number,turn:number|null};
+let reviewedMove:{command:TrackedMove,signature:string}|null=null,trackedUndo:TrackedMove|null=null;
+function clearTrackedRoute(){reviewedMove=null;$('map-route-cost').value='';$('map-route-review-status').textContent=''}
+function trackedCandidate(m:TacticalMap,t:MapToken|undefined,waypoints:{x:number,y:number}[]){
+ return trackedMove(campaignId,m,t,mapEncounter(),waypoints,$('map-route-cost').value) as TrackedMove|null;
+}
+function moveSignature(command:TrackedMove,m:TacticalMap,waypoints:{x:number,y:number}[]){return JSON.stringify([command,m,waypoints])}
+function renderTrackedRoute(m:TacticalMap,t:MapToken|undefined,waypoints:{x:number,y:number}[]){
+ const e=mapEncounter(),p=t&&e&&!e.completion?e.participants.find(p=>p.id===t.participant):undefined,tracker=p?.economy;
+ $('map-route-tracker').textContent=tracker?p!.name+' · '+(tracker.movement_limit-tracker.movement_used)+' ft available':'Select a token linked to a participant with an active movement tracker.';
+ $('map-route-cost').disabled=!tracker||!waypoints.length;$('map-route-cost').max=String(tracker?tracker.movement_limit-tracker.movement_used:0);
+ const move=trackedCandidate(m,t,waypoints);
+ $('map-route-review').disabled=!move;
+ if(reviewedMove&&(!move||reviewedMove.signature!==moveSignature(move,m,waypoints))){reviewedMove=null;$('map-route-review-status').textContent='Route or tracker changed. Preview again.'}
+ $('map-route-commit').disabled=!reviewedMove;
+ if(trackedUndo&&!matchesTrackedMove(trackedUndo,campaignId,m,t,e))trackedUndo=null;
+ $('map-route-undo').disabled=!trackedUndo;
+}
+function visibleRouteCandidate(){
+ const m=activeMap(),t=selectedMapToken(),waypoints=routeDraft?.waypoints??[];
+ if(!m)return null;
+ const move=trackedCandidate(m,t,waypoints);return move?{command:move,signature:moveSignature(move,m,waypoints)}:null;
+}
+$('map-route-cost').addEventListener('input',drawMap);
+$('map-route-review').addEventListener('click',()=>{
+ const candidate=visibleRouteCandidate();if(!candidate)return;reviewedMove=candidate;const m=candidate.command;
+ $('map-route-review-status').textContent='Move to column '+(m.to[0]+1)+', row '+(m.to[1]+1)+' · movement used '+m.expected.movement_used+' → '+m.movement_used+' ft. Confirm explicitly.';
+ drawMap();
+});
+$('map-route-commit').addEventListener('click',()=>{
+ const candidate=visibleRouteCandidate();if(!candidate||!reviewedMove||candidate.signature!==reviewedMove.signature){drawMap();return}
+ const command=candidate.command;
+ if(campaignChange(command)){trackedUndo=reverseMove(command) as TrackedMove;clearTrackedRoute();selectMapSquare(command.to[0],command.to[1],true);$('map-route-review-status').textContent='Linked position and movement tracker updated together.'}
+});
+$('map-route-undo').addEventListener('click',()=>{
+ const m=activeMap(),t=selectedMapToken(),e=mapEncounter(),reverse=trackedUndo;
+ if(!m||!reverse||!matchesTrackedMove(reverse,campaignId,m,t,e)){drawMap();return}
+ if(campaignChange(reverse)){trackedUndo=null;clearTrackedRoute();selectMapSquare(reverse.to[0],reverse.to[1],true);$('map-route-review-status').textContent='Linked position and movement tracker reversed together.'}
+});
 function routeScope(m:TacticalMap,t:MapToken){return JSON.stringify([campaignId,m.id,t.id,t.x,t.y,t.size])}
-function clearRoute(){routeDraft=null;$('map-route-error').textContent=''}
+function clearRoute(){routeDraft=null;clearTrackedRoute();$('map-route-error').textContent=''}
 function renderRoutePreview(m:TacticalMap){
  const t=selectedMapToken(),list=$('map-route-waypoints');list.replaceChildren();
  if(routeDraft&&(!t||routeDraft.scope!==routeScope(m,t)))clearRoute();
  const waypoints=routeDraft?.waypoints??[];
  $('map-route-add').disabled=!t||waypoints.length>=12||!mapCoords(m);
- $('map-route-pop').disabled=$('map-route-clear').disabled=!waypoints.length;
+ $('map-route-pop').disabled=$('map-route-clear').disabled=!waypoints.length;renderTrackedRoute(m,t,waypoints);
  if(!t){$('map-route-status').textContent='Select a token before planning a route.';return undefined}
  for(const point of waypoints){const li=document.createElement('li');li.textContent='Column '+(point.x+1)+', row '+(point.y+1);list.append(li)}
  if(!waypoints.length){$('map-route-status').textContent='Choose a square and add a waypoint for '+t.name+'.';return undefined}
@@ -1162,7 +1202,7 @@ function renderMaps(c:Campaign|null){
  const maps=c?.maps??[];if(mapCampaign!==c?.id){mapCampaign=c?.id??null;mapId=null;measureStart=null;clearArea();}
  if(!maps.some(m=>m.id===mapId)){clearArea();mapId=maps[0]?.id??null;$('map-x').value='1';$('map-y').value='1'}
  selectRows('map-select',maps.map(m=>({id:String(m.id),name:m.name})),mapId===null?'':String(mapId));$('map-create').disabled=!c||maps.length>=4;
- const m=activeMap();$('map-content').hidden=!m;$('map-delete').disabled=!m;if(!m){clearRoute();mapSelectionScope='';$('map-token-list').replaceChildren();$('map-token-select').replaceChildren();renderPlayerMap();return}
+ const m=activeMap();$('map-content').hidden=!m;$('map-delete').disabled=!m;if(!m){trackedUndo=null;clearRoute();mapSelectionScope='';$('map-token-list').replaceChildren();$('map-token-select').replaceChildren();renderPlayerMap();return}
  $('map-x').max=String(m.width);$('map-y').max=String(m.height);
  $('map-summary').textContent=m.name+' · '+m.width+' × '+m.height+' · '+m.feet+' ft per square · '+m.tokens.length+'/30 tokens';
  $('map-token-summary').textContent=m.tokens.map(t=>t.name+' ('+(t.x+1)+', '+(t.y+1)+') · '+t.size+' × '+t.size).join(' | ')||'No tokens placed.';
@@ -1171,7 +1211,7 @@ function renderMaps(c:Campaign|null){
  $('map-initiative').textContent=e?(e.completion?'Linked encounter finished':e.turn===null?'Linked encounter not started':'Current turn: '+(e.participants.find(p=>p.id===e.turn)?.name??'Unknown')):'No linked encounter';
  $('map-fog-status').textContent=(m.fog?.filter(Boolean).length??0)+' concealed squares · shaded only in DM view.';
  const scope=JSON.stringify([c?.id,m.id]),previous=scope===mapSelectionScope?$('map-token-select').value:'';
- if(scope!==mapSelectionScope){clearRoute();$('map-scroll').scrollLeft=0;$('map-scroll').scrollTop=0}
+ if(scope!==mapSelectionScope){trackedUndo=null;clearRoute();$('map-scroll').scrollLeft=0;$('map-scroll').scrollTop=0}
  mapSelectionScope=scope;selectRows('map-token-select',[{id:'',name:'No token selected'},...m.tokens.map(t=>({id:String(t.id),name:t.name}))],previous);
  $('map-token-add').disabled=m.tokens.length>=30;renderMapTokenList(m);renderMapTokenLink();drawMap();renderPlayerMap();
 }
@@ -2039,7 +2079,7 @@ function store(view:View,sync=true,replace=false){
  if(recoveryRaw!==null&&!replace)throw new Error('Unreadable save preserved. Export it or explicitly replace it first.');
  let current:string|null|undefined;try{current=localStorage.getItem(collectionKey)}catch{/* storage denied */}
  if(stale||(persistedValue!==undefined&&current!==undefined&&current!==persistedValue)){stale=true;recovery('The saved collection changed in another tab. Reload before editing.');throw new Error('Saved collection changed in another tab. Reload before editing.');}
- if(replace){budgetCampaign=null;clearBudgetAlternates();clearArea();mapOverlaySelection=null;mapSelectionScope='';clearRoute();fillParticipant('',10,10,10,0,'Manual')};
+ if(replace){budgetCampaign=null;clearBudgetAlternates();clearArea();mapOverlaySelection=null;mapSelectionScope='';trackedUndo=null;clearRoute();fillParticipant('',10,10,10,0,'Manual')};
  const data=JSON.stringify(view.collection);let saved=true;try{localStorage.setItem(collectionKey,data);persistedValue=data;clearRecovery()}catch{saved=false;unsaved=true;recovery('Browser storage is unavailable or full. Keep this tab open; export the collection or retry saving.')}
  renderCollection(view,sync);status(saved?'Saved on this device':'Storage unavailable. Export a backup before leaving.')
 }

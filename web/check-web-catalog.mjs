@@ -162,6 +162,23 @@ changeTagged({operation:'campaign',change:{operation:'set_map_overlay',campaign:
 assert.deepEqual(parity({action:'player_map',collection:tagged,campaign:cid,map:layeredId}).map.overlays,[{cell:9,obstacle:true,elevation:-15}]);
 changeTagged({operation:'campaign',change:{operation:'set_map_fog',campaign:cid,map:layeredId,cell:[1,2],hidden:true}});
 assert.equal(parity({action:'player_map',collection:tagged,campaign:cid,map:layeredId}).map.overlays,undefined);
+// Linked map edits are atomic in both transports; reverse restores both fields.
+const guardian=tagged.campaigns.campaigns[0].encounters[0].participants.find(p=>p.name==='Guardian').id;
+const movementTracker={action:true,bonus:false,reaction:true,movement_limit:30,movement_used:5};
+const changeMap=change=>changeTagged({operation:'campaign',change:{campaign:cid,map:layeredId,...change}});
+changeMap({operation:'add_map_token',name:'Mapped guardian',x:0,y:0,size:1,color:'ally'});
+const tokenId=tagged.campaigns.campaigns[0].maps[0].tokens[0].id;
+changeMap({operation:'link_map_encounter',encounter:encounterId});
+changeMap({operation:'link_map_token',id:tokenId,participant:guardian});
+changeTagged({operation:'campaign',change:{operation:'set_action_economy',campaign:cid,encounter:encounterId,id:guardian,economy:movementTracker}});
+const paired={operation:'set_tracked_map_position',id:tokenId,encounter:encounterId,participant:guardian,from:[0,0],to:[3,3],expected:movementTracker,movement_used:20,round:1,turn:null};
+changeMap(paired);
+assert.equal(tagged.campaigns.campaigns[0].maps[0].tokens[0].x,3);
+assert.equal(tagged.campaigns.campaigns[0].encounters[0].participants.find(p=>p.id===guardian).economy.movement_used,20);
+const staleMove={action:'collection',collection:tagged,change:{operation:'campaign',change:{campaign:cid,map:layeredId,...paired}}};
+assert.equal(execute(staleMove).kind,'error');assert.equal(native(staleMove).kind,'error');
+changeMap({...paired,from:[3,3],to:[0,0],expected:{...movementTracker,movement_used:20},movement_used:5});
+assert.equal(tagged.campaigns.campaigns[0].maps[0].tokens[0].x,0);
 // Objects with unknown fields must not be silently shortened into valid tuples.
 const badRecord=structuredClone(tagged);badRecord.campaigns.campaigns[0].unexpected=true;
 assert.equal(execute({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');assert.equal(native({action:'collection',collection:badRecord,change:{operation:'inspect'}}).kind,'error');

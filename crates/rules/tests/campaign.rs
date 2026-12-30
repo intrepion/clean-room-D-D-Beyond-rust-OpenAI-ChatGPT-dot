@@ -2947,3 +2947,129 @@ fn dynamic_map_layers_undo_and_visible_projection_remain_independent() {
         data(&c)["overlays"]
     );
 }
+
+#[test]
+fn linked_map_movement_updates_exact_tracker_atomically_and_can_reverse() {
+    let mut c = setup();
+    apply(&mut c, participant("Hero", 20));
+    apply(&mut c, participant("Other", 10));
+    apply(
+        &mut c,
+        json!({"operation":"add_map","campaign":1,"name":"Crossing","width":6,"height":6,"feet":5,"layout":""}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_map_token","campaign":1,"map":5,"name":"Hero","x":0,"y":0,"size":2,"color":"ally"}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"add_map_token","campaign":1,"map":5,"name":"Other","x":4,"y":4,"size":1,"color":"enemy"}),
+    );
+    let initial =
+        json!({"action":true,"bonus":false,"reaction":true,"movement_limit":30,"movement_used":5});
+    let after =
+        json!({"action":true,"bonus":false,"reaction":true,"movement_limit":30,"movement_used":20});
+    let move_cmd = |from: [u8; 2], to: [u8; 2], expected: Value, used: u16| json!({"operation":"set_tracked_map_position","campaign":1,"map":5,"id":6,"encounter":2,"participant":3,"from":from,"to":to,"expected":expected,"movement_used":used,"round":1,"turn":3});
+    let movement = move_cmd([0, 0], [2, 2], initial.clone(), 20);
+    reject(&mut c, movement.clone()); // no linked encounter
+    apply(
+        &mut c,
+        json!({"operation":"link_map_encounter","campaign":1,"map":5,"encounter":2}),
+    );
+    reject(&mut c, movement.clone()); // no participant link
+    apply(
+        &mut c,
+        json!({"operation":"link_map_token","campaign":1,"map":5,"id":6,"participant":3}),
+    );
+    reject(&mut c, movement.clone()); // no tracked economy
+    apply(
+        &mut c,
+        json!({"operation":"set_action_economy","campaign":1,"encounter":2,"id":3,"economy":initial.clone()}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"start","campaign":1,"encounter":2}),
+    );
+    assert!(c.campaigns[0].encounters[0].undo_edit.is_some());
+    let mut wrong_participant = movement.clone();
+    wrong_participant["participant"] = json!(4);
+    reject(&mut c, wrong_participant);
+    let mut wrong_encounter = movement.clone();
+    wrong_encounter["encounter"] = json!(99);
+    reject(&mut c, wrong_encounter);
+    let mut missing = movement.clone();
+    missing["id"] = json!(999);
+    reject(&mut c, missing);
+    let mut missing_map = movement.clone();
+    missing_map["map"] = json!(999);
+    reject(&mut c, missing_map);
+    let mut stale_round = movement.clone();
+    stale_round["round"] = json!(2);
+    reject(&mut c, stale_round);
+    let mut stale_turn = movement.clone();
+    stale_turn["turn"] = json!(4);
+    reject(&mut c, stale_turn);
+    reject(&mut c, move_cmd([1, 0], [2, 2], initial.clone(), 20)); // stale origin
+    reject(&mut c, move_cmd([0, 0], [2, 2], after.clone(), 20)); // stale bookkeeping
+    reject(&mut c, move_cmd([0, 0], [2, 2], initial.clone(), 31)); // cost too high
+    reject(&mut c, move_cmd([0, 0], [4, 4], initial.clone(), 20)); // overlap
+    reject(&mut c, move_cmd([0, 0], [5, 5], initial.clone(), 20)); // footprint outside
+    reject(&mut c, move_cmd([0, 0], [0, 0], initial.clone(), 5)); // nothing changed
+    let old = c.clone();
+    apply(&mut c, movement.clone());
+    let encounter = &c.campaigns[0].encounters[0];
+    assert_eq!(
+        encounter.participants[0].economy,
+        Some(serde_json::from_value(after.clone()).unwrap())
+    );
+    assert_eq!(
+        encounter.participants[0].hp,
+        old.campaigns[0].encounters[0].participants[0].hp
+    );
+    assert_eq!(
+        encounter.participants[1],
+        old.campaigns[0].encounters[0].participants[1]
+    );
+    assert_eq!(encounter.turn, old.campaigns[0].encounters[0].turn);
+    assert_eq!(encounter.round, old.campaigns[0].encounters[0].round);
+    assert!(encounter.undo_edit.is_none() && encounter.redo_edit.is_none());
+    assert!(encounter.history.last().unwrap().text.contains("5 → 20"));
+    assert_eq!(
+        (
+            c.campaigns[0].maps[0].tokens[0].x,
+            c.campaigns[0].maps[0].tokens[0].y
+        ),
+        (2, 2)
+    );
+    assert_eq!(
+        c.campaigns[0].maps[0].tokens[1],
+        old.campaigns[0].maps[0].tokens[1]
+    );
+    reject(&mut c, movement); // already applied
+    let reverse = move_cmd([2, 2], [0, 0], after.clone(), 5);
+    apply(&mut c, reverse);
+    assert_eq!(c.campaigns[0].maps, old.campaigns[0].maps);
+    assert_eq!(
+        c.campaigns[0].encounters[0].participants,
+        old.campaigns[0].encounters[0].participants
+    );
+    // Ordinary combat redo state is also cleared even if a later pair only moves a token.
+    apply(
+        &mut c,
+        json!({"operation":"health","campaign":1,"encounter":2,"id":3,"delta":-1}),
+    );
+    apply(
+        &mut c,
+        json!({"operation":"undo_combat_edit","campaign":1,"encounter":2}),
+    );
+    assert!(c.campaigns[0].encounters[0].redo_edit.is_some());
+    // Explicit zero-cost teleport and an explicit same-square movement adjustment are supported.
+    apply(&mut c, move_cmd([0, 0], [2, 2], initial.clone(), 5));
+    assert!(c.campaigns[0].encounters[0].redo_edit.is_none());
+    apply(&mut c, move_cmd([2, 2], [2, 2], initial.clone(), 20));
+    apply(
+        &mut c,
+        json!({"operation":"finish_encounter","campaign":1,"encounter":2,"notes":"Done"}),
+    );
+    reject(&mut c, move_cmd([2, 2], [0, 0], after, 5));
+}

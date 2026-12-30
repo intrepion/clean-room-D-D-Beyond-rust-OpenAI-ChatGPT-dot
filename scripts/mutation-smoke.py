@@ -2,6 +2,13 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("campaign.rs","tracked map stale origin rejected","token.participant != Some(participant) || [token.x, token.y] != from","token.participant != Some(participant)"),
+ ("campaign.rs","tracked map stale round rejected","e.round != round || e.turn != turn","e.turn != turn"),
+ ("campaign.rs","tracked map stale turn rejected","e.round != round || e.turn != turn","e.round != round"),
+ ("campaign.rs","tracked map exact economy required","p.economy != Some(expected)","false"),
+ ("campaign.rs","tracked map updates spend","movement_used,\n                    ..expected","movement_used: expected.movement_used,\n                    ..expected"),
+ ("campaign.rs","tracked map partial undo forbidden","// counter without the map position. Only a paired reversal is safe.\n                e.undo_edit = None;","// counter without the map position. Only a paired reversal is safe."),
+ ("campaign.rs","tracked map partial redo forbidden","// counter without the map position. Only a paired reversal is safe.\n                e.undo_edit = None;\n                e.redo_edit = None;","// counter without the map position. Only a paired reversal is safe.\n                e.undo_edit = None;"),
  ("combat.rs","temporary modifiers actually affect derived bonus",".map(|m| i16::from(m.bonus))",".map(|_| 0i16)"),
  ("combat.rs","temporary modifiers preserve index bound","self.index.is_some_and(|i| i < 18)","self.index.is_some_and(|i| i <= 18)"),
  ("combat.rs","temporary modifiers reject duplicate source","old.source.eq_ignore_ascii_case(&effect.source)","false"),
