@@ -243,6 +243,7 @@ pub fn reconcile(c: &mut Character, old_class: Class) {
     }
 }
 pub fn rest(c: &mut Character, long: bool) {
+    c.combat.refresh_resources(long);
     if long || casting(c).is_some_and(|p| p.pact) {
         c.spellbook.spent = [0; 9];
     }

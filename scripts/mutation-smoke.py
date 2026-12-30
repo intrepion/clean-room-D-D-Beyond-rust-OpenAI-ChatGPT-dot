@@ -2,6 +2,9 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("combat.rs","inspiration spend clears availability","next.combat.heroic_inspiration = false;","next.combat.heroic_inspiration = true;"),
+ ("combat.rs","long rest only resource refresh","long && resource.recharge == Recharge::LongRest","resource.recharge == Recharge::LongRest"),
+ ("combat.rs","minimum healing per spent Hit Die","next.change_hp((i16::from(die) + modifier(next.scores[2])).max(1));","next.change_hp(i16::from(die) + modifier(next.scores[2]));"),
  ("collection.rs","reward remainder favors roster order","(rank as u32) < total % count","(rank as u32) > total % count"),
  ("collection.rs","reward preview replay rejected","expected_id != self.campaigns.next_id","false"),
  ("collection.rs","reversal subtracts exact reward","current.checked_sub(delta)","current.checked_add(delta)"),

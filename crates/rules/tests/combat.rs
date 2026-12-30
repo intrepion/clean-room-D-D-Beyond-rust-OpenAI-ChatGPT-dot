@@ -560,3 +560,247 @@ fn direct_death_and_reset_preserve_temporary_hp() {
     assert_eq!(c.combat.temporary_hp, 2);
     c.validate().unwrap();
 }
+
+fn feature(
+    name: &str,
+    maximum: u16,
+    remaining: u16,
+    recharge: combat::Recharge,
+) -> combat::FeatureResource {
+    combat::FeatureResource {
+        name: name.into(),
+        maximum,
+        remaining,
+        recharge,
+    }
+}
+#[test]
+fn explicit_character_resources_refresh_on_correct_rest_and_inspiration_never_stacks() {
+    use combat::Recharge::*;
+    let mut c = hero();
+    for r in [
+        feature("Rally", 2, 1, ShortRest),
+        feature("Ward", 3, 0, LongRest),
+        feature("Talisman", 4, 2, Manual),
+    ] {
+        apply(&mut c, Change::AddFeature { resource: r });
+    }
+    apply(&mut c, Change::GrantInspiration);
+    let old = c.clone();
+    assert!(combat::apply(&mut c, Change::GrantInspiration).is_err());
+    assert_eq!(c, old);
+    apply(
+        &mut c,
+        Change::SpendFeature {
+            name: "Rally".into(),
+        },
+    );
+    assert_eq!(c.combat.features[0].remaining, 0);
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::SpendFeature {
+                name: "Rally".into()
+            }
+        )
+        .is_err()
+    );
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    assert_eq!(
+        c.combat
+            .features
+            .iter()
+            .map(|r| r.remaining)
+            .collect::<Vec<_>>(),
+        [2, 0, 2]
+    );
+    assert_eq!(c.combat.hit_dice_spent, 0);
+    assert!(c.combat.heroic_inspiration);
+    apply(
+        &mut c,
+        Change::SpendFeature {
+            name: "Rally".into(),
+        },
+    );
+    apply(&mut c, Change::LongRest);
+    assert_eq!(
+        c.combat
+            .features
+            .iter()
+            .map(|r| r.remaining)
+            .collect::<Vec<_>>(),
+        [2, 3, 2]
+    );
+    assert!(c.combat.heroic_inspiration);
+    apply(&mut c, Change::SpendInspiration);
+    assert!(!c.combat.heroic_inspiration);
+    assert!(combat::apply(&mut c, Change::SpendInspiration).is_err());
+    apply(
+        &mut c,
+        Change::RestoreFeature {
+            name: "Talisman".into(),
+        },
+    );
+    assert_eq!(c.combat.features[2].remaining, 3);
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::RestoreFeature {
+                name: "Ward".into()
+            }
+        )
+        .is_err()
+    );
+    apply(
+        &mut c,
+        Change::RemoveFeature {
+            name: "Ward".into(),
+        },
+    );
+    assert_eq!(c.combat.features.len(), 2);
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::RemoveFeature {
+                name: "Ward".into()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::SpendFeature {
+                name: "Ward".into()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::RestoreFeature {
+                name: "Ward".into()
+            }
+        )
+        .is_err()
+    );
+    let json = serde_json::to_string(&c).unwrap();
+    assert_eq!(serde_json::from_str::<Character>(&json).unwrap(), c);
+}
+#[test]
+fn multi_die_short_rest_is_atomic_and_legacy_spell_rest_refreshes_features() {
+    use combat::Recharge::*;
+    let mut c = hero();
+    c.set_progression(wayfarer_rules::progression::Progression {
+        level: 3,
+        experience: 900,
+    })
+    .unwrap();
+    c.hp = 1;
+    apply(
+        &mut c,
+        Change::AddFeature {
+            resource: feature("Focus", 3, 0, ShortRest),
+        },
+    );
+    for dice in [vec![1, 0], vec![1, 11], vec![1; 4]] {
+        let old = c.clone();
+        assert!(combat::apply(&mut c, Change::ShortRestDice { dice }).is_err());
+        assert_eq!(c, old);
+    }
+    apply(&mut c, Change::ShortRestDice { dice: vec![4, 5] });
+    assert_eq!(c.hp, 12);
+    assert_eq!(c.combat.hit_dice_spent, 2);
+    assert_eq!(c.combat.features[0].remaining, 3);
+    apply(&mut c, Change::ShortRest { die: 1 });
+    assert_eq!(c.hp, 14);
+    assert_eq!(c.combat.hit_dice_spent, 3);
+    apply(
+        &mut c,
+        Change::SpendFeature {
+            name: "Focus".into(),
+        },
+    );
+    wayfarer_rules::spellcasting::apply(
+        &mut c,
+        wayfarer_rules::spellcasting::Change::FinishShortRest,
+    )
+    .unwrap();
+    assert_eq!(c.combat.features[0].remaining, 3);
+    assert!(combat::apply(&mut c, Change::ShortRestDice { dice: vec![1] }).is_err());
+    apply(&mut c, Change::ShortRestDice { dice: vec![] });
+    assert_eq!(c.combat.hit_dice_spent, 3);
+    c.hp = 0;
+    let before = c.clone();
+    assert!(combat::apply(&mut c, Change::ShortRestDice { dice: vec![] }).is_err());
+    assert_eq!(c, before);
+}
+#[test]
+fn feature_validation_bounds_and_legacy_defaults() {
+    use combat::Recharge::*;
+    let mut c = hero();
+    let mut legacy = serde_json::to_value(&c).unwrap();
+    legacy["combat"]
+        .as_object_mut()
+        .unwrap()
+        .remove("heroic_inspiration");
+    legacy["combat"].as_object_mut().unwrap().remove("features");
+    assert_eq!(serde_json::from_value::<Character>(legacy).unwrap(), c);
+    apply(
+        &mut c,
+        Change::AddFeature {
+            resource: feature("Focus", 1, 1, Manual),
+        },
+    );
+    for resource in [
+        feature("", 1, 0, Manual),
+        feature(" Focus ", 1, 0, Manual),
+        feature("Other", 0, 0, Manual),
+        feature("Other", 1000, 0, Manual),
+        feature("Other", 1, 2, Manual),
+        feature("focus", 1, 0, LongRest),
+    ] {
+        let old = c.clone();
+        assert!(combat::apply(&mut c, Change::AddFeature { resource }).is_err());
+        assert_eq!(c, old);
+    }
+    for i in 1..24 {
+        apply(
+            &mut c,
+            Change::AddFeature {
+                resource: feature(&format!("Use {i}"), 1, 0, Manual),
+            },
+        );
+    }
+    assert!(
+        combat::apply(
+            &mut c,
+            Change::AddFeature {
+                resource: feature("Extra", 1, 0, Manual)
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn multi_hit_dice_apply_minimum_healing_per_die() {
+    let mut c = Character::new(
+        "Wanderer".into(),
+        Class::Fighter,
+        "Human".into(),
+        "Sage".into(),
+        [10, 10, 3, 10, 10, 10],
+    )
+    .unwrap();
+    c.set_progression(wayfarer_rules::progression::Progression {
+        level: 3,
+        experience: 900,
+    })
+    .unwrap();
+    c.hp = 1;
+    apply(&mut c, Change::ShortRestDice { dice: vec![1, 2] });
+    assert_eq!(c.hp, 3);
+    assert_eq!(c.combat.hit_dice_spent, 2);
+}

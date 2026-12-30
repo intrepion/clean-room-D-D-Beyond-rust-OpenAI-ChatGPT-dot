@@ -713,6 +713,21 @@ impl Vitality {
         Ok(())
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Recharge {
+    Manual,
+    ShortRest,
+    LongRest,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureResource {
+    pub name: String,
+    pub maximum: u16,
+    pub remaining: u16,
+    pub recharge: Recharge,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Combat {
@@ -726,6 +741,8 @@ pub struct Combat {
     pub conditions: Vec<Condition>,
     pub coins: [u32; 5],
     pub attacks: Vec<Attack>,
+    pub heroic_inspiration: bool,
+    pub features: Vec<FeatureResource>,
 }
 impl Combat {
     pub fn validate(&self, c: &Character) -> Result<(), Error> {
@@ -737,10 +754,23 @@ impl Combat {
             || self.conditions.len() > CONDITIONS.len()
             || self.coins.iter().any(|&x| x > 999999)
             || self.attacks.len() > 30
+            || self.features.len() > 24
         {
             return Err(Error::Invalid("Combat resources outside valid range"));
         }
         self.vitality().validate(c.hp)?;
+        for (i, feature) in self.features.iter().enumerate() {
+            if !crate::text_ok(&feature.name, 80)
+                || feature.name.trim() != feature.name
+                || !(1..=999).contains(&feature.maximum)
+                || feature.remaining > feature.maximum
+                || self.features[..i]
+                    .iter()
+                    .any(|other| other.name.eq_ignore_ascii_case(&feature.name))
+            {
+                return Err(Error::Invalid("Invalid or duplicate feature resource"));
+            }
+        }
         for (i, condition) in self.conditions.iter().enumerate() {
             if self.conditions[..i].contains(condition) {
                 return Err(Error::Invalid("Duplicate condition"));
@@ -750,6 +780,21 @@ impl Combat {
             a.view(c)?;
         }
         Ok(())
+    }
+    pub(crate) fn refresh_resources(&mut self, long: bool) {
+        for resource in &mut self.features {
+            if resource.recharge == Recharge::ShortRest
+                || (long && resource.recharge == Recharge::LongRest)
+            {
+                resource.remaining = resource.maximum;
+            }
+        }
+    }
+    fn resource(&mut self, name: &str) -> Result<&mut FeatureResource, Error> {
+        self.features
+            .iter_mut()
+            .find(|r| r.name == name)
+            .ok_or(Error::Invalid("Unknown feature resource"))
     }
     fn vitality(&self) -> Vitality {
         Vitality {
@@ -788,12 +833,37 @@ pub enum Change {
     DeathSave { roll: u8 },
     Stabilize,
     ShortRest { die: u8 },
+    ShortRestDice { dice: Vec<u8> },
+    GrantInspiration,
+    SpendInspiration,
+    AddFeature { resource: FeatureResource },
+    SpendFeature { name: String },
+    RestoreFeature { name: String },
+    RemoveFeature { name: String },
     LongRest,
     Condition { condition: Condition, active: bool },
     Exhaustion { level: u8 },
     Coins { coins: [u32; 5] },
     AddAttack { attack: Attack },
     RemoveAttack { index: usize },
+}
+fn finish_short_rest(next: &mut Character, dice: &[u8]) -> Result<(), Error> {
+    if next.hp == 0
+        || dice.len() > usize::from(next.progression.level - next.combat.hit_dice_spent)
+        || dice
+            .iter()
+            .any(|&die| die == 0 || i16::from(die) > next.class.hit_die())
+    {
+        return Err(Error::Invalid(
+            "Short rest requires HP and available valid Hit Dice",
+        ));
+    }
+    for &die in dice {
+        next.combat.hit_dice_spent += 1;
+        next.change_hp((i16::from(die) + modifier(next.scores[2])).max(1));
+    }
+    crate::spellcasting::rest(next, false);
+    Ok(())
 }
 pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
     c.validate()?;
@@ -823,19 +893,40 @@ pub fn apply(c: &mut Character, change: Change) -> Result<(), Error> {
             v.stabilize(next.hp)?;
             next.combat.set_vitality(v);
         }
-        Change::ShortRest { die } => {
-            if next.hp == 0
-                || next.combat.hit_dice_spent >= next.progression.level
-                || die == 0
-                || i16::from(die) > next.class.hit_die()
-            {
-                return Err(Error::Invalid(
-                    "Short rest requires HP and an available valid Hit Die",
-                ));
+        Change::ShortRest { die } => finish_short_rest(&mut next, &[die])?,
+        Change::ShortRestDice { dice } => finish_short_rest(&mut next, &dice)?,
+        Change::GrantInspiration => {
+            if next.combat.heroic_inspiration {
+                return Err(Error::Invalid("Heroic Inspiration cannot stack"));
             }
-            next.combat.hit_dice_spent += 1;
-            next.change_hp((i16::from(die) + modifier(next.scores[2])).max(1));
-            crate::spellcasting::rest(&mut next, false);
+            next.combat.heroic_inspiration = true;
+        }
+        Change::SpendInspiration => {
+            if !next.combat.heroic_inspiration {
+                return Err(Error::Invalid("No Heroic Inspiration to spend"));
+            }
+            next.combat.heroic_inspiration = false;
+        }
+        Change::AddFeature { resource } => next.combat.features.push(resource),
+        Change::SpendFeature { name } => {
+            let resource = next.combat.resource(&name)?;
+            resource.remaining = resource
+                .remaining
+                .checked_sub(1)
+                .ok_or(Error::Invalid("No uses remaining"))?;
+        }
+        Change::RestoreFeature { name } => {
+            let resource = next.combat.resource(&name)?;
+            resource.remaining += 1;
+        }
+        Change::RemoveFeature { name } => {
+            let index = next
+                .combat
+                .features
+                .iter()
+                .position(|r| r.name == name)
+                .ok_or(Error::Invalid("Unknown feature resource"))?;
+            next.combat.features.remove(index);
         }
         Change::LongRest => {
             if next.hp == 0 {

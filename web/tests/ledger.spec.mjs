@@ -563,3 +563,30 @@ test('party reward previews exact shares, grants once, and reverses offline',asy
   await page.locator('#roster').selectOption('2');await expect(page.locator('#xp')).toHaveValue('0');await expect(page.getByRole('button',{name:'Reverse reward Bridge reward'})).toHaveCount(0);
  }finally{await context.setOffline(false)}
 });
+
+test('character inspiration, limited resources and multi-die short rest persist offline',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#level').fill('3');await page.getByRole('button',{name:'Update advancement'}).click();
+ await page.getByRole('button',{name:'Grant Heroic Inspiration'}).click();await expect(page.locator('#inspiration-summary')).toHaveText('Heroic Inspiration available');
+ await expect(page.getByRole('button',{name:'Grant Heroic Inspiration'})).toBeDisabled();
+ for(const [name,max,remaining,cadence] of [['Rally','2','1','short_rest'],['Ward','3','0','long_rest'],['Talisman','4','2','manual']]){
+  await page.locator('#feature-name').fill(name);await page.locator('#feature-max').fill(max);await page.locator('#feature-remaining').fill(remaining);await page.locator('#feature-recharge').selectOption(cadence);await page.getByRole('button',{name:'Add feature resource'}).click();
+ }
+ await page.getByRole('button',{name:'Spend use Rally'}).click();await expect(page.locator('#feature-list')).toContainText('Rally · 0 / 2 uses');
+ await expect(page.getByRole('button',{name:'Spend use Rally'})).toBeDisabled();
+ await page.locator('#damage-amount').fill('10');await page.locator('#apply-damage').click();
+ const before=await page.locator('#hp').textContent();
+ await page.locator('#rest-dice').fill('2, 99');await page.getByRole('button',{name:'Complete short rest'}).click();await expect(page.locator('#status')).toContainText('Short rest requires');await expect(page.locator('#hp')).toHaveText(before);await expect(page.locator('#hit-dice')).toContainText('3 / 3');
+ await page.locator('#rest-dice').fill('2, 3');await page.getByRole('button',{name:'Complete short rest'}).click();await expect(page.locator('#hit-dice')).toContainText('1 / 3');
+ await expect(page.locator('#feature-list')).toContainText('Rally · 2 / 2 uses');await expect(page.locator('#feature-list')).toContainText('Ward · 0 / 3 uses');
+ await page.getByRole('button',{name:'Spend use Rally'}).click();await page.locator('#rest-dice').fill('');await page.getByRole('button',{name:'Complete short rest'}).click();await expect(page.locator('#feature-list')).toContainText('Rally · 2 / 2 uses');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#inspiration-summary')).toHaveText('Heroic Inspiration available');await expect(page.locator('#hit-dice')).toContainText('1 / 3');
+  await page.getByRole('button',{name:'Long rest',exact:true}).click();await expect(page.locator('#hit-dice')).toContainText('3 / 3');await expect(page.locator('#feature-list')).toContainText('Ward · 3 / 3 uses');await expect(page.locator('#feature-list')).toContainText('Talisman · 2 / 4 uses');
+  await page.getByRole('button',{name:'Spend Heroic Inspiration'}).click();await expect(page.locator('#inspiration-summary')).toHaveText('No heroic inspiration');
+  await page.getByRole('button',{name:'Restore use Talisman'}).click();await expect(page.locator('#feature-list')).toContainText('Talisman · 3 / 4 uses');
+  await page.getByRole('button',{name:'Remove resource Ward'}).click();await expect(page.locator('#feature-list')).not.toContainText('Ward');
+ }finally{await context.setOffline(false)}
+});
