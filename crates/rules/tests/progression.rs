@@ -645,3 +645,114 @@ fn guided_origin_feat_choices_are_validated_derived_and_reversible() {
     );
     assert!(raw.validate().is_err());
 }
+
+#[test]
+fn native_advancement_readiness_tracks_starting_class_and_each_subclass() {
+    use wayfarer_rules::{
+        progression::{
+            AdvancementChange as A, ClassLevel, FeatChoice as F, allocate, apply_choice,
+        },
+        subclasses::{self, CATALOG, Change, Subclass},
+    };
+    for (class, _, _) in ALL {
+        let mut c = character(class);
+        let definition = CATALOG.iter().find(|d| d.class == class).unwrap();
+        for level in 1..=20 {
+            c.set_progression(Progression {
+                level,
+                experience: 0,
+            })
+            .unwrap();
+            let mut expected = vec![4, 8, 12, 16, 19];
+            if class == Class::Fighter {
+                expected.extend([6, 14]);
+            }
+            if class == Class::Rogue {
+                expected.push(10);
+            }
+            expected.sort_unstable();
+            expected.retain(|&n| n <= level);
+            let d = c.derived();
+            assert_eq!(d.unclaimed_feat_levels, expected);
+            assert_eq!(
+                d.available_subclasses,
+                if level < 3 {
+                    vec![]
+                } else {
+                    vec![definition.id]
+                }
+            );
+        }
+        subclasses::apply(
+            &mut c,
+            Change::Choose {
+                subclass: definition.id,
+            },
+        )
+        .unwrap();
+        assert!(c.derived().available_subclasses.is_empty());
+        subclasses::apply(
+            &mut c,
+            Change::Remove {
+                subclass: definition.id,
+            },
+        )
+        .unwrap();
+        assert_eq!(c.derived().available_subclasses, vec![definition.id]);
+        let before = c.clone();
+        apply_choice(
+            &mut c,
+            A::Select {
+                level: 4,
+                choice: F::Manual {
+                    name: "Original GM choice".into(),
+                },
+            },
+        )
+        .unwrap();
+        assert!(!c.derived().unclaimed_feat_levels.contains(&4));
+        apply_choice(&mut c, A::UndoLast).unwrap();
+        assert_eq!(c, before);
+        assert!(c.derived().unclaimed_feat_levels.contains(&4));
+    }
+    let mut mixed = character(Class::Fighter);
+    allocate(
+        &mut mixed,
+        Progression {
+            level: 5,
+            experience: 0,
+        },
+        vec![ClassLevel {
+            class: Class::Wizard,
+            level: 2,
+        }],
+    )
+    .unwrap();
+    assert!(mixed.derived().unclaimed_feat_levels.is_empty());
+    assert_eq!(
+        mixed.derived().available_subclasses,
+        vec![Subclass::Champion]
+    );
+    subclasses::apply(
+        &mut mixed,
+        Change::Choose {
+            subclass: Subclass::Champion,
+        },
+    )
+    .unwrap();
+    allocate(
+        &mut mixed,
+        Progression {
+            level: 7,
+            experience: 0,
+        },
+        vec![ClassLevel {
+            class: Class::Wizard,
+            level: 3,
+        }],
+    )
+    .unwrap();
+    let d = mixed.derived();
+    assert_eq!(d.unclaimed_feat_levels, vec![4]);
+    assert_eq!(d.available_subclasses, vec![Subclass::Evoker]);
+}

@@ -2574,3 +2574,13 @@ test('advancement combat review reports exact duplicate weapon rows and saves on
   await page.reload();await expect(attacks.nth(0)).toContainText('Longsword · +5 to hit');await expect(attacks.nth(1)).toContainText('Longsword · +6 to hit');
  }finally{await context.setOffline(false)}
 });
+test('native advancement readiness distinguishes starting-class feats and available independent subclasses',async({page,context})=>{
+ await create(page);await page.locator('.ability').nth(3).fill('13');await page.getByRole('button',{name:'Update character'}).click();await expect(page.locator('#status')).toHaveText('Saved on this device');await page.locator('#subclass-panel summary').click();const summary=page.locator('#subclass-readiness'),feat=page.locator('#feat-summary'),champion=page.getByRole('button',{name:'Choose Champion'}),evoker=page.getByRole('button',{name:'Choose Evoker'});
+ await expect(summary).toContainText('0 available');await expect(champion).toBeDisabled();await expect(feat).toContainText('0 / 0');
+ await page.locator('#multiclass-panel summary').click();await page.locator('#level').fill('5');await page.locator('.additional-class[data-class="wizard"]').fill('2');
+ page.once('dialog',d=>d.accept());await page.locator('#multiclass-apply').click();await expect(summary).toContainText('1 available');await expect(champion).toBeEnabled();await expect(evoker).toBeDisabled();await expect(feat).toContainText('0 / 0');
+ await champion.click();await expect(summary).toContainText('0 available');await page.locator('#level').fill('7');await page.locator('.additional-class[data-class="wizard"]').fill('3');page.once('dialog',d=>d.accept());await page.locator('#multiclass-apply').click();await expect(summary).toContainText('1 available');await expect(evoker).toBeEnabled();await expect(feat).toContainText('Unclaimed: 4');
+ await page.locator('#feat-kind').selectOption('manual');await page.locator('#feat-manual-name').fill('Original GM choice');page.once('dialog',d=>d.accept());await page.locator('#feat-apply').click();await expect(feat).toContainText('1 / 1');await expect(page.locator('#feat-apply')).toBeDisabled();
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true);
+ try{await page.reload();await expect(feat).toContainText('1 / 1');await page.locator('#subclass-panel summary').click();await expect(summary).toContainText('1 available');await expect(evoker).toBeEnabled();page.once('dialog',d=>d.accept());await page.locator('#feat-undo').click();await expect(feat).toContainText('Unclaimed: 4');}finally{await context.setOffline(false)}
+});

@@ -475,14 +475,20 @@ impl Subclass {
         &CATALOG[self as usize]
     }
 }
+fn unavailable(c: &Character, class: Class, prior: &[Subclass]) -> bool {
+    c.class_level(class) < 3 || prior.iter().any(|old| old.definition().class == class)
+}
+pub(crate) fn available(c: &Character) -> Vec<Subclass> {
+    CATALOG
+        .iter()
+        .filter(|d| !unavailable(c, d.class, &c.subclasses))
+        .map(|d| d.id)
+        .collect()
+}
 pub(crate) fn validate(c: &Character) -> Result<(), Error> {
     for (i, choice) in c.subclasses.iter().enumerate() {
         let class = choice.definition().class;
-        if c.class_level(class) < 3
-            || c.subclasses[..i]
-                .iter()
-                .any(|old| old.definition().class == class)
-        {
+        if unavailable(c, class, &c.subclasses[..i]) {
             return Err(invalid!(
                 "Choose at most one subclass per class with at least three class levels",
             ));

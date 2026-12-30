@@ -352,6 +352,8 @@ pub struct Derived {
     pub automatic_proficient: [bool; 18],
     pub class_skill_count: usize,
     pub class_skill_options: Vec<usize>,
+    pub unclaimed_feat_levels: Vec<u8>,
+    pub available_subclasses: Vec<subclasses::Subclass>,
     pub attacks: Vec<combat::AttackView>,
     pub hit_dice_remaining: u8,
     pub hit_die: i16,
@@ -672,6 +674,13 @@ impl Character {
             automatic_proficient,
             class_skill_count,
             class_skill_options,
+            unclaimed_feat_levels: (1..=self.primary_level())
+                .filter(|&level| {
+                    progression::feat_slot(self.class, level)
+                        && !self.feat_decisions.iter().any(|d| d.level == level)
+                })
+                .collect(),
+            available_subclasses: subclasses::available(self),
             attacks: self
                 .combat
                 .attacks

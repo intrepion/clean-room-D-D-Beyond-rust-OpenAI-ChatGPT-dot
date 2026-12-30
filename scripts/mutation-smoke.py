@@ -2,6 +2,10 @@
 import pathlib, shutil, subprocess, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mutations=[
+ ("lib.rs","native readiness uses starting-class level","(1..=self.primary_level())","(1..=self.progression.level)"),
+ ("lib.rs","native readiness excludes claimed feat","!self.feat_decisions.iter().any(|d| d.level == level)","true"),
+ ("lib.rs","native readiness uses exact class feat slots","progression::feat_slot(self.class, level)","true"),
+ ("subclasses.rs","native readiness excludes unavailable subclasses","!unavailable(c, d.class, &c.subclasses)","true"),
  ("collection.rs","HP reversal requires exact post correction","i32::from(snapshot_hp) != i32::from(sheet_hp)","false"),
  ("collection.rs","HP reversal requires positive restored HP","previous <= 0","false"),
  ("collection.rs","HP reversal bounds restored max","i32::from(previous) > i32::from(maximum)","false"),

@@ -73,8 +73,12 @@ fn catalog_complete_and_selection_only_at_class_level_three() {
         assert!(subclasses::apply(&mut c, choose()).is_err());
         assert_eq!(c, before);
         c.set_progression(p(3)).unwrap();
-        let derived = c.derived();
+        let mut derived = c.derived();
+        assert_eq!(derived.available_subclasses, [id]);
         subclasses::apply(&mut c, choose()).unwrap();
+        // Choosing consumes the explicit native eligibility, with every
+        // other derived field unchanged.
+        derived.available_subclasses.clear();
         assert_eq!(c.derived(), derived);
         assert_eq!(c.subclasses, [id]);
         assert!(subclasses::apply(&mut c, choose()).is_err());
@@ -219,11 +223,19 @@ fn transport_and_legacy_copy_preserve_choice() {
     );
     assert_eq!(v["sheet"]["character"]["subclasses"], json!(["open_hand"]));
     let chosen: Character = serde_json::from_value(v["sheet"]["character"].clone()).unwrap();
-    assert_eq!(chosen.derived(), c.derived());
+    let mut expected = c.derived();
+    assert_eq!(expected.available_subclasses, [Subclass::OpenHand]);
+    expected.available_subclasses.clear();
+    assert_eq!(chosen.derived(), expected);
+    assert_eq!(v["sheet"]["derived"]["available_subclasses"], json!([]));
     let v = call(
         json!({"action":"subclass","character":chosen,"change":{"operation":"remove","subclass":"open_hand"}}),
     );
     assert_eq!(v["kind"], "sheet");
+    assert_eq!(
+        v["sheet"]["derived"]["available_subclasses"],
+        json!(["open_hand"])
+    );
     let mut bad = chosen.clone();
     bad.subclasses.push(Subclass::OpenHand);
     assert!(bad.validate().is_err());
