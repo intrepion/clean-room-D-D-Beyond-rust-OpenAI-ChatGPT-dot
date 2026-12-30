@@ -29,7 +29,8 @@ replace("Cargo.toml", f'version = "{old}"', f'version = "{new}"')
 replace("ios/Info.plist", f'<key>CFBundleShortVersionString</key><string>{old}</string>', f'<key>CFBundleShortVersionString</key><string>{new}</string>')
 replace("ios/Info.plist", f'<key>CFBundleVersion</key><string>{current}</string>', f'<key>CFBundleVersion</key><string>{target}</string>')
 replace("android/app/build.gradle.kts", f'versionCode = {current}; versionName = "{old}"', f'versionCode = {target}; versionName = "{new}"')
-replace("web/src/pages/index.astro", f'5E compatible · v0.{current} <', f'5E compatible · v0.{target} <')
+# The displayed version is now derived directly from package.json.
+assert "5E compatible · v{packageInfo.version.replace" in (root / "web/src/pages/index.astro").read_text()
 for path in ["web/package.json", "web/package-lock.json"]:
     p = root / path
     document = json.loads(p.read_text())

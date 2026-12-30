@@ -1865,3 +1865,36 @@ test('dynamic map overlays have independent display, cell undo and fog-safe play
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await page.locator('#map-layer-panel > summary').click();await page.locator('#map-x').fill('2');await page.locator('#map-y').fill('2');await expect(page.locator('#map-layer-result')).toContainText('Obstacle · Elevation -15 ft');
  await page.locator('#map-player-preview summary').click();await expect(page.locator('#map-player-summary')).not.toContainText('Elevation');await page.locator('#map-fog-reveal').click();await expect(page.locator('#map-player-summary')).toContainText('(2, 2) Obstacle · Elevation -15 ft');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('keyboard map navigation locates duplicate-name tokens by footprint and only moves explicitly',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Keyboard maps');await page.getByRole('button',{name:'Create campaign'}).click();
+ await page.locator('#map-panel > summary').click();await page.locator('#map-name').fill('Accessible map');await page.locator('#map-width').fill('40');await page.locator('#map-height').fill('40');await page.locator('#map-create').click();
+ const canvas=page.locator('#map-canvas'),selection=page.locator('#map-token-selection'),cursor=page.locator('#map-cursor'),move=page.locator('#map-token-move'),data=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1')));
+ await expect(move).toBeDisabled();await canvas.focus();await page.keyboard.press('m');await expect(page.locator('#status')).toContainText('Select a token first');
+ await page.locator('#map-token-name').fill('Scout');await page.locator('#map-token-size').selectOption('2');await page.locator('#map-token-add').click();
+ await page.locator('#map-x').fill('38');await page.locator('#map-y').fill('38');await page.locator('#map-token-name').fill('Scout');await page.locator('#map-token-size').selectOption('1');await page.locator('#map-token-add').click();
+ const initial=await data(),tokens=initial.campaigns.campaigns[0].maps[0].tokens;
+ await page.getByRole('button',{name:'Select token Scout at column 1, row 1 · 2 × 2',exact:true}).click();
+ await expect(canvas).toBeFocused();await expect(selection).toContainText('Selected Scout at column 1, row 1');
+ await page.keyboard.press('Escape');await expect(move).toBeDisabled();
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowRight');await expect(cursor).toContainText('Scout (2 × 2)');
+ await page.keyboard.press('Enter');await expect(page.locator('#map-token-select')).toHaveValue(String(tokens[0].id));
+ await expect(page.getByRole('button',{name:'Select token Scout at column 1, row 1 · 2 × 2',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowDown');await expect(cursor).toContainText('empty');
+ expect(await data()).toEqual(initial);
+ await page.keyboard.press('m');await expect(canvas).toBeFocused();await expect(selection).toContainText('column 3, row 3');await expect(page.locator('#map-token-summary')).toContainText('Scout (3, 3)');
+ await page.getByRole('button',{name:'Select token Scout at column 38, row 38 · 1 × 1',exact:true}).click();await expect(canvas).toBeFocused();
+ await expect(page.locator('#map-token-select')).toHaveValue(String(tokens[1].id));await expect(cursor).toContainText('Column 38, row 38');
+ const visible=()=>page.locator('#map-scroll').evaluate(box=>({left:box.scrollLeft,top:box.scrollTop,right:box.scrollLeft+box.clientWidth,bottom:box.scrollTop+box.clientHeight}));
+ const scrolled=await visible();expect(scrolled.left).toBeGreaterThan(0);expect(scrolled.top).toBeGreaterThan(0);expect(scrolled.right).toBeGreaterThanOrEqual(38*32);expect(scrolled.bottom).toBeGreaterThanOrEqual(38*32);
+ await page.keyboard.press('ArrowRight');await expect(cursor).toContainText('Column 39, row 38');expect((await visible()).right).toBeGreaterThanOrEqual(39*32);
+ await page.keyboard.press('m');await expect(selection).toContainText('column 39, row 38');await expect(canvas).toBeFocused();
+ await page.locator('#map-x').fill('3');await page.locator('#map-y').fill('3');const moved=await data();await canvas.focus();await page.keyboard.press('m');await expect(page.locator('#status')).toContainText('overlap');expect(await data()).toEqual(moved);await expect(canvas).toBeFocused();
+ await page.keyboard.press('Escape');await expect(move).toBeDisabled();await expect(page.locator('#map-link-token')).toBeDisabled();await expect(page.locator('#map-share-token')).toBeDisabled();expect(await data()).toEqual(moved);
+ await page.locator('#map-player-preview summary').click();await expect(page.locator('#map-player-summary')).toHaveText('No visible tokens.');
+ await page.locator('#map-name').fill('Another map');await page.locator('#map-create').click();await expect(selection).toHaveText('No token selected.');await expect(page.locator('#map-token-list button')).toHaveCount(0);
+ await page.locator('#map-select').selectOption(String(initial.campaigns.campaigns[0].maps[0].id));await expect(selection).toHaveText('No token selected.');
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await page.locator('#map-panel > summary').click();await expect(selection).toHaveText('No token selected.');await expect(page.locator('#map-token-summary')).toContainText('Scout (39, 38)');await expect(page.locator('#map-token-summary')).toContainText('Scout (3, 3)');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

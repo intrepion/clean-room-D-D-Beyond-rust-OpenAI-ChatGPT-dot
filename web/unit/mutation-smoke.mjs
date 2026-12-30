@@ -4,7 +4,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const groups=[['tactical-area',[
+const groups=[['map-navigation',[
+ ['footprint horizontal exclusive edge','x<t.x+t.size','x<=t.x+t.size'],
+ ['footprint vertical exclusive edge','y<t.y+t.size','y<=t.y+t.size'],
+ ['footprint includes horizontal start','x>=t.x','x>t.x'],
+ ['footprint includes vertical start','y>=t.y','y>t.y'],
+ ['scroll backward to cell start','start<current||','false||'],
+ ['scroll forward only enough','return end-viewport','return end'],
+ ['oversized cell aligns leading edge','||end-start>viewport',''],
+]],['tactical-area',[
  ['radius includes boundary','<=length*length','<length*length'],
  ['cone width equals distance','2*cross<=dot','cross<=dot'],
  ['line width uses scale','2*cross*feet<=lineWidth*norm','cross*feet<=lineWidth*norm'],
