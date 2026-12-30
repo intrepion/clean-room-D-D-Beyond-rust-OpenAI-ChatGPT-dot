@@ -1,0 +1,20 @@
+// Ordinary saving throws, not death saves. Outcomes use the native roll
+// total and explicitly chosen GM DC/modifiers rather than inferred stats.
+export const saveAbilities=['strength','dexterity','constitution','intelligence','wisdom','charisma'];
+export function groupSaveReview(campaign,e,targets,ability,dcText,roll){
+ if(!e||e.completion||targets.length===0||targets.length>10||!saveAbilities.includes(ability)||dcText==='')throw Error('Choose an active encounter, ability, DC and 1–10 targets.');
+ const dc=Number(dcText);
+ if(!Number.isInteger(dc)||dc<1||dc>40)throw Error('Choose a whole DC from 1 to 40.');
+ if(new Set(targets.map(t=>t.id)).size!==targets.length)throw Error('Targets must be distinct.');
+ const plans=targets.map(t=>{
+  const p=e.participants.find(p=>p.id===t.id),bonus=Number(t.bonus);
+  if(!p||t.bonus===''||!Number.isInteger(bonus)||bonus< -100||bonus>100||!['normal','advantage','disadvantage'].includes(t.mode))throw Error('Choose each existing target, whole modifier from -100 to 100 and roll mode.');
+  return {id:p.id,name:p.name,bonus,mode:t.mode};
+ });
+ const rows=plans.map(p=>{
+  const samples=p.mode==='normal'?1:2,result=roll({action:'roll',sides:20,count:1,bonus:p.bonus,mode:p.mode},samples);
+  if(!result||!Number.isInteger(result.total)||!Array.isArray(result.dice)||result.dice.length!==samples||result.dice.some(d=>!Number.isInteger(d)||d<1||d>20))throw Error('Native saving throw roll unavailable.');
+  return {...p,dice:result.dice,total:result.total,succeeded:result.total>=dc};
+ });
+ return {signature:JSON.stringify([campaign,e,targets,ability,dc]),ability,dc,rows};
+}
