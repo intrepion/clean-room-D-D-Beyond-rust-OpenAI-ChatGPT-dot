@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupSaveReview,saveAbilities,groupSaveDamagePlan} from '../src/lib/group-save.mjs';
+import {groupSaveReview,saveAbilities,groupSaveDamagePlan,groupSaveConditionPlan} from '../src/lib/group-save.mjs';
 const enc=()=>({id:8,turn:3,participants:[{id:3,name:'Guard',hp:8},{id:4,name:'Guard',hp:10},{id:5,name:'Other',hp:0}]});
 const target=(id,bonus='0',mode='normal')=>({id,bonus,mode});
 test('independent ordinary saves use exact native totals, including natural 1 or 20 without special outcome',()=>{
@@ -32,4 +32,13 @@ test('save outcome handoff is explicit, exact and does not alter reviewed result
  assert.deepEqual(plan(),[{id:3,outcome:'half'},{id:4,outcome:'full'}]);assert.deepEqual(plan(review,1,e,selected,'dexterity','15','none'),[{id:3,outcome:'none'},{id:4,outcome:'full'}]);
  for(const args of [[null],[review,2],[review,1,null],[review,1,{...e,completion:{}}],[review,1,{...e,turn:4}],[review,1,e,[target(4),target(3)]],[review,1,e,selected,'wisdom'],[review,1,e,selected,'dexterity','16'],[review,1,e,selected,'dexterity','15','full']])assert.equal(plan(...args),null);
  assert.deepEqual(review,before);assert.equal(calls,2);
+});
+
+test('condition handoff only copies failed exact IDs, never outcomes or state',()=>{
+ const e=enc(),selected=[target(3),target(4),target(5)],values=[{dice:[15],total:15},{dice:[14],total:14},{dice:[1],total:1}];let calls=0;
+ const review=groupSaveReview(1,e,selected,'wisdom','15',()=>values[calls++]),before=structuredClone(review);
+ const plan=(a=review,b=1,c=e,d=selected,f='wisdom',g='15')=>groupSaveConditionPlan(a,b,c,d,f,g);
+ assert.deepEqual(plan(),[4,5]);assert.equal(plan(null),null);assert.equal(plan(review,2),null);assert.equal(plan(review,1,{...e,completion:{}}),null);assert.equal(plan(review,1,{...e,turn:4}),null);assert.equal(plan(review,1,e,[target(3)]),null);assert.equal(plan(review,1,e,selected,'strength'),null);assert.equal(plan(review,1,e,selected,'wisdom','16'),null);
+ const all=groupSaveReview(1,e,selected,'wisdom','15',()=>({dice:[20],total:20}));assert.equal(plan(all),null);
+ assert.deepEqual(review,before);assert.equal(calls,3);
 });

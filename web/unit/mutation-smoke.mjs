@@ -5,6 +5,9 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const groups=[['group-save',[
+ ['condition handoff uses only failing saves','filter(row=>!row.succeeded)','filter(row=>row.succeeded)'],
+ ['condition handoff rejects all-success selection','return ids.length?ids:null','return ids'],
+
  ['save handoff must match exact reviewed state','review.signature!==JSON.stringify([campaign,e,targets,ability,Number(dcText)])','false'],
  ['save handoff success outcome must be explicit',"['half','none'].includes(successOutcome)","['half','none','full'].includes(successOutcome)"],
  ['save handoff preserves full damage on failures',"row.succeeded?successOutcome:'full'","row.succeeded?'full':successOutcome"],

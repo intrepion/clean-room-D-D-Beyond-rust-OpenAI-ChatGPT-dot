@@ -2155,3 +2155,23 @@ test('reviewed group saves copy only exact outcomes to a new damage draft, no im
  await page.locator('#group-save-dc').fill('16');await expect(copy).toBeDisabled();await page.locator('#encounter-next').click();await expect(copy).toBeDisabled();await expect(page.locator('#group-damage-apply')).toBeDisabled();
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await saves.locator('summary').click();await expect(copy).toBeDisabled();
 });
+
+test('failed saves copy exact targets to a fresh condition draft without inferring effects',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});await create(page);
+ await page.locator('#campaign-name').fill('Save conditions');await page.getByRole('button',{name:'Create campaign'}).click();await page.locator('#encounter-name').fill('Dock');await page.getByRole('button',{name:'Create encounter'}).click();
+ for(const [name,initiative] of [['Guard','20'],['Guard','10'],['Other','5']]){await page.locator('#participant-name').fill(name);await page.locator('#participant-initiative').fill(initiative);await page.getByRole('button',{name:'Add participant'}).click()}
+ await page.locator('#encounter-start').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wayfarer:collection:v1'))),before=await read(),[a,b,c]=before.campaigns.campaigns[0].encounters[0].participants.map(p=>p.id);
+ const conditions=page.locator('#group-condition-panel'),saves=page.locator('#group-save-panel'),target=id=>page.getByRole('checkbox',{name:'Condition target '+(id===c?'Other':'Guard')+' (#'+id+')',exact:true}),kind=page.locator('#group-condition-kind'),rounds=page.locator('#group-condition-rounds'),remove=page.locator('#group-condition-remove'),preview=page.locator('#group-condition-review'),confirm=page.locator('#group-condition-confirm'),copy=page.locator('#group-save-to-condition');
+ await conditions.locator('summary').click();await target(c).check();await kind.selectOption('poisoned');await remove.check();await preview.click();await expect(confirm).toBeEnabled();
+ await saves.locator('summary').click();await page.getByRole('checkbox',{name:'Save target Guard (#'+a+')',exact:true}).check();await page.getByRole('checkbox',{name:'Save target Guard (#'+b+')',exact:true}).check();
+ await page.evaluate(()=>{crypto.getRandomValues=a=>{a.fill(19);return a}});
+ await page.locator('#group-save-review').click();await expect(copy).toBeDisabled();
+ await page.evaluate(()=>{window.conditionHandoffCalls=0;crypto.getRandomValues=a=>{a.fill([14,13][window.conditionHandoffCalls++]);return a}});
+ await page.locator('#group-save-review').click();await expect(copy).toBeEnabled();await page.locator('#group-save-dc').fill('16');await expect(copy).toBeDisabled();
+ await page.locator('#group-save-dc').fill('15');await page.evaluate(()=>{window.conditionHandoffCalls=0});await page.locator('#group-save-review').click();await copy.click();
+ await expect(target(a)).not.toBeChecked();await expect(target(b)).toBeChecked();await expect(target(c)).not.toBeChecked();await expect(kind).toHaveValue('');await expect(rounds).toHaveValue('');await expect(remove).not.toBeChecked();await expect(preview).toBeDisabled();await expect(confirm).toBeDisabled();expect(await read()).toEqual(before);expect(await page.evaluate(()=>window.conditionHandoffCalls)).toBe(2);
+ await kind.selectOption('poisoned');await rounds.fill('2');await preview.click();await expect(page.locator('#group-condition-changes')).toContainText('Guard (#'+b+') · absent → 2 rounds');await expect(page.locator('#group-condition-changes')).not.toContainText('Guard (#'+a+')');await confirm.click();
+ const after=await read(),roster=after.campaigns.campaigns[0].encounters[0].participants;expect(roster[0]).toEqual(before.campaigns.campaigns[0].encounters[0].participants[0]);expect(roster[1].conditions).toEqual([['poisoned',2]]);expect(roster[2]).toEqual(before.campaigns.campaigns[0].encounters[0].participants[2]);await expect(copy).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);await context.setOffline(true);await page.reload();await saves.locator('summary').click();await expect(copy).toBeDisabled();expect(await read()).toEqual(after);
+});
